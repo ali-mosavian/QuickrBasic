@@ -160,3 +160,31 @@ TEST(fused_local_products)
     CHECK_TEXT(S->cons.sbuf, S->cons.sblen, " 3.63  3.993  2.2  3.63  3.993  2.2  2.2 ");
     CHECK(unit_ops(S, O_F_LD_L_MUL) == 2 && unit_ops(S, O_F_MUL_L) == 4);
 }
+
+/* A local's subscript to a record array loaded in the RA op's dispatch, I.LD.L.RA running it:
+   I.LD.L and RA.ADDR were two; .FL its RA.FL.LD too. A subscript past the bounds is RA.ADDR's
+   error; a global's keeps its load. */
+TEST(fused_local_subscripts)
+{
+    static const char *const lines[] = {
+        "10 TYPE P",
+        "20 x AS INTEGER",
+        "30 d AS DOUBLE",
+        "40 END TYPE",
+        "50 ON ERROR GOTO 200",
+        "60 DIM SHARED a(3) AS P: k& = 2: CALL m",
+        "70 PRINT a(k&).x; a(k&).d;",
+        "80 END",
+        "90 SUB m",
+        "100 DIM i AS LONG: i = 2",
+        "110 a(i).x = 5: a(i).d = 1.5: PRINT a(i).x; a(i).d;",
+        "120 i = 4: a(i).x = 1",
+        "130 END SUB",
+        "200 PRINT ERR;: RESUME NEXT",
+        nullptr,
+    };
+
+    CHECK(unit_run(S, lines) == ST_OK);
+    CHECK_TEXT(S->cons.sbuf, S->cons.sblen, " 5  1.5  9  5  1.5 ");
+    CHECK(unit_ops(S, O_I_LD_L_RA) == 3 && unit_ops(S, O_I_LD_L_RA_FL) == 2);
+}

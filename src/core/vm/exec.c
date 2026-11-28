@@ -580,6 +580,8 @@ static void exec_loop(Session *const S)
                 {exec_ra_addr, &&ra_addr},
                 {exec_ra_fl_ld, &&ra_fl_ld},
                 {oper_f_ld_l_mul, &&f_ld_l_mul},
+                {oper_i_ld_l_ra, &&i_ld_l_ra},
+                {oper_i_ld_l_ra_fl, &&i_ld_l_ra_fl},
                 {exec_fl_ld, &&fl_ld},
                 {exec_fl_st, &&fl_st},
                 {exec_v_ld, &&v_ld},
@@ -978,6 +980,24 @@ ra_addr:
     goto next;
 
 ra_fl_ld: /* the FL.LD after it without its dispatch */
+    if (!ra_addr1(&r))
+        goto slow;
+
+    goto fl_ld;
+
+i_ld_l_ra: /* the RA.ADDR after it without its dispatch */
+    (--r.sp)->i = (int32_t)rd32(r.fp + load32(r.ip + 1));
+    r.ip += 1 + VCELL;
+
+    if (!ra_addr1(&r))
+        goto slow;
+
+    goto next;
+
+i_ld_l_ra_fl: /*   the RA.FL.LD and its FL.LD */
+    (--r.sp)->i = (int32_t)rd32(r.fp + load32(r.ip + 1));
+    r.ip += 1 + VCELL;
+
     if (!ra_addr1(&r))
         goto slow;
 

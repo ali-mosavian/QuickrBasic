@@ -19,12 +19,13 @@
  *   p.f      R.ADDR p, FL.LD off et, p a record parameter                      P.FL.LD p off et
  *   a(i).f   RA.ADDR a n, FL.LD off et                                         RA.FL.LD a n, FL.LD
  *   a * b    F.LD.V a, F.MUL.V b, both locals                                  F.LD.L.MUL a, F.MUL.V b
+ *   a(i)     I.LD.V i, RA.ADDR or RA.FL.LD, i a local                          I.LD.L.RA[.FL] i, RA..
  *   whole    D.FN INT|FIX, D.FN INT|FIX: the second keeps a whole number       D.FN (the first)
  *
  * A JT is a JF on the other relations: its mask's complement. A procedure's local has a frame twin
  * of each one-cell op, and of NEXT when its three cells are all the frame's (comp/select.c); it is
- * in no other fused op of more cells, nor I.SET. F.LD.L.MUL is of locals alone: select gives it
- * its offset.
+ * in no other fused op of more cells, nor I.SET. F.LD.L.MUL and I.LD.L.RA[.FL] are of locals
+ * alone: select gives them their offsets.
  *
  * The fused ops have no asm counterpart; tests/golden compares the code unfused.
  */
@@ -343,6 +344,21 @@ static uint8_t *afield(Tail *const t)
     return back(t, 0) + flow_opsize(back(t, 0));
 }
 
+/* A local's subscript to a record array: I.LD.V running the RA.ADDR after it, or the RA.FL.LD, an
+   I.LD.L once linked. */
+static uint8_t *aindex(Tail *const t)
+{
+    if (t->n >= 2 && *back(t, 1) == O_I_LD_V && *back(t, 0) == O_RA_ADDR &&
+        !global(t, back(t, 1) + 1))
+        *back(t, 1) = O_I_LD_L_RA;
+    else if (t->n >= 3 && *back(t, 2) == O_I_LD_L_RA && *back(t, 1) == O_RA_FL_LD)
+        *back(t, 2) = O_I_LD_L_RA_FL;
+    else
+        return nullptr;
+
+    return back(t, 0) + flow_opsize(back(t, 0));
+}
+
 /* A local's SINGLE times another's: F.LD.V running the F.MUL.V after it, an F.LD.L once linked. */
 static uint8_t *fmul(Tail *const t)
 {
@@ -397,7 +413,7 @@ uint8_t *fuse_code(const Symb *const sy, uint8_t *const start, uint8_t *const en
 
              (e = next(&t)) || (e = count(&t)) || (e = literal(&t)) || (e = branch(&t)) ||
              (e = lbranch(&t)) || (e = store(&t)) || (e = pfield(&t)) || (e = afield(&t)) ||
-             (e = fmul(&t)) || (e = rounded(&t));)
+             (e = fmul(&t)) || (e = aindex(&t)) || (e = rounded(&t));)
             out = e;
     }
 
