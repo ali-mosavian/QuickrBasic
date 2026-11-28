@@ -18,11 +18,13 @@
  *   x = k, x = a I.LD.U8|I16|I32 k or I.LD.V a, I.ST.V x                       I.SET.U8 .. x k, I.MOV x a
  *   p.f      R.ADDR p, FL.LD off et, p a record parameter                      P.FL.LD p off et
  *   a(i).f   RA.ADDR a n, FL.LD off et                                         RA.FL.LD a n, FL.LD
+ *   a * b    F.LD.V a, F.MUL.V b, both locals                                  F.LD.L.MUL a, F.MUL.V b
  *   whole    D.FN INT|FIX, D.FN INT|FIX: the second keeps a whole number       D.FN (the first)
  *
  * A JT is a JF on the other relations: its mask's complement. A procedure's local has a frame twin
  * of each one-cell op, and of NEXT when its three cells are all the frame's (comp/select.c); it is
- * in no other fused op of more cells, nor I.SET.
+ * in no other fused op of more cells, nor I.SET. F.LD.L.MUL is of locals alone: select gives it
+ * its offset.
  *
  * The fused ops have no asm counterpart; tests/golden compares the code unfused.
  */
@@ -341,6 +343,17 @@ static uint8_t *afield(Tail *const t)
     return back(t, 0) + flow_opsize(back(t, 0));
 }
 
+/* A local's SINGLE times another's: F.LD.V running the F.MUL.V after it, an F.LD.L once linked. */
+static uint8_t *fmul(Tail *const t)
+{
+    if (t->n < 2 || *back(t, 1) != O_F_LD_V || *back(t, 0) != O_F_MUL_V ||
+        global(t, back(t, 1) + 1) || global(t, back(t, 0) + 1))
+        return nullptr;
+
+    *back(t, 1) = O_F_LD_L_MUL;
+    return back(t, 0) + flow_opsize(back(t, 0));
+}
+
 /* Is the op at p D.FN INT or D.FN FIX? */
 static bool whole(const uint8_t *const p)
 {
@@ -384,7 +397,7 @@ uint8_t *fuse_code(const Symb *const sy, uint8_t *const start, uint8_t *const en
 
              (e = next(&t)) || (e = count(&t)) || (e = literal(&t)) || (e = branch(&t)) ||
              (e = lbranch(&t)) || (e = store(&t)) || (e = pfield(&t)) || (e = afield(&t)) ||
-             (e = rounded(&t));)
+             (e = fmul(&t)) || (e = rounded(&t));)
             out = e;
     }
 

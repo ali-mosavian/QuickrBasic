@@ -141,3 +141,22 @@ TEST(fused_record_array_fields)
     CHECK(unit_ops(S, O_RA_FL_LD) == 5 && unit_ops(S, O_FL_LD) == 5);
     CHECK(unit_ops(S, O_RA_ADDR) == 4);
 }
+
+/* A local's SINGLE times another's in one dispatch, F.LD.L.MUL running the F.MUL.L after it:
+   F.LD.L and F.MUL.L were two. A global's keeps its pair; the module's products are the same. */
+TEST(fused_local_products)
+{
+    static const char *const lines[] = {
+        "10 DIM SHARED g!: g! = 2: a! = 1.1: b! = 3.3",
+        "20 PRINT a! * b!; a! * b! * a!; a! * g!;: CALL m(a!, b!)",
+        "30 SUB m (x!, y!)",
+        "40 a! = x!: b! = y!",
+        "50 PRINT a! * b!; a! * b! * a!; a! * g!; g! * a!;",
+        "60 END SUB",
+        nullptr,
+    };
+
+    CHECK(unit_run(S, lines) == ST_OK);
+    CHECK_TEXT(S->cons.sbuf, S->cons.sblen, " 3.63  3.993  2.2  3.63  3.993  2.2  2.2 ");
+    CHECK(unit_ops(S, O_F_LD_L_MUL) == 2 && unit_ops(S, O_F_MUL_L) == 4);
+}

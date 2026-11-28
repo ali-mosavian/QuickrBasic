@@ -579,6 +579,7 @@ static void exec_loop(Session *const S)
                 {exec_f_st_a1f, &&i_st_a1f},
                 {exec_ra_addr, &&ra_addr},
                 {exec_ra_fl_ld, &&ra_fl_ld},
+                {oper_f_ld_l_mul, &&f_ld_l_mul},
                 {exec_fl_ld, &&fl_ld},
                 {exec_fl_st, &&fl_st},
                 {exec_v_ld, &&v_ld},
@@ -981,6 +982,11 @@ ra_fl_ld: /* the FL.LD after it without its dispatch */
         goto slow;
 
     goto fl_ld;
+
+f_ld_l_mul: /* the F.MUL.L after it without its dispatch */
+    (--r.sp)->u = fmth_mul(rd32(r.fp + load32(r.ip + 1)), rd32(r.fp + load32(r.ip + 2 + VCELL)));
+    r.ip += 2 * (1 + VCELL);
+    goto next;
 
 byval: /* a number's inline, a string's copied by the handler: 540 a frame of MEADOW's natives'
           arguments went through the ops table */

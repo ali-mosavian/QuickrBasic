@@ -451,7 +451,7 @@ static void cg_binary(Code *const c, const Node *const n)
     const uint8_t sh = shortop(rel, lsh, rsh);
 
     if (sh && c->type == T_INT) /* a SHORT's result checked */
-        code_op(c, O_I_CHK16);
+        code_xop(c, X_I_CHK16);
 
     c->sh = sh;
     c->shend = c->out;
@@ -1067,7 +1067,7 @@ static uint8_t cg_convert_for(Code *const c, const Node *const n)
         code_toint(c);
 
         if (n->vtype == ET_SH && !c->shclass)
-            code_op(c, O_I_CHK16);
+            code_xop(c, X_I_CHK16);
         if (n->vtype == ET_BY)
             code_xop(c, X_I_CHK8);
 

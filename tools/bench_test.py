@@ -338,9 +338,9 @@ def per_pass(b: bench.Build, body: str, setup: str = "", tail: str = "", n: int 
     return (r["two"].insns - r["one"].insns) / n
 
 
-def ops_per_pass(b: bench.Build, body: str, setup: str = "", n: int = 1000) -> float:
+def ops_per_pass(b: bench.Build, body: str, setup: str = "", tail: str = "", n: int = 1000) -> float:
     """body's ops dispatched a pass of a FOR loop, exact: the loop run n and 2n times, the difference."""
-    progs = {k: f"{setup}\nFOR i& = 1 TO {m}: {body}: NEXT" for k, m in (("one", n), ("two", 2 * n))}
+    progs = {k: f"{setup}\nFOR i& = 1 TO {m}: {body}: NEXT\n{tail}" for k, m in (("one", n), ("two", 2 * n))}
     r = bench.run_native(b, progs, runs=1)
     return (r["two"].ops - r["one"].ops) / n
 
@@ -368,6 +368,10 @@ def costs(b: bench.Build) -> None:
     # dispatched apart were 3, a P5's 25 cycles each
     ra_ops = ops_per_pass(b, "x& = v(k&).n", ra) - ops_per_pass(b, "x& = k&", ra)
     assert ra_ops == 2, f"a record array's element's field {ra_ops:g} ops, of 2"
+    # two locals' product over one's copy: F.LD.L and F.MUL.L dispatched apart were an op more
+    prod = "SUB s\nDIM a!, b!, c!\nc! = a!{}\nEND SUB"
+    mul_ops = ops_per_pass(b, "s", tail=prod.format(" * b!")) - ops_per_pass(b, "s", tail=prod.format(""))
+    assert mul_ops == 0, f"two locals' product {mul_ops:g} ops over a copy, of 0"
 
 
 def quickr_ops(b: bench.Build) -> None:

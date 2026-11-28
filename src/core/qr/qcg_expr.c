@@ -145,7 +145,7 @@ static void qcg_narrow(Code *const c, const QType from, const QType to, const bo
     if (!wrap && to == QY_UBYTE)
         code_xop(c, X_I_CHK8);
     else if (!wrap && to == QY_SHORT)
-        code_op(c, O_I_CHK16);
+        code_xop(c, X_I_CHK16);
     else
         qcg_nconv(c, from, to, wrap);
 }

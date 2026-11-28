@@ -36,8 +36,8 @@
  * | FX, FV, FB | FX, FV, FB (exec.h) | MIRROR |
  *
  * - D1. I.EQV, I.IMP, D.POW, P.REFN, F.TOB, F.TOA, D.NZ, S.IF, F.IF, D.PAST, ONEV, ONERR, ONLERR,
- *   RESUME, RESTORE.L, RUN.L, R.COPY, MODEND, I.PAST, F.PAST, SF.LD, SF.ST, ERR, D.TOI and I.CHK8
- *   are X ops; F.LD.PI, never made, is gone.
+ *   RESUME, RESTORE.L, RUN.L, R.COPY, MODEND, I.PAST, F.PAST, SF.LD, SF.ST, ERR, D.TOI, I.CHK8 and
+ *   I.CHK16 are X ops; F.LD.PI, never made, is gone.
  */
 
 #if defined(OP) || defined(FRAME)
@@ -179,7 +179,7 @@ OP(L_TO_L, oper_l_to_l, 2 + VCELL, 0)
 FRAME(L_TO_V, L_TO_L)
 TWIN(L_JFC_V, L_JFC_L, flow_l_jfc_v, flow_l_jfc_l, 2 + VCELL + sizeof(Jump), 0, FV)
 OP(L_JFC, flow_l_jfc, 2 + sizeof(Jump), 0)
-OP(I_CHK16, exec_i_chk16, 1, FX + FK)
+OP(F_LD_L_MUL, oper_f_ld_l_mul, 1 + VCELL, FX) /* fused: F.LD.L running the F.MUL.L after it */
 OP(L_CMP, oper_l_cmp, 2, FX + FK)
 TWIN(D_LD_V, D_LD_L, dubl_ldv, oper_d_ld_l, 1 + VCELL, FX, FV)
 TWIN(D_ST_V, D_ST_L, dubl_stv, oper_d_st_l, 1 + VCELL, 0, FV)
@@ -357,6 +357,7 @@ XOP(N_CLAMP, qrt_nclamp, 3, FX + FK)
 XOP(D_ATAN2, dubl_atan2, 2, FX + FK) /* math's ( y x -- r ) */
 XOP(D_LERP, dubl_lerp, 2, FX + FK)   /* math's ( a b t -- r ) */
 XOP(I_CHK8, exec_i_chk8, 2, FX + FK)
+XOP(I_CHK16, exec_i_chk16, 2, FX + FK)
 #undef XOP
 #endif
 

@@ -513,7 +513,6 @@ static inline Status hot_i_chk8(Regs *const r) { return r->sp->u > 255 ? E_OV : 
     X(f_toi, oper_f_toi)                                                                           \
     X(i_tob, oper_i_tob)                                                                           \
     X(i_toa, oper_i_toa)                                                                           \
-    X(i_chk16, exec_i_chk16)                                                                       \
     X(d_add, dubl_add)                                                                             \
     X(d_sub, dubl_sub)                                                                             \
     X(d_mul, dubl_mul)                                                                             \

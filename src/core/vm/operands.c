@@ -44,6 +44,7 @@ void oper_i_st_v(Session *const S) { hot_op(S, hot_i_st_v); }
 void oper_f_st_v(Session *const S) { hot_op(S, hot_i_st_v); }
 
 void oper_i_ld_l(Session *const S) { hot_op(S, hot_i_ld_l); }
+void oper_f_ld_l_mul(Session *const S) { hot_op(S, hot_i_ld_l); } /* its F.MUL.L dispatched after it */
 void oper_f_ld_li(Session *const S) { hot_op(S, hot_f_ld_li); }
 void oper_i_st_l(Session *const S) { hot_op(S, hot_i_st_l); }
 void oper_f_st_l(Session *const S) { hot_op(S, hot_i_st_l); }
