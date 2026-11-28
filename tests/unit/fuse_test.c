@@ -114,3 +114,30 @@ TEST(fused_record_parameter_fields)
     CHECK_TEXT(S->cons.sbuf, S->cons.sblen, " 4  8  2 ");
     CHECK(unit_ops(S, O_P_FL_LD) == 3 && unit_ops(S, O_FL_LD) == 3);
 }
+
+/* A record array's element's field read in one dispatch, RA.FL.LD running the FL.LD after it:
+   RA.ADDR and FL.LD were two. A DOUBLE's and an array from 1 dispatch their FL.LD; a subscript
+   past the bounds is RA.ADDR's error. A store keeps its RA.ADDR. */
+TEST(fused_record_array_fields)
+{
+    static const char *const lines[] = {
+        "10 TYPE P",
+        "20 x AS INTEGER",
+        "30 y AS SINGLE",
+        "40 d AS DOUBLE",
+        "50 END TYPE",
+        "60 DIM a(2) AS P, b(1 TO 2) AS P",
+        "70 a(1).x = 3: a(1).y = 1.5: a(1).d = 2.25: b(2).x = 7",
+        "80 ON ERROR GOTO 200",
+        "90 i = 1: PRINT a(i).x; a(i).y; a(i).d; b(2).x;",
+        "100 PRINT a(3).x;",
+        "110 END",
+        "200 PRINT ERR;: RESUME NEXT",
+        nullptr,
+    };
+
+    CHECK(unit_run(S, lines) == ST_OK);
+    CHECK_TEXT(S->cons.sbuf, S->cons.sblen, " 3  1.5  2.25  7  9 ");
+    CHECK(unit_ops(S, O_RA_FL_LD) == 5 && unit_ops(S, O_FL_LD) == 5);
+    CHECK(unit_ops(S, O_RA_ADDR) == 4);
+}

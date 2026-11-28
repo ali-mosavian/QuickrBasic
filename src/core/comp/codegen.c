@@ -700,7 +700,7 @@ static void xarg(Code *const c, const char k)
 
     case 'U': /* CBYTE's: 0 .. 255 */
         code_toint(c);
-        code_op(c, O_I_CHK8);
+        code_xop(c, X_I_CHK8);
         return;
 
     case 'F':
@@ -951,7 +951,7 @@ static void cg_arg(Code *const c, const Node *const n)
         code_toinfo(c, n->vinfo);
 
         if (n->vtype == ET_BY)
-            code_op(c, O_I_CHK8);
+            code_xop(c, X_I_CHK8);
 
         code_opb(c, O_BYVAL, (n->vinfo & VK_MASK) == VK_STR);
         break;
@@ -1069,7 +1069,7 @@ static uint8_t cg_convert_for(Code *const c, const Node *const n)
         if (n->vtype == ET_SH && !c->shclass)
             code_op(c, O_I_CHK16);
         if (n->vtype == ET_BY)
-            code_op(c, O_I_CHK8);
+            code_xop(c, X_I_CHK8);
 
         return 0;
 

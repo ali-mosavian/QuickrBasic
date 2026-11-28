@@ -143,7 +143,7 @@ static void qcg_narrow(Code *const c, const QType from, const QType to, const bo
     if (wrap ? qast_bits(to) == 32 : qcg_within(from, to))
         return;
     if (!wrap && to == QY_UBYTE)
-        code_op(c, O_I_CHK8);
+        code_xop(c, X_I_CHK8);
     else if (!wrap && to == QY_SHORT)
         code_op(c, O_I_CHK16);
     else

@@ -36,8 +36,8 @@
  * | FX, FV, FB | FX, FV, FB (exec.h) | MIRROR |
  *
  * - D1. I.EQV, I.IMP, D.POW, P.REFN, F.TOB, F.TOA, D.NZ, S.IF, F.IF, D.PAST, ONEV, ONERR, ONLERR,
- *   RESUME, RESTORE.L, RUN.L, R.COPY, MODEND, I.PAST, F.PAST, SF.LD, SF.ST, ERR and D.TOI are X ops;
- *   F.LD.PI, never made, is gone.
+ *   RESUME, RESTORE.L, RUN.L, R.COPY, MODEND, I.PAST, F.PAST, SF.LD, SF.ST, ERR, D.TOI and I.CHK8
+ *   are X ops; F.LD.PI, never made, is gone.
  */
 
 #if defined(OP) || defined(FRAME)
@@ -255,7 +255,7 @@ OP(BYVAL, exec_byval, 2, 0)
 OP(PRET_FV, flow_pret_fv, 5 + VCELL, 0) /* a FUNCTION's number, its result a cell */
 OP(PRET_FL, flow_pret_fl, 5 + VCELL, 0) /*   its result in the frame */
 OP(PRET_X, flow_pret_x, 5 + VCELL, 0)   /* a string result */ /* the address of the value on top, a string's copied there */
-OP(I_CHK8, exec_i_chk8, 1, FX + FK)
+OP(RA_FL_LD, exec_ra_fl_ld, 2 + VID + VCELL, FA) /* fused: RA.ADDR running the FL.LD after it */
 /* fused ops on a frame's locals alone: each cell an offset from the frame */
 OP(I_NEXT_UP_L, flow_i_next_up_l, NEXT_SIZE, 0)
 FRAME(I_NEXT_UP, I_NEXT_UP_L)
@@ -356,6 +356,7 @@ XOP(N_MAX, qrt_nmax, 3, FX + FK)
 XOP(N_CLAMP, qrt_nclamp, 3, FX + FK)
 XOP(D_ATAN2, dubl_atan2, 2, FX + FK) /* math's ( y x -- r ) */
 XOP(D_LERP, dubl_lerp, 2, FX + FK)   /* math's ( a b t -- r ) */
+XOP(I_CHK8, exec_i_chk8, 2, FX + FK)
 #undef XOP
 #endif
 

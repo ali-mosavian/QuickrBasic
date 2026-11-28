@@ -578,6 +578,7 @@ static void exec_loop(Session *const S)
                 {exec_i_st_a1f, &&i_st_a1f},
                 {exec_f_st_a1f, &&i_st_a1f},
                 {exec_ra_addr, &&ra_addr},
+                {exec_ra_fl_ld, &&ra_fl_ld},
                 {exec_fl_ld, &&fl_ld},
                 {exec_fl_st, &&fl_st},
                 {exec_v_ld, &&v_ld},
@@ -975,6 +976,12 @@ ra_addr:
 
     goto next;
 
+ra_fl_ld: /* the FL.LD after it without its dispatch */
+    if (!ra_addr1(&r))
+        goto slow;
+
+    goto fl_ld;
+
 byval: /* a number's inline, a string's copied by the handler: 540 a frame of MEADOW's natives'
           arguments went through the ops table */
     if (r.ip[1])
@@ -1268,6 +1275,7 @@ void exec_r_addr(Session *const S)
 
 /* A record array's element. */
 void exec_ra_addr(Session *const S) { exec_pusha(&S->vm, exec_elem(&S->arry, &S->vm)); }
+void exec_ra_fl_ld(Session *const S) { exec_ra_addr(S); } /* its FL.LD dispatched after it */
 
 /* Record b's n bytes over record a's. */
 void exec_r_copy(Session *const S)

@@ -338,6 +338,13 @@ def per_pass(b: bench.Build, body: str, setup: str = "", tail: str = "", n: int 
     return (r["two"].insns - r["one"].insns) / n
 
 
+def ops_per_pass(b: bench.Build, body: str, setup: str = "", n: int = 1000) -> float:
+    """body's ops dispatched a pass of a FOR loop, exact: the loop run n and 2n times, the difference."""
+    progs = {k: f"{setup}\nFOR i& = 1 TO {m}: {body}: NEXT" for k, m in (("one", n), ("two", 2 * n))}
+    r = bench.run_native(b, progs, runs=1)
+    return (r["two"].ops - r["one"].ops) / n
+
+
 def costs(b: bench.Build) -> None:
     """The budgets: each part's instructions over its base's."""
     alloc = per_pass(b, 's$ = a$ + "x"', 'a$ = "abcdefgh"') - per_pass(b, 's$ = "abc"', 'a$ = "abcdefgh"')
@@ -357,6 +364,10 @@ def costs(b: bench.Build) -> None:
     ra = "TYPE P\n n AS LONG\nEND TYPE\nDIM v(10) AS P\nk& = 5"
     ra_elem = per_pass(b, "x& = v(k&).n", ra, n=1000000) - per_pass(b, "x& = k&", ra, n=1000000)
     assert ra_elem <= RA_ELEM_BUDGET, f"a record array's element {ra_elem:.0f} instructions, budget {RA_ELEM_BUDGET}"
+    # the subscript's load, RA.FL.LD and the store over one I.MOV: RA.ADDR and the field's FL.LD
+    # dispatched apart were 3, a P5's 25 cycles each
+    ra_ops = ops_per_pass(b, "x& = v(k&).n", ra) - ops_per_pass(b, "x& = k&", ra)
+    assert ra_ops == 2, f"a record array's element's field {ra_ops:g} ops, of 2"
 
 
 def quickr_ops(b: bench.Build) -> None:

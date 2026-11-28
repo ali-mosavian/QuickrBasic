@@ -23364,7 +23364,7 @@ qb/arrprm.bas L 10 16347a2b3258
 qb/arrprm.bas L 11 7f9c35f4c5ad
 qb/arrprm.bas L 12 d1132bf55d97
 qb/arrprm.bas L 13 f00001c2a216
-qb/arrprm.bas L 14 49dc1fa409dd
+qb/arrprm.bas L 14 d2af266fcf5d
 qb/arrprm.bas L 15 ba66f8e75c63
 qb/arrprm.bas L 16 b69298a85a70
 qb/arrprm.bas L 17 9339f0a2c9c9
@@ -23415,8 +23415,8 @@ qb/arrudt.bas L 9 d4b1bdb94623
 qb/arrudt.bas L 10 60e5b71e0a10
 qb/arrudt.bas L 11 318a38c8138d
 qb/arrudt.bas L 12 9e568141cb5c
-qb/arrudt.bas L 13 5e2611bf5ddf
-qb/arrudt.bas L 14 35d976702127
+qb/arrudt.bas L 13 aca4280486bc
+qb/arrudt.bas L 14 5905118b34fc
 qb/arrudt.bas L 15 36cca370a60b
 qb/arrudt.bas L 16 ccd600f62ce2
 qb/arrudt.bas L 17 a2b63746f523
@@ -23425,8 +23425,8 @@ qb/arrudt.bas L 19 0ea778b37a3d
 qb/arrudt.bas L 20 d075994b59ba
 qb/arrudt.bas L 21 49047df3d7f8
 qb/arrudt.bas L 22 7485b2d251d6
-qb/arrudt.bas L 23 8e68f58d1b89
-qb/arrudt.bas L 24 40b3483fac52
+qb/arrudt.bas L 23 70aaaae74992
+qb/arrudt.bas L 24 31d9f18022ac
 qb/arrudt.bas L 25 ba9704144144
 qb/bigframe6000.bas 0 fb96549631c8
 qb/bigframe6000.bas 1 fb96549631c8
@@ -25020,10 +25020,10 @@ qb/held_element.bas L 22 0197d62f7935
 qb/held_element.bas L 23 ed81d76e26d3
 qb/held_element.bas L 24 f8659ffa8d49
 qb/held_element.bas L 25 6b087a7b16d7
-qb/held_element.bas L 26 0854f1b26c06
+qb/held_element.bas L 26 a60964147aed
 qb/held_element.bas L 27 05cb0f71773c
 qb/held_element.bas L 28 29e2aa340b12
-qb/held_element.bas L 29 dd65c111a26b
+qb/held_element.bas L 29 92628609de44
 qb/held_element.bas L 30 d8f90451fb3c
 qb/held_element.bas L 31 450e80566813
 qb/held_element.bas L 32 5339b01f2633
@@ -27223,7 +27223,7 @@ qb/nestud.bas L 21 9587af4f4270
 qb/nestud.bas L 22 01f9acc4ac57
 qb/nestud.bas L 23 1753258f2bda
 qb/nestud.bas L 24 cb2c19810e1d
-qb/nestud.bas L 25 aee5ce28dd64
+qb/nestud.bas L 25 25f95cbf9ba8
 qb/nestud.bas L 26 9c28a65640a4
 qb/nestud.bas L 27 77ce2caaa504
 qb/nestud.bas L 28 651b18d40527
@@ -27242,7 +27242,7 @@ qb/nestud.bas L 40 10abef8b13d6
 qb/nestud.bas L 41 84c27ca5173d
 qb/nestud.bas L 42 fc02bf3f97d6
 qb/nestud.bas L 43 521a0fce0fb7
-qb/nestud.bas L 44 3d3b56b1802a
+qb/nestud.bas L 44 62232e5863ae
 qb/nestud.bas L 45 2c3c807f0e82
 qb/nestud.bas L 46 28185f70ceeb
 qb/nestud.bas L 47 ba9704144144
@@ -29619,7 +29619,7 @@ qb/udt.bas L 16 80a964e89caf
 qb/udt.bas L 17 c2c509065fe2
 qb/udt.bas L 18 e2796609479e
 qb/udt.bas L 19 c1e1e76dcdce
-qb/udt.bas L 20 75617b7b09cf
+qb/udt.bas L 20 05df76dca6d5
 qb/udt.bas L 21 96162c3d41da
 qb/udt.bas L 22 374c712e14f9
 qb/udtacc.bas 0 fb96549631c8
@@ -29653,11 +29653,11 @@ qb/udtacc.bas L 8 8d365e12e531
 qb/udtacc.bas L 9 6cb09565c7f9
 qb/udtacc.bas L 10 6777343e3df7
 qb/udtacc.bas L 11 408aba9309c1
-qb/udtacc.bas L 12 4cc85682be98
-qb/udtacc.bas L 13 ee42b52f1eae
+qb/udtacc.bas L 12 1ca4c58abdfe
+qb/udtacc.bas L 13 3b75aed31a49
 qb/udtacc.bas L 14 6e96a1997a23
-qb/udtacc.bas L 15 26202d7264bb
-qb/udtacc.bas L 16 876aa32beec2
+qb/udtacc.bas L 15 e21ecbdc18b7
+qb/udtacc.bas L 16 804517c82904
 qb/udtacc.bas L 17 6dbd9354b964
 qb/udtacc.bas L 18 5b66c76ca7a6
 qb/udtfix.bas 0 fb96549631c8
@@ -29733,11 +29733,11 @@ qb/udtrng.bas L 10 e608dd01e831
 qb/udtrng.bas L 11 84c60a4de289
 qb/udtrng.bas L 12 a5e47258207d
 qb/udtrng.bas L 13 a2d6e342da27
-qb/udtrng.bas L 14 b2dbced62a56
-qb/udtrng.bas L 15 6de47c2ffd26
+qb/udtrng.bas L 14 6b81db9af950
+qb/udtrng.bas L 15 ebfe1622e060
 qb/udtrng.bas L 16 01e5a9e072dc
-qb/udtrng.bas L 17 6eebd712c45c
-qb/udtrng.bas L 18 8148c725288c
+qb/udtrng.bas L 17 200dbab7007a
+qb/udtrng.bas L 18 97309018a865
 qb/udtrng.bas L 19 dd59e562f22a
 qb/udtrng.bas L 20 5b66c76ca7a6
 qb/wendgo.bas 0 fb96549631c8
