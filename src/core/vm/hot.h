@@ -513,8 +513,6 @@ static inline Status hot_i_chk8(Regs *const r) { return r->sp->u > 255 ? E_OV : 
     X(f_toi, oper_f_toi)                                                                           \
     X(i_tob, oper_i_tob)                                                                           \
     X(i_toa, oper_i_toa)                                                                           \
-    X(i_chk16, exec_i_chk16)                                                                       \
-    X(i_chk8, exec_i_chk8)                                                                         \
     X(d_add, dubl_add)                                                                             \
     X(d_sub, dubl_sub)                                                                             \
     X(d_mul, dubl_mul)                                                                             \
@@ -1362,7 +1360,8 @@ static inline Status hot_int_st(Regs *const r, const HotSrc src, const HotOp op)
     return ST_OK;
 }
 
-/* The INT ops a store fuses with: the op's name in both cases, its right operand, what it does. */
+/* The INT ops a store fuses with: the op's name in both cases, its right operand, what it does.
+   I.SUB.I16's, I.AND.I16's and I.OR.I16's, never run, gave their slots to fused locals'. */
 #define HOT_INT_STS(X)                                                                             \
     X(I_ADD_V, i_add_v, HOT_VAR, HOT_ADD)                                                          \
     X(I_SUB_V, i_sub_v, HOT_VAR, HOT_SUB)                                                          \
@@ -1378,11 +1377,8 @@ static inline Status hot_int_st(Regs *const r, const HotSrc src, const HotOp op)
     X(I_OR_U8, i_or_u8, HOT_U8, HOT_OR)                                                            \
     X(I_MOD_U8, i_mod_u8, HOT_U8, HOT_MOD)                                                         \
     X(I_ADD_I16, i_add_i16, HOT_I16, HOT_ADD)                                                      \
-    X(I_SUB_I16, i_sub_i16, HOT_I16, HOT_SUB)                                                      \
     X(I_MUL_I16, i_mul_i16, HOT_I16, HOT_MUL)                                                      \
     X(I_DIV_I16, i_div_i16, HOT_I16, HOT_DIV)                                                      \
-    X(I_AND_I16, i_and_i16, HOT_I16, HOT_AND)                                                      \
-    X(I_OR_I16, i_or_i16, HOT_I16, HOT_OR)                                                         \
     X(I_MOD_I16, i_mod_i16, HOT_I16, HOT_MOD)
 
 #define X(NAME, name, src, op)                                                                     \

@@ -398,9 +398,12 @@ sub launch (movers() as Mover, byval size as single)
     next
 end sub
 
-' The sky stretched over the screen down to the horizon.
+' The sky stretched over the screen down to the horizon,
+' the screen cleared first: a frame begun over all of it
+' carries nothing of the last.
 sub draw_sky (byval dst as long, byval s as long)
     dim c(3) as Vec2
+    gfx.draw.clear dst, 0
     c(1).x = W
     c(2).x = W
     c(2).y = HORIZON

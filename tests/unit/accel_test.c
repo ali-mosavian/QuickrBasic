@@ -81,6 +81,23 @@ static void collected(void *ctx, uint32_t column, uint32_t row, const AccelVerte
 
 static bool near(const float a, const float b) { return a - b < 1e-3f && b - a < 1e-3f; }
 
+/* Corners lie in a band to its edges, as the floats order them: -0 as 0, a NaN outside. Compared
+   on the FPU, the check took 97k cycles of TEMPLE's P100 frame. */
+TEST(accel_cut_inside_holds_corners_to_the_band)
+{
+    const AccelRect band = {-8, -8, 32, 32};
+    const float xs[] = {-8, 24, -0.0f, 3.5f, -8.5f, 24.001f, -1e30f, __builtin_nanf("")};
+    const bool in[] = {true, true, true, true, false, false, false, false};
+
+    for (uint32_t i = 0; i < sizeof xs / sizeof *xs; i++) {
+        const AccelVertex x = {xs[i], 0, 0, 1, 0, 0, 0}, y = {0, xs[i], 0, 1, 0, 0, 0};
+
+        CHECK(cut_inside(&band, &x, 1) == in[i] && cut_inside(&band, &y, 1) == in[i]);
+    }
+
+    CHECK(cut_inside(&(AccelRect){}, &(AccelVertex){1e30f, 0, 0, 1, 0, 0, 0}, 1));
+}
+
 /* A triangle in perspective across a seam at s 256: cut where its texels reach 256, not where its
    screen's half way would, each piece's texels the tile's own. */
 TEST(accel_cut_meets_a_seam_where_the_texels_do)
@@ -600,6 +617,30 @@ TEST(accel_player_sends_a_quads_two_triangles_as_one_polygon)
     CHECK(played(SHOWN, from, true) && calls_of('V') == 1 && fake.sides == 4);
     CHECK(fake.last[1].x == 10 && fake.last[1].y == 12);
     CHECK(fake.last[2].x == 2 && fake.last[2].y == 12);
+    accel_close();
+}
+
+/* A triangle as gfx sends one, a quad whose fourth corner is its third, goes to the driver as a
+   triangle: its second triangle has no area, and sent it took a fourth of each strip's corners
+   and a P100's setup for each. */
+TEST(accel_player_sends_a_triangle_sent_as_a_quad_as_three_corners)
+{
+    opened();
+    begun(16, 16);
+
+    const uint32_t from = list.n, at = list.nv, first = list.ni;
+    const float xs[] = {2, 10, 10, 10}, ys[] = {4, 4, 12, 12};
+    const uint32_t corners[] = {0, 1, 2, 0, 2, 3};
+
+    for (uint32_t i = 0; i < 4; i++)
+        list.v[list.nv++] = (Vertex){xs[i], ys[i], 0, 1, 0, 0, .r = 255, .a = 255};
+
+    for (uint32_t i = 0; i < 6; i++)
+        list.index[list.ni++] = at + corners[i];
+
+    PUT(QX_LIST_DRAW, SOLID, VERTICES, INDICES, first, 6, 255, 0);
+    CHECK(played(SHOWN, from, true) && calls_of('V') == 1 && fake.sides == 3);
+    CHECK(fake.last[2].x == 10 && fake.last[2].y == 12);
     accel_close();
 }
 

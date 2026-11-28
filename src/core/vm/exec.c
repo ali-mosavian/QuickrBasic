@@ -247,7 +247,7 @@ static inline bool st_a1(Regs *const r, const Addr fp, const bool frame)
 }
 
 /* RA.ADDR ( sub -- a ) of a 1-D record array from 0, in range; false: the handler's. */
-static inline bool ra_addr1(Regs *const r, const Arry *const ar)
+static inline bool ra_addr1(Regs *const r)
 {
     const ArrSlot *const s =
         (const ArrSlot *)at(loc_at((Loc){(int32_t)load32(r->ip + 1 + VID)}, r->fp));
@@ -260,9 +260,23 @@ static inline bool ra_addr1(Regs *const r, const Arry *const ar)
     if ((uint32_t)r->sp->i >= a->fast)
         return false;
 
-    r->sp->a = a->data + (uint32_t)r->sp->i * arry_et_size(ar->decl, a->et); /* its own et */
+    r->sp->a = a->data + (uint32_t)r->sp->i * a->size;
     r->ip += 2 + VID + VCELL;
     return true;
+}
+
+/* F.LD.L.MUL's product of two locals. */
+static inline Sngl product(const Regs *const r)
+{
+    return fmth_mul(rd32(r->fp + load32(r->ip + 1)), rd32(r->fp + load32(r->ip + 2 + VCELL)));
+}
+
+/* F.LD.L.MAD's, a SINGLE before the sum as apart: an x87 kept it at 64 bits. */
+static inline Sngl summand(const Regs *const r)
+{
+    Sngl p = product(r);
+    __asm__("" : "+r"(p));
+    return p;
 }
 
 /* FL.LD ( a -- x ) and FL.ST ( a x -- ) of a field not a DOUBLE, a store in range; false: the
@@ -578,6 +592,11 @@ static void exec_loop(Session *const S)
                 {exec_i_st_a1f, &&i_st_a1f},
                 {exec_f_st_a1f, &&i_st_a1f},
                 {exec_ra_addr, &&ra_addr},
+                {exec_ra_fl_ld, &&ra_fl_ld},
+                {oper_f_ld_l_mul, &&f_ld_l_mul},
+                {oper_f_ld_l_mad, &&f_ld_l_mad},
+                {oper_i_ld_l_ra, &&i_ld_l_ra},
+                {oper_i_ld_l_ra_fl, &&i_ld_l_ra_fl},
                 {exec_fl_ld, &&fl_ld},
                 {exec_fl_st, &&fl_st},
                 {exec_v_ld, &&v_ld},
@@ -970,9 +989,43 @@ call: /* INT of a SINGLE inline: the CALL's way through func_fn1 was 89 instruct
 
 ra_addr:
 
-    if (!ra_addr1(&r, &S->arry))
+    if (!ra_addr1(&r))
         goto slow;
 
+    goto next;
+
+ra_fl_ld: /* the FL.LD after it without its dispatch */
+    if (!ra_addr1(&r))
+        goto slow;
+
+    goto fl_ld;
+
+i_ld_l_ra: /* the RA.ADDR after it without its dispatch */
+    (--r.sp)->i = (int32_t)rd32(r.fp + load32(r.ip + 1));
+    r.ip += 1 + VCELL;
+
+    if (!ra_addr1(&r))
+        goto slow;
+
+    goto next;
+
+i_ld_l_ra_fl: /*   the RA.FL.LD and its FL.LD */
+    (--r.sp)->i = (int32_t)rd32(r.fp + load32(r.ip + 1));
+    r.ip += 1 + VCELL;
+
+    if (!ra_addr1(&r))
+        goto slow;
+
+    goto fl_ld;
+
+f_ld_l_mad: /* the F.MUL.L and F.ADD after it */
+    r.sp->u = fmth_add(r.sp->u, summand(&r));
+    r.ip += 2 * (1 + VCELL) + 1;
+    goto next;
+
+f_ld_l_mul: /* the F.MUL.L after it without its dispatch */
+    (--r.sp)->u = product(&r);
+    r.ip += 2 * (1 + VCELL);
     goto next;
 
 byval: /* a number's inline, a string's copied by the handler: 540 a frame of MEADOW's natives'
@@ -1268,6 +1321,7 @@ void exec_r_addr(Session *const S)
 
 /* A record array's element. */
 void exec_ra_addr(Session *const S) { exec_pusha(&S->vm, exec_elem(&S->arry, &S->vm)); }
+void exec_ra_fl_ld(Session *const S) { exec_ra_addr(S); } /* its FL.LD dispatched after it */
 
 /* Record b's n bytes over record a's. */
 void exec_r_copy(Session *const S)

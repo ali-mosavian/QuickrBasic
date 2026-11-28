@@ -114,3 +114,97 @@ TEST(fused_record_parameter_fields)
     CHECK_TEXT(S->cons.sbuf, S->cons.sblen, " 4  8  2 ");
     CHECK(unit_ops(S, O_P_FL_LD) == 3 && unit_ops(S, O_FL_LD) == 3);
 }
+
+/* A record array's element's field read in one dispatch, RA.FL.LD running the FL.LD after it:
+   RA.ADDR and FL.LD were two. A DOUBLE's and an array from 1 dispatch their FL.LD; a subscript
+   past the bounds is RA.ADDR's error. A store keeps its RA.ADDR. */
+TEST(fused_record_array_fields)
+{
+    static const char *const lines[] = {
+        "10 TYPE P",
+        "20 x AS INTEGER",
+        "30 y AS SINGLE",
+        "40 d AS DOUBLE",
+        "50 END TYPE",
+        "60 DIM a(2) AS P, b(1 TO 2) AS P",
+        "70 a(1).x = 3: a(1).y = 1.5: a(1).d = 2.25: b(2).x = 7",
+        "80 ON ERROR GOTO 200",
+        "90 i = 1: PRINT a(i).x; a(i).y; a(i).d; b(2).x;",
+        "100 PRINT a(3).x;",
+        "110 END",
+        "200 PRINT ERR;: RESUME NEXT",
+        nullptr,
+    };
+
+    CHECK(unit_run(S, lines) == ST_OK);
+    CHECK_TEXT(S->cons.sbuf, S->cons.sblen, " 3  1.5  2.25  7  9 ");
+    CHECK(unit_ops(S, O_RA_FL_LD) == 5 && unit_ops(S, O_FL_LD) == 5);
+    CHECK(unit_ops(S, O_RA_ADDR) == 4);
+}
+
+/* A local's SINGLE times another's in one dispatch, F.LD.L.MUL running the F.MUL.L after it:
+   F.LD.L and F.MUL.L were two. A global's keeps its pair; the module's products are the same. */
+TEST(fused_local_products)
+{
+    static const char *const lines[] = {
+        "10 DIM SHARED g!: g! = 2: a! = 1.1: b! = 3.3",
+        "20 PRINT a! * b!; a! * b! * a!; a! * g!;: CALL m(a!, b!)",
+        "30 SUB m (x!, y!)",
+        "40 a! = x!: b! = y!",
+        "50 PRINT a! * b!; a! * b! * a!; a! * g!; g! * a!;",
+        "60 END SUB",
+        nullptr,
+    };
+
+    CHECK(unit_run(S, lines) == ST_OK);
+    CHECK_TEXT(S->cons.sbuf, S->cons.sblen, " 3.63  3.993  2.2  3.63  3.993  2.2  2.2 ");
+    CHECK(unit_ops(S, O_F_LD_L_MUL) == 2 && unit_ops(S, O_F_MUL_L) == 4);
+}
+
+/* A local's subscript to a record array loaded in the RA op's dispatch, I.LD.L.RA running it:
+   I.LD.L and RA.ADDR were two; .FL its RA.FL.LD too. A subscript past the bounds is RA.ADDR's
+   error; a global's keeps its load. */
+TEST(fused_local_subscripts)
+{
+    static const char *const lines[] = {
+        "10 TYPE P",
+        "20 x AS INTEGER",
+        "30 d AS DOUBLE",
+        "40 END TYPE",
+        "50 ON ERROR GOTO 200",
+        "60 DIM SHARED a(3) AS P: k& = 2: CALL m",
+        "70 PRINT a(k&).x; a(k&).d;",
+        "80 END",
+        "90 SUB m",
+        "100 DIM i AS LONG: i = 2",
+        "110 a(i).x = 5: a(i).d = 1.5: PRINT a(i).x; a(i).d;",
+        "120 i = 4: a(i).x = 1",
+        "130 END SUB",
+        "200 PRINT ERR;: RESUME NEXT",
+        nullptr,
+    };
+
+    CHECK(unit_run(S, lines) == ST_OK);
+    CHECK_TEXT(S->cons.sbuf, S->cons.sblen, " 5  1.5  9  5  1.5 ");
+    CHECK(unit_ops(S, O_I_LD_L_RA) == 3 && unit_ops(S, O_I_LD_L_RA_FL) == 2);
+}
+
+/* A local's product added to the top in one dispatch, F.LD.L.MAD running the F.MUL.L and F.ADD
+   after it: they were three. Its product a SINGLE before the sum: the module's, unfused, the same. */
+TEST(fused_local_sums_of_products)
+{
+    static const char *const lines[] = {
+        "10 a! = 1.1: b! = 3.3: c! = .7: d! = 16777215",
+        "20 PRINT a! * b! + c! * a!; d! + a! * c!; d! + c! * c!;: CALL m(a!, b!, c!, d!)",
+        "30 SUB m (w!, x!, y!, z!)",
+        "40 a! = w!: b! = x!: c! = y!: d! = z!",
+        "50 PRINT a! * b! + c! * a!; d! + a! * c!; d! + c! * c!;",
+        "60 END SUB",
+        nullptr,
+    };
+
+    CHECK(unit_run(S, lines) == ST_OK);
+    const uint32_t half = S->cons.sblen / 2;
+    CHECK(S->cons.sblen == 2 * half && !memcmp(S->cons.sbuf, S->cons.sbuf + half, half));
+    CHECK(unit_ops(S, O_F_LD_L_MAD) == 3 && unit_ops(S, O_F_LD_L_MUL) == 1);
+}

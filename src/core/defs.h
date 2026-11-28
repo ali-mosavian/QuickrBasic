@@ -209,6 +209,7 @@ typedef struct PACKED {
     uint32_t et; /* ours: its elements' ET_*, ET_REC + t a TYPE's */
     Addr data;
     uint32_t fast;
+    uint32_t size; /* ours: an element's bytes */
     Addr next; /* ours: a dead heap array's, the next dead (mem/array.c), 0 none */
     uint32_t count[];
 } ArrayHdr;

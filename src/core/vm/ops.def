@@ -36,8 +36,8 @@
  * | FX, FV, FB | FX, FV, FB (exec.h) | MIRROR |
  *
  * - D1. I.EQV, I.IMP, D.POW, P.REFN, F.TOB, F.TOA, D.NZ, S.IF, F.IF, D.PAST, ONEV, ONERR, ONLERR,
- *   RESUME, RESTORE.L, RUN.L, R.COPY, MODEND, I.PAST, F.PAST, SF.LD, SF.ST, ERR and D.TOI are X ops;
- *   F.LD.PI, never made, is gone.
+ *   RESUME, RESTORE.L, RUN.L, R.COPY, MODEND, I.PAST, F.PAST, SF.LD, SF.ST, ERR, D.TOI, I.CHK8 and
+ *   I.CHK16 are X ops; F.LD.PI, never made, is gone.
  */
 
 #if defined(OP) || defined(FRAME)
@@ -179,7 +179,7 @@ OP(L_TO_L, oper_l_to_l, 2 + VCELL, 0)
 FRAME(L_TO_V, L_TO_L)
 TWIN(L_JFC_V, L_JFC_L, flow_l_jfc_v, flow_l_jfc_l, 2 + VCELL + sizeof(Jump), 0, FV)
 OP(L_JFC, flow_l_jfc, 2 + sizeof(Jump), 0)
-OP(I_CHK16, exec_i_chk16, 1, FX + FK)
+OP(F_LD_L_MUL, oper_f_ld_l_mul, 1 + VCELL, FX) /* fused: F.LD.L running the F.MUL.L after it */
 OP(L_CMP, oper_l_cmp, 2, FX + FK)
 TWIN(D_LD_V, D_LD_L, dubl_ldv, oper_d_ld_l, 1 + VCELL, FX, FV)
 TWIN(D_ST_V, D_ST_L, dubl_stv, oper_d_st_l, 1 + VCELL, 0, FV)
@@ -239,11 +239,11 @@ OP(I_AND_U8_ST, oper_i_and_u8_st, 2 * VCELL + 2, FV + FV2)
 OP(I_OR_U8_ST, oper_i_or_u8_st, 2 * VCELL + 2, FV + FV2)
 OP(I_MOD_U8_ST, oper_i_mod_u8_st, 2 * VCELL + 2, FV + FV2)
 OP(I_ADD_I16_ST, oper_i_add_i16_st, 2 * VCELL + 3, FV + FV2)
-OP(I_SUB_I16_ST, oper_i_sub_i16_st, 2 * VCELL + 3, FV + FV2)
+OP(F_LD_L_MAD, oper_f_ld_l_mad, 1 + VCELL, FX) /* fused: F.LD.L.MUL running the F.ADD after */
 OP(I_MUL_I16_ST, oper_i_mul_i16_st, 2 * VCELL + 3, FV + FV2)
 OP(I_DIV_I16_ST, oper_i_div_i16_st, 2 * VCELL + 3, FV + FV2)
-OP(I_AND_I16_ST, oper_i_and_i16_st, 2 * VCELL + 3, FV + FV2)
-OP(I_OR_I16_ST, oper_i_or_i16_st, 2 * VCELL + 3, FV + FV2)
+OP(I_LD_L_RA, oper_i_ld_l_ra, 1 + VCELL, FX) /* fused: I.LD.L running the RA.ADDR after it */
+OP(I_LD_L_RA_FL, oper_i_ld_l_ra_fl, 1 + VCELL, FX) /*   the RA.FL.LD after it */
 OP(I_MOD_I16_ST, oper_i_mod_i16_st, 2 * VCELL + 3, FV + FV2)
 OP(I_SET_U8, oper_i_set_u8, 2 + VCELL, FV)
 OP(I_SET_I16, oper_i_set_i16, 3 + VCELL, FV)
@@ -255,7 +255,7 @@ OP(BYVAL, exec_byval, 2, 0)
 OP(PRET_FV, flow_pret_fv, 5 + VCELL, 0) /* a FUNCTION's number, its result a cell */
 OP(PRET_FL, flow_pret_fl, 5 + VCELL, 0) /*   its result in the frame */
 OP(PRET_X, flow_pret_x, 5 + VCELL, 0)   /* a string result */ /* the address of the value on top, a string's copied there */
-OP(I_CHK8, exec_i_chk8, 1, FX + FK)
+OP(RA_FL_LD, exec_ra_fl_ld, 2 + VID + VCELL, FA) /* fused: RA.ADDR running the FL.LD after it */
 /* fused ops on a frame's locals alone: each cell an offset from the frame */
 OP(I_NEXT_UP_L, flow_i_next_up_l, NEXT_SIZE, 0)
 FRAME(I_NEXT_UP, I_NEXT_UP_L)
@@ -356,6 +356,8 @@ XOP(N_MAX, qrt_nmax, 3, FX + FK)
 XOP(N_CLAMP, qrt_nclamp, 3, FX + FK)
 XOP(D_ATAN2, dubl_atan2, 2, FX + FK) /* math's ( y x -- r ) */
 XOP(D_LERP, dubl_lerp, 2, FX + FK)   /* math's ( a b t -- r ) */
+XOP(I_CHK8, exec_i_chk8, 2, FX + FK)
+XOP(I_CHK16, exec_i_chk16, 2, FX + FK)
 #undef XOP
 #endif
 

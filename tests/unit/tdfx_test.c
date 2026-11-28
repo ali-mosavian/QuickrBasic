@@ -138,6 +138,24 @@ TEST(tdfx_corners_move_and_pack_each_corner)
     CHECK(c[2][PT] == t.word[TDFX_START + TDFX_T]);
 }
 
+/* A corner's depth is its z held to 0 to 1, as 0 to 65535: -0 as 0, NaN the farthest's. Clamped by
+   the FPU's compares, it took 137k cycles of TEMPLE's P100 frame. */
+TEST(tdfx_corners_hold_depth_to_0_and_1)
+{
+    const float zs[] = {-0.5f, -0.0f, 0.25f, 1, 3, __builtin_nanf("")};
+    const float want[] = {0, 0, 0.25f * 65535, 65535, 65535, 65535};
+    const TdfxDraw d = {0, 0, 0, EVERY, 255};
+
+    for (uint32_t i = 0; i < sizeof zs / sizeof *zs; i++) {
+        const AccelVertex v = {0, 0, zs[i], 1, 0, 0, 0xFFFFFFFF};
+        uint32_t c[PACKED_WORDS], w;
+
+        memcpy(&w, &want[i], sizeof w);
+        tdfx_corners(&v, 1, &d, c);
+        CHECK(c[PZ] == w);
+    }
+}
+
 /* Alpha times the share, worked by shifts, is the integer a * share / 255 for every pair. */
 TEST(tdfx_corners_share_alpha_exactly)
 {

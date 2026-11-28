@@ -172,6 +172,31 @@ def demo_label_kept(b: bench.Build) -> None:
         assert zoom == "2" and len(px) == 8 and px[:4] == px[4:] and px[:4] != ["0"] * 4, f"{r.stdout}{r.stderr}"
 
 
+FIRST_DRAWN = """{i}gfx.display.get_drawn 1, drawn_first
+{i}print drawn_first.kind
+"""
+
+
+def demo_drawn_over(b: bench.Build) -> None:
+    """TEMPLE's and MEADOW's frames begin with a draw over the whole screen, so a 3D card's player carries nothing of
+    the last frame: TEMPLE began with the land below the horizon, MEADOW with the sky above it, and a Voodoo 1 copied
+    each frame through the CPU, half of TEMPLE's P100 frame."""
+    for name, depth in (("TEMPLE", 16), ("MEADOW", 8)):
+        src = bench.demo_program(name, 0, False, 0, frames=2, depth=depth, sized=True)
+        src, n = re.subn(r"(?m)^(\s*)gfx\.display\.flip\n(?=\s*frames& = frames& \+ 1$)",
+                         lambda m: FIRST_DRAWN.format(i=m[1]) + m[0], src)
+        rows = src.split("\n")
+        last = max(i for i, row in enumerate(rows) if row.startswith(("import ", "from ")))
+        rows.insert(last + 1, "dim drawn_first as gfx.display.Command")
+        with tempfile.TemporaryDirectory() as d:
+            for f in ("stage.bas", "meter.bas"):
+                shutil.copy(bench.DEMOS / f, d)
+            (Path(d) / "DEMO.BAS").write_text("\n".join(rows))
+            r = subprocess.run([str(b.counted), "DEMO.BAS"], cwd=d, capture_output=True, text=True, timeout=120)
+        kinds = r.stdout.split()
+        assert n == 1 and kinds[1:2] == ["1"], f"{name}'s second frame's first draw is no clear: {r.stdout}{r.stderr}"
+
+
 def demo_one_world() -> None:
     """demos' runs draw one world and, by frames, one frame n. ISLES seeded its islands and boats from the timer, so
     two builds profiled drew two worlds: a third of one's frame was circles the other never drew."""
@@ -302,6 +327,9 @@ FIELD_ELEM_BUDGET = 72
 # A read of a record's fixed array field's element by a variable subscript over the subscript's
 # store: its bounds pushed and CALL FIDX, 104, more than a dynamic one's; 58 by FX.IDX inline.
 FIXED_ELEM_BUDGET = 64
+# A record array's element's field read over the subscript's store: RA.ADDR finding the element's
+# bytes through the TYPE table each read, 60; 47 from its header.
+RA_ELEM_BUDGET = 51
 
 
 def per_pass(b: bench.Build, body: str, setup: str = "", tail: str = "", n: int = 100000) -> float:
@@ -309,6 +337,13 @@ def per_pass(b: bench.Build, body: str, setup: str = "", tail: str = "", n: int 
     progs = {k: f"{setup}\nFOR i& = 1 TO {m}: {body}: NEXT\n{tail}" for k, m in (("one", n), ("two", 2 * n))}
     r = bench.run_native(b, progs, runs=3)
     return (r["two"].insns - r["one"].insns) / n
+
+
+def ops_per_pass(b: bench.Build, body: str, setup: str = "", tail: str = "", n: int = 1000) -> float:
+    """body's ops dispatched a pass of a FOR loop, exact: the loop run n and 2n times, the difference."""
+    progs = {k: f"{setup}\nFOR i& = 1 TO {m}: {body}: NEXT\n{tail}" for k, m in (("one", n), ("two", 2 * n))}
+    r = bench.run_native(b, progs, runs=1)
+    return (r["two"].ops - r["one"].ops) / n
 
 
 def costs(b: bench.Build) -> None:
@@ -327,6 +362,26 @@ def costs(b: bench.Build) -> None:
     fix = "TYPE R\n w AS INTEGER\n f(10) AS INTEGER\nEND TYPE\nDIM r AS R\nk% = 5"
     fixed = per_pass(b, "x% = r.f(k%)", fix, n=1000000) - per_pass(b, "x% = k%", fix, n=1000000)
     assert fixed <= FIXED_ELEM_BUDGET, f"a fixed field's element {fixed:.0f} instructions, budget {FIXED_ELEM_BUDGET}"
+    ra = "TYPE P\n n AS LONG\nEND TYPE\nDIM v(10) AS P\nk& = 5"
+    ra_elem = per_pass(b, "x& = v(k&).n", ra, n=1000000) - per_pass(b, "x& = k&", ra, n=1000000)
+    assert ra_elem <= RA_ELEM_BUDGET, f"a record array's element {ra_elem:.0f} instructions, budget {RA_ELEM_BUDGET}"
+    # the subscript's load, RA.FL.LD and the store over one I.MOV: RA.ADDR and the field's FL.LD
+    # dispatched apart were 3, a P5's 25 cycles each
+    ra_ops = ops_per_pass(b, "x& = v(k&).n", ra) - ops_per_pass(b, "x& = k&", ra)
+    assert ra_ops == 2, f"a record array's element's field {ra_ops:g} ops, of 2"
+    # two locals' product over one's copy: F.LD.L and F.MUL.L dispatched apart were an op more
+    prod = "SUB s\nDIM a!, b!, c!\nc! = a!{}\nEND SUB"
+    mul_ops = ops_per_pass(b, "s", tail=prod.format(" * b!")) - ops_per_pass(b, "s", tail=prod.format(""))
+    assert mul_ops == 0, f"two locals' product {mul_ops:g} ops over a copy, of 0"
+    # a sum and two locals' product over a copy: the product and F.ADD dispatched apart were 2
+    mad_ops = ops_per_pass(b, "s", tail=prod.format(" + c! * b!")) - ops_per_pass(b, "s", tail=prod.format(""))
+    assert mad_ops == 1, f"a sum and two locals' product {mad_ops:g} ops over a copy, of 1"
+    # a record array's field by a local's subscript over the subscript's copy: I.LD.L dispatched
+    # apart from RA.FL.LD was an op more
+    shared = "TYPE P\n n AS LONG\nEND TYPE\nDIM SHARED a(3) AS P"
+    sub_ = "SUB s\nDIM i AS LONG\nx& = {}\nEND SUB"
+    idx_ops = ops_per_pass(b, "s", shared, sub_.format("a(i).n")) - ops_per_pass(b, "s", shared, sub_.format("i"))
+    assert idx_ops == 0, f"a field by a local's subscript {idx_ops:g} ops over its copy, of 0"
 
 
 def quickr_ops(b: bench.Build) -> None:
@@ -606,6 +661,7 @@ def main() -> int:
     b = bench.build(".", False)  # the tree's own instruments: copying them onto themselves raised
     demo_colours(b)
     demo_label_kept(b)
+    demo_drawn_over(b)
     try:
         r = bench.run_native(b, {"one": loop(1000000), "two": loop(2000000)}, runs=5)
     except bench.NoCounter:

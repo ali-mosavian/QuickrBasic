@@ -336,6 +336,25 @@ static AccelVertex *room(const uint32_t n)
 /* The polygon room last gave taken back. */
 static void unroomed(void) { p.batched -= p.sides[--p.fans]; }
 
+/* The polygon room last gave cut to its first n corners. */
+static void shortened(const uint32_t n)
+{
+    p.batched -= p.sides[p.fans - 1] - n;
+    p.sides[p.fans - 1] = (uint8_t)n;
+}
+
+/* Whether corners a and b lie at one place, told by their bits. */
+static bool at_one_place(const AccelVertex *const a, const AccelVertex *const b)
+{
+    static_assert(offsetof(AccelVertex, y) == offsetof(AccelVertex, x) + sizeof(float));
+
+    uint64_t at_a, at_b;
+
+    memcpy(&at_a, &a->x, sizeof at_a);
+    memcpy(&at_b, &b->x, sizeof at_b);
+    return at_a == at_b;
+}
+
 /* Polygon v, n corners round, in the state sent. */
 static void appended(const AccelVertex *const v, const uint32_t n)
 {
@@ -1519,19 +1538,24 @@ static void triangles_drawn(
         AccelVertex kept[QUAD];
         AccelVertex *const v = t && !whole ? kept : room(n);
         const uint32_t ok = fetched_all(&f, corner, n, b, v);
+        /* a triangle as gfx sends one, a quad whose fourth corner is its third: the second
+           triangle has no area, and drawn it took a fourth of a strip's corners */
+        const uint32_t m = n == QUAD && (ok & 0xC) == 0xC && at_one_place(&v[2], &v[3]) ? 3 : n;
 
-        for (uint32_t k = 0; k < n && !texel; k++)
+        for (uint32_t k = 0; k < m && !texel; k++)
             v[k].colour = indices_colour(v[k].colour, p.colours, held);
 
-        if (v != kept && ok == (1u << n) - 1 && cut_inside(&band, v, n))
+        if (v != kept && ok == (1u << n) - 1 && cut_inside(&band, v, m)) {
+            shortened(m);
             continue;
+        }
 
         if (v != kept) { /* a corner not fetched or past the band: each triangle alone */
             unroomed();
             memcpy(kept, v, n * sizeof *v);
         }
 
-        for (uint32_t k = 0; k < n - 2; k++) {
+        for (uint32_t k = 0; k < m - 2; k++) {
             const uint32_t need = k ? 0xD : 0x7; /* a, b, c; a, c, d */
 
             if ((ok & need) != need)
