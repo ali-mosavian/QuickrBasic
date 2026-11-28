@@ -372,6 +372,9 @@ def costs(b: bench.Build) -> None:
     prod = "SUB s\nDIM a!, b!, c!\nc! = a!{}\nEND SUB"
     mul_ops = ops_per_pass(b, "s", tail=prod.format(" * b!")) - ops_per_pass(b, "s", tail=prod.format(""))
     assert mul_ops == 0, f"two locals' product {mul_ops:g} ops over a copy, of 0"
+    # a sum and two locals' product over a copy: the product and F.ADD dispatched apart were 2
+    mad_ops = ops_per_pass(b, "s", tail=prod.format(" + c! * b!")) - ops_per_pass(b, "s", tail=prod.format(""))
+    assert mad_ops == 1, f"a sum and two locals' product {mad_ops:g} ops over a copy, of 1"
     # a record array's field by a local's subscript over the subscript's copy: I.LD.L dispatched
     # apart from RA.FL.LD was an op more
     shared = "TYPE P\n n AS LONG\nEND TYPE\nDIM SHARED a(3) AS P"

@@ -265,6 +265,20 @@ static inline bool ra_addr1(Regs *const r)
     return true;
 }
 
+/* F.LD.L.MUL's product of two locals. */
+static inline Sngl product(const Regs *const r)
+{
+    return fmth_mul(rd32(r->fp + load32(r->ip + 1)), rd32(r->fp + load32(r->ip + 2 + VCELL)));
+}
+
+/* F.LD.L.MAD's, a SINGLE before the sum as apart: an x87 kept it at 64 bits. */
+static inline Sngl summand(const Regs *const r)
+{
+    Sngl p = product(r);
+    __asm__("" : "+r"(p));
+    return p;
+}
+
 /* FL.LD ( a -- x ) and FL.ST ( a x -- ) of a field not a DOUBLE, a store in range; false: the
    handler's. */
 static inline bool fl_ld(Regs *const r)
@@ -580,6 +594,7 @@ static void exec_loop(Session *const S)
                 {exec_ra_addr, &&ra_addr},
                 {exec_ra_fl_ld, &&ra_fl_ld},
                 {oper_f_ld_l_mul, &&f_ld_l_mul},
+                {oper_f_ld_l_mad, &&f_ld_l_mad},
                 {oper_i_ld_l_ra, &&i_ld_l_ra},
                 {oper_i_ld_l_ra_fl, &&i_ld_l_ra_fl},
                 {exec_fl_ld, &&fl_ld},
@@ -1003,8 +1018,13 @@ i_ld_l_ra_fl: /*   the RA.FL.LD and its FL.LD */
 
     goto fl_ld;
 
+f_ld_l_mad: /* the F.MUL.L and F.ADD after it */
+    r.sp->u = fmth_add(r.sp->u, summand(&r));
+    r.ip += 2 * (1 + VCELL) + 1;
+    goto next;
+
 f_ld_l_mul: /* the F.MUL.L after it without its dispatch */
-    (--r.sp)->u = fmth_mul(rd32(r.fp + load32(r.ip + 1)), rd32(r.fp + load32(r.ip + 2 + VCELL)));
+    (--r.sp)->u = product(&r);
     r.ip += 2 * (1 + VCELL);
     goto next;
 

@@ -1361,7 +1361,7 @@ static inline Status hot_int_st(Regs *const r, const HotSrc src, const HotOp op)
 }
 
 /* The INT ops a store fuses with: the op's name in both cases, its right operand, what it does.
-   I.AND.I16's and I.OR.I16's, never run, gave their slots to I.LD.L.RA. */
+   I.SUB.I16's, I.AND.I16's and I.OR.I16's, never run, gave their slots to fused locals'. */
 #define HOT_INT_STS(X)                                                                             \
     X(I_ADD_V, i_add_v, HOT_VAR, HOT_ADD)                                                          \
     X(I_SUB_V, i_sub_v, HOT_VAR, HOT_SUB)                                                          \
@@ -1377,7 +1377,6 @@ static inline Status hot_int_st(Regs *const r, const HotSrc src, const HotOp op)
     X(I_OR_U8, i_or_u8, HOT_U8, HOT_OR)                                                            \
     X(I_MOD_U8, i_mod_u8, HOT_U8, HOT_MOD)                                                         \
     X(I_ADD_I16, i_add_i16, HOT_I16, HOT_ADD)                                                      \
-    X(I_SUB_I16, i_sub_i16, HOT_I16, HOT_SUB)                                                      \
     X(I_MUL_I16, i_mul_i16, HOT_I16, HOT_MUL)                                                      \
     X(I_DIV_I16, i_div_i16, HOT_I16, HOT_DIV)                                                      \
     X(I_MOD_I16, i_mod_i16, HOT_I16, HOT_MOD)

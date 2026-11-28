@@ -239,7 +239,7 @@ OP(I_AND_U8_ST, oper_i_and_u8_st, 2 * VCELL + 2, FV + FV2)
 OP(I_OR_U8_ST, oper_i_or_u8_st, 2 * VCELL + 2, FV + FV2)
 OP(I_MOD_U8_ST, oper_i_mod_u8_st, 2 * VCELL + 2, FV + FV2)
 OP(I_ADD_I16_ST, oper_i_add_i16_st, 2 * VCELL + 3, FV + FV2)
-OP(I_SUB_I16_ST, oper_i_sub_i16_st, 2 * VCELL + 3, FV + FV2)
+OP(F_LD_L_MAD, oper_f_ld_l_mad, 1 + VCELL, FX) /* fused: F.LD.L.MUL running the F.ADD after */
 OP(I_MUL_I16_ST, oper_i_mul_i16_st, 2 * VCELL + 3, FV + FV2)
 OP(I_DIV_I16_ST, oper_i_div_i16_st, 2 * VCELL + 3, FV + FV2)
 OP(I_LD_L_RA, oper_i_ld_l_ra, 1 + VCELL, FX) /* fused: I.LD.L running the RA.ADDR after it */

@@ -86,7 +86,8 @@ void select_op(const Symb *const sy, const Blok *const b, uint8_t *const op)
         store32(op + 1 + VID, (uint32_t)symb_placed(sy, load32(op + 1)).w);
     if (fl & FP) /* a parameter: its ref cell in the frame */
         store32(op + 1, (uint32_t)loc_off(*symb_loc(sy, load32(op + 1))));
-    if (op[0] == O_F_LD_L_MUL || op[0] == O_I_LD_L_RA || op[0] == O_I_LD_L_RA_FL) /* of locals */
+    if (op[0] == O_F_LD_L_MUL || op[0] == O_F_LD_L_MAD || op[0] == O_I_LD_L_RA ||
+        op[0] == O_I_LD_L_RA_FL) /* fused of locals alone (comp/fuse.c) */
         store32(op + 1, (uint32_t)symb_off(sy, load32(op + 1)));
     if (op[0] == O_PRET)
         select_pret(sy, b, op);

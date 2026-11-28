@@ -188,3 +188,23 @@ TEST(fused_local_subscripts)
     CHECK_TEXT(S->cons.sbuf, S->cons.sblen, " 5  1.5  9  5  1.5 ");
     CHECK(unit_ops(S, O_I_LD_L_RA) == 3 && unit_ops(S, O_I_LD_L_RA_FL) == 2);
 }
+
+/* A local's product added to the top in one dispatch, F.LD.L.MAD running the F.MUL.L and F.ADD
+   after it: they were three. Its product a SINGLE before the sum: the module's, unfused, the same. */
+TEST(fused_local_sums_of_products)
+{
+    static const char *const lines[] = {
+        "10 a! = 1.1: b! = 3.3: c! = .7: d! = 16777215",
+        "20 PRINT a! * b! + c! * a!; d! + a! * c!; d! + c! * c!;: CALL m(a!, b!, c!, d!)",
+        "30 SUB m (w!, x!, y!, z!)",
+        "40 a! = w!: b! = x!: c! = y!: d! = z!",
+        "50 PRINT a! * b! + c! * a!; d! + a! * c!; d! + c! * c!;",
+        "60 END SUB",
+        nullptr,
+    };
+
+    CHECK(unit_run(S, lines) == ST_OK);
+    const uint32_t half = S->cons.sblen / 2;
+    CHECK(S->cons.sblen == 2 * half && !memcmp(S->cons.sbuf, S->cons.sbuf + half, half));
+    CHECK(unit_ops(S, O_F_LD_L_MAD) == 3 && unit_ops(S, O_F_LD_L_MUL) == 1);
+}

@@ -19,13 +19,14 @@
  *   p.f      R.ADDR p, FL.LD off et, p a record parameter                      P.FL.LD p off et
  *   a(i).f   RA.ADDR a n, FL.LD off et                                         RA.FL.LD a n, FL.LD
  *   a * b    F.LD.V a, F.MUL.V b, both locals                                  F.LD.L.MUL a, F.MUL.V b
+ *   + a * b  F.LD.L.MUL a, F.MUL.V b, F.ADD                                    F.LD.L.MAD a, ..
  *   a(i)     I.LD.V i, RA.ADDR or RA.FL.LD, i a local                          I.LD.L.RA[.FL] i, RA..
  *   whole    D.FN INT|FIX, D.FN INT|FIX: the second keeps a whole number       D.FN (the first)
  *
  * A JT is a JF on the other relations: its mask's complement. A procedure's local has a frame twin
  * of each one-cell op, and of NEXT when its three cells are all the frame's (comp/select.c); it is
- * in no other fused op of more cells, nor I.SET. F.LD.L.MUL and I.LD.L.RA[.FL] are of locals
- * alone: select gives them their offsets.
+ * in no other fused op of more cells, nor I.SET. F.LD.L.MUL, .MAD and I.LD.L.RA[.FL] are of
+ * locals alone: select gives them their offsets.
  *
  * The fused ops have no asm counterpart; tests/golden compares the code unfused.
  */
@@ -370,6 +371,16 @@ static uint8_t *fmul(Tail *const t)
     return back(t, 0) + flow_opsize(back(t, 0));
 }
 
+/* A local's product added to the top: F.LD.L.MUL running the F.ADD after its F.MUL.V too. */
+static uint8_t *fmad(Tail *const t)
+{
+    if (t->n < 3 || *back(t, 2) != O_F_LD_L_MUL || *back(t, 0) != O_F_ADD)
+        return nullptr;
+
+    *back(t, 2) = O_F_LD_L_MAD;
+    return back(t, 0) + flow_opsize(back(t, 0));
+}
+
 /* Is the op at p D.FN INT or D.FN FIX? */
 static bool whole(const uint8_t *const p)
 {
@@ -413,7 +424,7 @@ uint8_t *fuse_code(const Symb *const sy, uint8_t *const start, uint8_t *const en
 
              (e = next(&t)) || (e = count(&t)) || (e = literal(&t)) || (e = branch(&t)) ||
              (e = lbranch(&t)) || (e = store(&t)) || (e = pfield(&t)) || (e = afield(&t)) ||
-             (e = fmul(&t)) || (e = aindex(&t)) || (e = rounded(&t));)
+             (e = fmul(&t)) || (e = fmad(&t)) || (e = aindex(&t)) || (e = rounded(&t));)
             out = e;
     }
 

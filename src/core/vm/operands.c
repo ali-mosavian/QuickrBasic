@@ -46,6 +46,7 @@ void oper_f_st_v(Session *const S) { hot_op(S, hot_i_st_v); }
 void oper_i_ld_l(Session *const S) { hot_op(S, hot_i_ld_l); }
 /* The fused ops on a local that run the ops after them: here, F.LD.L's, those after dispatched. */
 void oper_f_ld_l_mul(Session *const S) { hot_op(S, hot_i_ld_l); }
+void oper_f_ld_l_mad(Session *const S) { hot_op(S, hot_i_ld_l); }
 void oper_i_ld_l_ra(Session *const S) { hot_op(S, hot_i_ld_l); }
 void oper_i_ld_l_ra_fl(Session *const S) { hot_op(S, hot_i_ld_l); }
 void oper_f_ld_li(Session *const S) { hot_op(S, hot_f_ld_li); }

@@ -27048,10 +27048,10 @@ qb/nbody_single.bas L 24 f75581499959
 qb/nbody_single.bas L 25 2a5e0bcb7b6a
 qb/nbody_single.bas L 26 baab5c15bc23
 qb/nbody_single.bas L 27 cf724b718ed5
-qb/nbody_single.bas L 28 4d68e918caa3
+qb/nbody_single.bas L 28 661b5e0572d5
 qb/nbody_single.bas L 29 4a6d25012459
-qb/nbody_single.bas L 30 2bc264d6290f
-qb/nbody_single.bas L 31 6aa051e4c598
+qb/nbody_single.bas L 30 7e3fff57d55c
+qb/nbody_single.bas L 31 ee0047fc7f8f
 qb/nbody_single.bas L 32 00b35d82e44f
 qb/nbody_single.bas L 33 4fd7c1493232
 qb/nbody_single.bas L 34 3101b8c5d365
