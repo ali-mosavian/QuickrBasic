@@ -22,8 +22,34 @@
 #include "plat/dos32/drivers/3dfx/setup.h"
 #include "plat/dos32/drivers/3dfx/space.h"
 
-/* How long a wait for the card lasts. */
-enum : uint32_t { TDFX_WAIT_US = 100000 };
+/* How long a wait for the card lasts; the spins between looks at the host's clock, port I/O,
+   many status reads' cost. */
+enum : uint32_t { TDFX_WAIT_US = 100000, TDFX_SPINS = 1024 };
+
+/* A loop spinning on the card: a function named wait_*, the clock read in it only every
+   TDFX_SPINS spins and the status inline, so a profile tells its time from the program's own
+   (tools/bench.py's CARD_WAIT). */
+typedef struct {
+    const AccelHost *host;
+    uint64_t until; /* 0, the clock not yet read */
+    uint32_t spins;
+} TdfxWait;
+
+static inline TdfxWait tdfx_wait(const AccelHost *const host) { return (TdfxWait){host, 0, 0}; }
+
+/* Another spin: false, TDFX_WAIT_US have passed since the clock was first read. */
+static inline bool tdfx_waiting(TdfxWait *const w)
+{
+    if (++w->spins % TDFX_SPINS)
+        return true;
+
+    const uint64_t now = w->host->clock_us();
+
+    if (!w->until)
+        w->until = now + TDFX_WAIT_US;
+
+    return now < w->until;
+}
 
 /* 3dfx's PCI vendor ID. */
 enum { TDFX_VENDOR = 0x121A };
@@ -184,7 +210,11 @@ void tdfx_put_run(Tdfx *c, uint32_t reg, const uint32_t *v, uint32_t n);
 /* An init register's (fbiInit, the video timing, clutData, dacData): not the FIFO's, written
    with the card idle. */
 void tdfx_put_init(const Tdfx *c, uint32_t reg, uint32_t v);
-uint32_t tdfx_get(const Tdfx *c, uint32_t reg);
+
+static inline uint32_t tdfx_get(const Tdfx *const c, const uint32_t reg)
+{
+    return *(const volatile uint32_t *)(c->regs + reg);
+}
 /* phys up to bytes, the window written most, write-combined if the CPU can, until uncombined:
    false, not. The family's open asks once the card is brought up, as init writes go one at a
    time. */

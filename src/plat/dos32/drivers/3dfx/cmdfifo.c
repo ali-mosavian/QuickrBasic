@@ -61,6 +61,21 @@ static void word(CmdFifo *const f, const uint32_t v)
     f->sent += WORD;
 }
 
+/* The ring's bytes free once need are, or TDFX_WAIT_US have passed. */
+[[gnu::noinline]]
+static uint32_t wait_ring(const CmdFifo *const f, const uint32_t need)
+{
+    TdfxWait w = tdfx_wait(f->host);
+    uint32_t free;
+
+    fenced(f);
+
+    while ((free = room(f)) < need && tdfx_waiting(&w))
+        ;
+
+    return free;
+}
+
 /* Room for n words, the card's reader read only once the room last seen is used up and waited on
    while it frees too little; past the ring's end, a jump back to its start first. */
 static void reserved(CmdFifo *const f, const uint32_t n)
@@ -69,14 +84,8 @@ static void reserved(CmdFifo *const f, const uint32_t n)
     const bool back = WORD * (n + 1) > tail;
     const uint32_t need = WORD * n + (back ? tail : 0);
 
-    if (f->free < need) {
-        const uint64_t until = f->host->clock_us() + TDFX_WAIT_US;
-
-        fenced(f);
-
-        while ((f->free = room(f)) < need && f->host->clock_us() < until)
-            ;
-    }
+    if (f->free < need)
+        f->free = wait_ring(f, need);
 
     f->free = f->free > need ? f->free - need : 0;
 
@@ -177,16 +186,17 @@ void cmdfifo_texels(
 void cmdfifo_marked(CmdFifo *const f) { f->mark = f->sent; }
 
 /* Waits, up to TDFX_WAIT_US, until the card has read the words before mark. */
-static void read_to(const CmdFifo *const f, const uint32_t mark)
+[[gnu::noinline]]
+static void wait_read(const CmdFifo *const f, const uint32_t mark)
 {
-    const uint64_t until = f->host->clock_us() + TDFX_WAIT_US;
+    TdfxWait w = tdfx_wait(f->host);
 
     fenced(f);
 
-    while (unread(f) > f->sent - mark && f->host->clock_us() < until)
+    while (unread(f) > f->sent - mark && tdfx_waiting(&w))
         ;
 }
 
-void cmdfifo_waited(const CmdFifo *const f) { read_to(f, f->mark); }
+void cmdfifo_waited(const CmdFifo *const f) { wait_read(f, f->mark); }
 
-void cmdfifo_drained(const CmdFifo *const f) { read_to(f, f->sent); }
+void cmdfifo_drained(const CmdFifo *const f) { wait_read(f, f->sent); }

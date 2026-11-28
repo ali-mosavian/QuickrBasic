@@ -63,11 +63,6 @@ void tdfx_put_init(const Tdfx *const c, const uint32_t reg, const uint32_t v)
     *(volatile uint32_t *)(c->regs + reg) = v;
 }
 
-uint32_t tdfx_get(const Tdfx *const c, const uint32_t reg)
-{
-    return *(const volatile uint32_t *)(c->regs + reg);
-}
-
 bool tdfx_combined(Tdfx *const c, const uint32_t phys, const uint32_t bytes)
 {
     const AccelHost *const host = c->host;
@@ -84,27 +79,35 @@ void tdfx_uncombined(Tdfx *const c)
     c->fence = nullptr;
 }
 
+[[gnu::noinline]]
+static void wait_idle(const Tdfx *const c)
+{
+    TdfxWait w = tdfx_wait(c->host);
+
+    for (uint32_t calm = 0; calm < CALM && tdfx_waiting(&w);)
+        calm = *c->status & c->chip->busy ? 0 : calm + 1;
+}
+
 void tdfx_idle(Tdfx *const c)
 {
-    const uint64_t until = c->host->clock_us() + TDFX_WAIT_US;
-
-    uint32_t calm = 0;
-
     tdfx_put(c, SST_NOP, 0);
     tdfx_fenced(c);
+    wait_idle(c);
+}
 
-    while (calm < CALM && c->host->clock_us() < until)
-        calm = *c->status & c->chip->busy ? 0 : calm + 1;
+[[gnu::noinline]]
+static void wait_fbi_idle(const Tdfx *const c)
+{
+    TdfxWait w = tdfx_wait(c->host);
+
+    for (uint32_t calm = 0; calm < FBI_CALM && tdfx_waiting(&w);)
+        calm = tdfx_get(c, SST_STATUS) & SST_FBI_BUSY ? 0 : calm + 1;
 }
 
 void tdfx_idle_fbi(const Tdfx *const c)
 {
-    const uint64_t until = c->host->clock_us() + TDFX_WAIT_US;
-
     tdfx_fenced(c);
-
-    for (uint32_t calm = 0; calm < FBI_CALM && c->host->clock_us() < until;)
-        calm = tdfx_get(c, SST_STATUS) & SST_FBI_BUSY ? 0 : calm + 1;
+    wait_fbi_idle(c);
 }
 
 /* The colour buffer slot's draws go to: the screen's, and a target's lent rows, the one not
