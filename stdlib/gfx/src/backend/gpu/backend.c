@@ -107,7 +107,7 @@ static void emit_quad(
 typedef GpuVertex CornerAt(const GpuCall *t, const void *ctx, uint32_t i);
 
 /* The fan from corner 0 of n as quads: two of its triangles each, the last alone a quad with its
-   third corner twice, its second triangle empty. */
+   third corner twice, its second triangle empty. Each corner is worked out once, its 1/z a divide. */
 static void fan(
     const GpuCall *const t,
     CornerAt *const corner,
@@ -115,14 +115,12 @@ static void fan(
     const uint32_t n
 )
 {
-    for (uint32_t i = 1; i + 1 < n; i += 2) {
-        const GpuVertex v[QUAD] = {
-            corner(t, ctx, 0),
-            corner(t, ctx, i),
-            corner(t, ctx, i + 1),
-            corner(t, ctx, i + 2 < n ? i + 2 : i + 1),
-        };
+    GpuVertex v[QUAD] = {corner(t, ctx, 0)};
 
+    for (uint32_t i = 1; i + 1 < n; i += 2) {
+        v[1] = corner(t, ctx, i);
+        v[2] = corner(t, ctx, i + 1);
+        v[3] = i + 2 < n ? corner(t, ctx, i + 2) : v[2];
         emit(t, v, QUAD);
     }
 }
