@@ -1462,6 +1462,7 @@ SHOW_86BOX = Path(os.environ.get("SHOW_86BOX", HL86 / "build-qt/src/86Box.app"))
 MACHINES = {"486": "qb-486", "p5": "qb-p100", "p6": "qb-ppro200"}
 # each 3D card's driver, its DLL's name: the drivers share code, so the profiler looks for the card's alone
 CARD_DRIVERS = {"voodoo1": "voodoo1", "voodoo2": "voodoo2", "banshee": "voodoo3", "voodoo3": "voodoo3"}
+CARD_WAIT = "_wait_"  # a driver's loop spinning on its card (drivers/3dfx/tdfx.h's TdfxWait)
 
 
 def card_vm(card: str, machine: str | None) -> str:
@@ -1937,15 +1938,19 @@ def print_vm_profile(
     sets: tuple[str, ...] = (),
 ) -> None:
     """Each function's cycles a frame on 86Box's VM vm, by time sampled: the longer job's less the
-    shorter's, over the frames between, so the start-up drops out. Each of inside's functions by
-    offset too, a sample landing on its block's first instruction; with lined, the build, by source
-    line instead."""
+    shorter's, over the frames between, so the start-up drops out. With a driver among images, the
+    cycles not in its waits on the card too, as those last as long as the host takes to draw. Each of
+    inside's functions by offset too, a sample landing on its block's first instruction; with lined,
+    the build, by source line instead."""
     a, b = (vm_samples(vm, exe, j, files, realtime=realtime, images=images, sets=sets) for j in jobs)
     frames = b.frames - a.frames
     per = b.interval_us * b.mhz / frames
     cycles = {f: (b.by.get(f, 0) - a.by.get(f, 0)) * per for f in b.by}
     total = sum(cycles.values())
-    print(f"{name} on {vm}: {total:,.0f} cycles a frame ({b.mhz * 1e6 / total:.1f} fps), {frames} frames")
+    waits = {f for _, funcs in images for _, f in funcs if f.startswith(CARD_WAIT)}
+    waited = sum(c for f, c in cycles.items() if f in waits)
+    work = f", {total - waited:,.0f} not waiting on the card" if waits else ""
+    print(f"{name} on {vm}: {total:,.0f} cycles a frame ({b.mhz * 1e6 / total:.1f} fps){work}, {frames} frames")
     # each run its own boot, held to the host's clock; under 1%, a start-up's sampling noise
     if fewer := sorted((c, f) for f, c in cycles.items() if c < -0.01 * total):
         print("  the runs disagree, a frame's cycles unsure; the shorter's more: "

@@ -509,6 +509,35 @@ def vm_profile_runs_disagree() -> None:
         assert bool(named) == said and all("_put" in line for line in named), out.getvalue()
 
 
+def vm_profile_card_waits() -> None:
+    """A card's profile gives the cycles not waiting on the card: 86Box draws a Voodoo on host threads, so the CPU's
+    spins on it grew with the host's load, and one build's MEADOW16 on the P100 Voodoo 1 read 39.7 fps, then 57.6."""
+    images = ((b"", [(0, "_wait_fifo"), (16, "_put")]),)
+    work = []
+    for waited in (100, 900):
+        runs = [bench.Samples({"_put": 40 * k, "_draw": 300 * k, "_wait_fifo": waited * k}, {}, 10 * k, 10, 100.0)
+                for k in (1, 2)]
+        out = io.StringIO()
+        with (
+            unittest.mock.patch.object(bench, "vm_samples", side_effect=runs),
+            unittest.mock.patch.object(sys, "stdout", out),
+        ):
+            bench.print_vm_profile("M", "vm", Path("p.exe"), [(), ()], {}, 1, [], images=images)
+        found = re.search(r"([\d,]+) not waiting on the card", out.getvalue())
+        work.append(found[1] if found else out.getvalue())
+    assert work[0] == work[1] == "34,000", work
+
+
+def card_waits_named() -> None:
+    """Each card's driver spins on it in wait_* functions, the names the profile counts as waiting by: a wait loop
+    named otherwise reads as the program's own time again."""
+    b = bench.build(".", True)
+    for card in ("voodoo1", "voodoo2", "voodoo3"):
+        found = bench.dll_functions(bench.driver_dll(b, card).with_suffix(".map").read_text())
+        names = {f.partition(" (")[0] for _, f in found if f.startswith(bench.CARD_WAIT)}
+        assert names >= {"_wait_idle", "_wait_fbi_idle"} and len(names) > 2, (card, names)
+
+
 def vm_profile_driver_lines() -> None:
     """A driver's function by line, with each line's text: _tdfx_corners printed no lines, the program's map alone
     searched, and a line outside gfx's files no text. An assembled function, without lines, by offset: _memcpy's
@@ -654,6 +683,8 @@ def main() -> int:
     vm_bios_prompt()
     games_images_with_drivers()
     vm_profile_runs_disagree()
+    vm_profile_card_waits()
+    card_waits_named()
     vm_profile_driver_lines()
     vm_profile_shared_statics()
     if (bench.HL86 / "build/src/86Box-headless").exists():

@@ -215,13 +215,22 @@ static uint32_t room_in(const uint32_t status)
     return !lwm ? status & SST_ROOM : free > lwm ? free - lwm : 0;
 }
 
-/* The FIFO's entries known free, free, else waited for: at least one. */
-static uint32_t roomy(Tdfx *const c, uint32_t free)
+/* The FIFO's entries free once more than least are. */
+[[gnu::noinline]]
+static uint32_t wait_fifo(const Tdfx *const c, const uint32_t least)
 {
-    while (!free)
-        free = room_in(tdfx_get(c, SST_STATUS));
+    uint32_t free;
+
+    while ((free = room_in(tdfx_get(c, SST_STATUS))) <= least)
+        ;
 
     return free;
+}
+
+/* The FIFO's entries known free, free, else waited for: at least one. */
+static uint32_t roomy(const Tdfx *const c, const uint32_t free)
+{
+    return free ? free : wait_fifo(c, 0);
 }
 
 /* A word to a window's at, as the FIFO has room. */
@@ -426,8 +435,8 @@ static void put_corners(Tdfx *const c, const uint32_t *v, const uint32_t n, cons
     unpacked(c, 0);
 
     for (uint32_t i = 0; i < n; i++, v += words) {
-        while (free <= words)
-            free = room_in(tdfx_get(c, SST_STATUS));
+        if (free <= words)
+            free = wait_fifo(c, words);
 
         for (uint32_t k = 0; k < words; k++)
             to[p->at[k]] = v[k];
@@ -551,13 +560,18 @@ static void copied(
 }
 
 /* At most AHEAD swaps pending, one waiting on the retrace while the next frame is drawn. */
+[[gnu::noinline]]
+static void wait_swaps(const Tdfx *const c)
+{
+    TdfxWait w = tdfx_wait(c->host);
+
+    while ((tdfx_get(c, SST_STATUS) >> PENDING & SWAPS) > AHEAD && tdfx_waiting(&w))
+        ;
+}
+
 static void shown(Tdfx *const c, const bool vsync)
 {
-    const uint64_t until = c->host->clock_us() + TDFX_WAIT_US;
-
-    while ((tdfx_get(c, SST_STATUS) >> PENDING & SWAPS) > AHEAD && c->host->clock_us() < until)
-        ;
-
+    wait_swaps(c);
     tdfx_put(c, SST_SWAP, vsync);
 }
 
