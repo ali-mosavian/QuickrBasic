@@ -620,6 +620,30 @@ TEST(accel_player_sends_a_quads_two_triangles_as_one_polygon)
     accel_close();
 }
 
+/* A triangle as gfx sends one, a quad whose fourth corner is its third, goes to the driver as a
+   triangle: its second triangle has no area, and sent it took a fourth of each strip's corners
+   and a P100's setup for each. */
+TEST(accel_player_sends_a_triangle_sent_as_a_quad_as_three_corners)
+{
+    opened();
+    begun(16, 16);
+
+    const uint32_t from = list.n, at = list.nv, first = list.ni;
+    const float xs[] = {2, 10, 10, 10}, ys[] = {4, 4, 12, 12};
+    const uint32_t corners[] = {0, 1, 2, 0, 2, 3};
+
+    for (uint32_t i = 0; i < 4; i++)
+        list.v[list.nv++] = (Vertex){xs[i], ys[i], 0, 1, 0, 0, .r = 255, .a = 255};
+
+    for (uint32_t i = 0; i < 6; i++)
+        list.index[list.ni++] = at + corners[i];
+
+    PUT(QX_LIST_DRAW, SOLID, VERTICES, INDICES, first, 6, 255, 0);
+    CHECK(played(SHOWN, from, true) && calls_of('V') == 1 && fake.sides == 3);
+    CHECK(fake.last[2].x == 10 && fake.last[2].y == 12);
+    accel_close();
+}
+
 /* A corner past the card's reach wraps round on the card: TEMPLE's ground, cut only at the near
    plane, sent corners 51,000 pixels off the screen, and a Voodoo drew its meadow over the plaza.
    A polygon's part within the reach goes, cut by x and y: no corner past it, its area kept. */
