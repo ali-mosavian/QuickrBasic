@@ -214,6 +214,7 @@ static void arry_fill(
     ArrayHdr *const a = arry_hdr_at(h);
     a->dims = n;
     a->et = et;
+    a->size = arry_et_size(ay->decl, et);
     a->data = data;
     a->fast = n == 1 && ay->lbounds[0] == 0 ? ay->counts[0] : 0; /* 1-D from 0 */
     a->next = 0;

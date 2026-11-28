@@ -247,7 +247,7 @@ static inline bool st_a1(Regs *const r, const Addr fp, const bool frame)
 }
 
 /* RA.ADDR ( sub -- a ) of a 1-D record array from 0, in range; false: the handler's. */
-static inline bool ra_addr1(Regs *const r, const Arry *const ar)
+static inline bool ra_addr1(Regs *const r)
 {
     const ArrSlot *const s =
         (const ArrSlot *)at(loc_at((Loc){(int32_t)load32(r->ip + 1 + VID)}, r->fp));
@@ -260,7 +260,7 @@ static inline bool ra_addr1(Regs *const r, const Arry *const ar)
     if ((uint32_t)r->sp->i >= a->fast)
         return false;
 
-    r->sp->a = a->data + (uint32_t)r->sp->i * arry_et_size(ar->decl, a->et); /* its own et */
+    r->sp->a = a->data + (uint32_t)r->sp->i * a->size;
     r->ip += 2 + VID + VCELL;
     return true;
 }
@@ -970,7 +970,7 @@ call: /* INT of a SINGLE inline: the CALL's way through func_fn1 was 89 instruct
 
 ra_addr:
 
-    if (!ra_addr1(&r, &S->arry))
+    if (!ra_addr1(&r))
         goto slow;
 
     goto next;
