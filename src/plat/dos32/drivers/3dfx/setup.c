@@ -61,8 +61,10 @@ static uint32_t multiplied(const uint32_t b, const uint32_t k)
 /* The bits of float b times 2 to the k, by its exponent: off a 486's FPU, whose load, multiply
    and store cost 20 cycles a texel. A zero is itself, half a sprite's texels; a denormal or a
    result out of range is the FPU's. */
-static uint32_t scaled(const uint32_t b, const uint32_t k)
+static uint32_t scaled(uint32_t b, const uint32_t k)
 {
+    __asm__("" : "+r"(b)); /* else a float's zero is tested on the FPU */
+
     const uint32_t e = b >> 23 & 0xFF;
 
     if (e - 1 < 0xFEu - k)
@@ -103,7 +105,17 @@ static bool flat(const AccelVertex *const v, const uint32_t n)
     return true;
 }
 
-static float depth_of(const float z) { return (z < 0 ? 0 : z > 1 ? 1 : z) * DEPTH; }
+/* The bits of z's depth, z held to 0 to 1 by its bits: a P5's float compare takes 10 cycles. Below
+   0, -0 too, 0; from 1, NaN too, DEPTH. */
+static uint32_t depth_of(const float z)
+{
+    const uint32_t b = bits(z);
+
+    if (b < ONE)
+        return bits(z * DEPTH);
+
+    return b >> 31 ? 0 : bits(DEPTH);
+}
 
 typedef struct {
     float s, t, w;
@@ -153,7 +165,7 @@ void tdfx_cornered(
         }
 
         if (params & 1u << TDFX_Z)
-            out->p[TDFX_Z] = bits(depth_of(c->z));
+            out->p[TDFX_Z] = depth_of(c->z);
 
         if (params & 1u << TDFX_A)
             out->p[TDFX_A] = bits((float)((c->colour >> 24) * d->share) * FADE);
@@ -362,7 +374,7 @@ void tdfx_corners(
     const bool argb = params & (COLOUR | 1u << TDFX_A);
     const float k = params & TEXEL && !even ? w_scale(v, n) : 1;
     /* only a screen centred in a larger mode: else x and y as they are, a 486's add 20 cycles */
-    const bool moved = d->ox != 0 || d->oy != 0;
+    const bool moved = (bits(d->ox) | bits(d->oy)) << 1;
 
     for (uint32_t i = 0; i < n; i++) {
         const AccelVertex *const c = &v[i];
@@ -374,7 +386,7 @@ void tdfx_corners(
             *out++ = tdfx_argb(c->colour, d->share);
 
         if (params & 1u << TDFX_Z)
-            *out++ = bits(depth_of(c->z));
+            *out++ = depth_of(c->z);
 
         if (params & TEXEL && even) {
             *out++ = ONE;

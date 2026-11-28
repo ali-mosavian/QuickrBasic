@@ -232,14 +232,34 @@ static bool within(const AccelVertex v[3], const uint32_t axis, const float from
     return true;
 }
 
+/* Float f's bits as an int in f's order, -0 as 0: compared off the FPU, as a P5's float compare
+   takes 10 cycles. A NaN lies past every number. */
+static int32_t ordered(const float f)
+{
+    uint32_t b;
+
+    __builtin_memcpy(&b, &f, sizeof b);
+
+    const int32_t sign = (int32_t)b >> 31;
+
+    return (int32_t)((b & 0x7FFFFFFF) ^ (uint32_t)sign) - sign;
+}
+
 bool cut_inside(const AccelRect *const band, const AccelVertex *const v, const uint32_t n)
 {
-    const float x0 = (float)band->x, y0 = (float)band->y;
-    const float x1 = (float)(band->x + band->w), y1 = (float)(band->y + band->h);
+    if (!band->w)
+        return true;
 
-    for (uint32_t i = 0; i < n && band->w; i++)
-        if (v[i].x < x0 || v[i].x > x1 || v[i].y < y0 || v[i].y > y1)
+    const int32_t x0 = ordered((float)band->x), y0 = ordered((float)band->y);
+    const int32_t x1 = ordered((float)(band->x + band->w));
+    const int32_t y1 = ordered((float)(band->y + band->h));
+
+    for (uint32_t i = 0; i < n; i++) {
+        const int32_t x = ordered(v[i].x), y = ordered(v[i].y);
+
+        if (x < x0 || x > x1 || y < y0 || y > y1)
             return false;
+    }
 
     return true;
 }
