@@ -172,6 +172,30 @@ def demo_label_kept(b: bench.Build) -> None:
         assert zoom == "2" and len(px) == 8 and px[:4] == px[4:] and px[:4] != ["0"] * 4, f"{r.stdout}{r.stderr}"
 
 
+FIRST_DRAWN = """{i}gfx.display.get_drawn 1, drawn_first
+{i}print drawn_first.kind
+"""
+
+
+def demo_drawn_over(b: bench.Build) -> None:
+    """TEMPLE's frame begins with a draw over the whole screen, so a 3D card's player carries nothing of the last
+    frame: it began with the land below the horizon, and a Voodoo 1 copied each frame through the CPU, half a P100's
+    frame."""
+    src = bench.demo_program("TEMPLE", 0, False, 0, frames=2, depth=16, sized=True)
+    src, n = re.subn(r"(?m)^(\s*)gfx\.display\.flip\n(?=\s*frames& = frames& \+ 1$)",
+                     lambda m: FIRST_DRAWN.format(i=m[1]) + m[0], src)
+    rows = src.split("\n")
+    last = max(i for i, row in enumerate(rows) if row.startswith(("import ", "from ")))
+    rows.insert(last + 1, "dim drawn_first as gfx.display.Command")
+    with tempfile.TemporaryDirectory() as d:
+        for f in ("stage.bas", "meter.bas"):
+            shutil.copy(bench.DEMOS / f, d)
+        (Path(d) / "DEMO.BAS").write_text("\n".join(rows))
+        r = subprocess.run([str(b.counted), "DEMO.BAS"], cwd=d, capture_output=True, text=True, timeout=120)
+    kinds = r.stdout.split()
+    assert n == 1 and kinds[1:2] == ["1"], f"the second frame's first draw is no clear: {r.stdout}{r.stderr}"
+
+
 def demo_one_world() -> None:
     """demos' runs draw one world and, by frames, one frame n. ISLES seeded its islands and boats from the timer, so
     two builds profiled drew two worlds: a third of one's frame was circles the other never drew."""
@@ -606,6 +630,7 @@ def main() -> int:
     b = bench.build(".", False)  # the tree's own instruments: copying them onto themselves raised
     demo_colours(b)
     demo_label_kept(b)
+    demo_drawn_over(b)
     try:
         r = bench.run_native(b, {"one": loop(1000000), "two": loop(2000000)}, runs=5)
     except bench.NoCounter:

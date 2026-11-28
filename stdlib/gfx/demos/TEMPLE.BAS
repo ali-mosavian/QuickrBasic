@@ -2258,7 +2258,9 @@ sub draw_sky ( _
     up! = lx * cam.up.x + lz * cam.up.z
     away! = lx * cam.ahead.x + lz * cam.ahead.z
     horizon = cam.cy - cam.focal * up! / away!
-    gfx.draw.rect dst, 0, horizon, st.w - 1, st.h - 1, LAND, f%
+    ' the land over all the screen, the sky over its top: a
+    ' frame begun over all of it carries nothing of the last
+    gfx.draw.clear dst, LAND
 
     for k = 0 to BANDS - 1
         lo = horizon - sky_bands(k).edge * st.h / 100
