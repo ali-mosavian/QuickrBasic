@@ -55,7 +55,7 @@ static bool stops_at(Session *const S, const uint32_t line, const uint8_t *const
 
     const Line *const ln = prog_line(&S->prog, line);
 
-    if ((uint32_t)(addr_of(op) - S->allo.cache) != ln->code)
+    if ((uint32_t)(addr_of(op) - S->allo.cache) != le_get32(&ln->code))
         return false;
 
     const DebugHooks *const h = S->dbug.hooks;
@@ -105,7 +105,9 @@ DebugPos dbug_pos(Session *const S, const uint32_t line, const uint8_t *const co
 {
     uint32_t left;
     const Stmt *const s = flow_stmtof(&S->prog, &S->allo, line, code, &left);
-    return (DebugPos){.line = line, .from = s->body, .to = left > 1 ? s[1].body : BOFF};
+    return (DebugPos){.line = line,
+                      .from = le_get32(&s->body),
+                      .to = left > 1 ? le_get32(&s[1].body) : BOFF};
 }
 
 /* ---- the probe ------------------------------------------------------------------------------ */
@@ -113,7 +115,7 @@ DebugPos dbug_pos(Session *const S, const uint32_t line, const uint8_t *const co
 /* What the probe's line can change of the stopped run (g_dbsvt). */
 typedef struct {
     uint8_t *ip, *opip;
-    Cell *sp, *rsp;
+    DCell *sp, *rsp;
     uint32_t nframes, seg;
     Addr fp;
     Place cont;

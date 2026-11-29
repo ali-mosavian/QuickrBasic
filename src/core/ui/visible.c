@@ -43,7 +43,7 @@ VislLine visl_get(Session *const S, const uint32_t line)
     const uint32_t rec = text_rec(S, line);
     const Line *const p = prog_line(&S->prog, rec);
     const uint8_t *const body = at(prog_addr(&S->prog, rec + HDR));
-    const uint32_t n = p->len - HDR;
+    const uint32_t n = le_get32(&p->len) - HDR;
     const uint8_t asis = p->flags & LF_ASIS;
     Slot *const r = slot(key % VISL_RING);
 

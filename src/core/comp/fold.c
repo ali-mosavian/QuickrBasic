@@ -75,7 +75,7 @@ static bool run(Comp *const C, uint8_t *const start, const uint32_t least, Cell 
 
     Vm *const vm = C->vm;
     uint8_t *const ip = vm->ip, *const opip = vm->opip;
-    Cell *const sp = vm->sp;
+    DCell *const sp = vm->sp;
     Catch c;
     fault_push(C->fault, &c);
     const bool failed = setjmp(c.jb);
@@ -83,7 +83,7 @@ static bool run(Comp *const C, uint8_t *const start, const uint32_t least, Cell 
     if (!failed) {
         vm->ip = start;
         C->run->until(C->run, end);
-        *v = *vm->sp;
+        *v = cell_get(vm->sp);
         fault_pop(C->fault);
     }
 

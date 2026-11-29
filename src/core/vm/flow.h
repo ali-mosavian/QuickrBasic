@@ -34,21 +34,21 @@ static inline uint8_t *flow_next_code(
     const Allo *const al
 )
 {
-    const uint32_t next = vm->line + prog_line(pg, vm->line)->len;
+    const uint32_t next = vm->line + le_get32(&prog_line(pg, vm->line)->len);
     const Line *const ln = prog_line(pg, next);
 
-    if (!ln->len)
+    if (!le_get32(&ln->len))
         return nullptr;
 
     sg->tmp_used = sg->tmp_floor;
     vm->line = next;
-    uint8_t *const code = at(al->cache + ln->code);
+    uint8_t *const code = at(al->cache + le_get32(&ln->code));
     __builtin_assume(code != nullptr); /* as flow_jump_code's */
     return code;
 }
 
 /* The data stack at a statement's start: the innermost call's body's, else vm.rsp. */
-Cell *flow_stack_base(Vm *vm);
+DCell *flow_stack_base(Vm *vm);
 
 /* The Jump at ip taken: the temporaries dropped, vm->line its line, its target's code returned;
    nullptr, nothing changed: not resolved (a direct line's block jump). */
@@ -59,7 +59,7 @@ static inline uint8_t *flow_jump_code(
     const uint8_t *const ip
 )
 {
-    const Jump j = *(const Jump *)ip;
+    const Jump j = jump_get(ip);
 
     if (j.dest <= TO_NEXT_STMT) /* still its JumpMode */
         return nullptr;

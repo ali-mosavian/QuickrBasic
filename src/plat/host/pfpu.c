@@ -6,6 +6,7 @@
  * matches a real one.
  */
 #include "plat/pfpu.h"
+#include <float.h>
 
 #if !defined(__wasm__)      /* none there: rounding is rndint's */
 #pragma STDC FENV_ACCESS ON /* no FP operation moves across control() */
@@ -26,7 +27,8 @@ enum : uint16_t {
 
 static constexpr float BIG = 2147483648.0f;  /* 2^31 */
 static constexpr float EXP_LIMIT = 32767.5f; /* in powers of 2 */
-static constexpr double DMAX = 1.7976931348623157E308;
+static constexpr double DMAX =
+    DBL_MAX; /* a literal is long double where FLT_EVAL_METHOD is 2 (68881) */
 static const double p10[23] = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,
                                1e8,  1e9,  1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
                                1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};

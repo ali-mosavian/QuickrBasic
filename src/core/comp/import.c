@@ -187,7 +187,7 @@ static void run(void *const ctx, const uint32_t module)
     const uint32_t top = modu_top_of(C->modu, module);
     Node *const n = comp_op(C, O_IMPORT);
     comp_dword(n, module);
-    comp_dword(n, top + prog_line(C->prog, top)->len);
+    comp_dword(n, top + le_get32(&prog_line(C->prog, top)->len));
 }
 
 void impt_compile(Comp *const C)

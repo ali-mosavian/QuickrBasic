@@ -95,8 +95,8 @@ uint32_t text_rec(Session *const S, const uint32_t line)
 uint32_t text_record(Session *const S, const uint32_t rec, LineBuf *const b)
 {
     const Line *const p = prog_line(&S->prog, rec);
-    const uint32_t pre = p->pre;
-    memcpy(edit_lb_need(S, b, pre), at(prog_addr(&S->prog, rec + p->len - pre)), pre);
+    const uint32_t pre = le_get32(&p->pre);
+    memcpy(edit_lb_need(S, b, pre), at(prog_addr(&S->prog, rec + le_get32(&p->len) - pre)), pre);
 
     if (p->flags & LF_ASIS)
         return pre;
@@ -191,7 +191,7 @@ static uint16_t neighbour(Session *const S, const uint32_t line)
 {
     const bool past = line >= uimn.text.first + uimn.text.n && line > uimn.text.first;
     const uint32_t near = past ? line - 1 : line;
-    return near < uimn.text.all ? prog_line(&S->prog, lmap_off(S, near))->file : 0;
+    return near < uimn.text.all ? le_get16(&prog_line(&S->prog, lmap_off(S, near))->file) : 0;
 }
 
 /* Text line line's change e: uimn.text.edits told. */
@@ -215,7 +215,7 @@ static void store(
 )
 {
     const Line *const old = prog_line(&S->prog, lmap_off(S, line));
-    const uint16_t src_line = insert ? 0 : old->src;
+    const uint16_t src_line = insert ? 0 : le_get16(&old->src);
     const uint8_t mark = insert ? 0 : old->flags & LF_BP;
     const uint32_t module = S->repl.module;
     S->repl.module = modu_of(&S->modu, file);
@@ -252,7 +252,7 @@ static void put(
         edited(S, line, TE_REPLACING);
 
     const uint16_t file =
-        insert ? neighbour(S, line) : prog_line(&S->prog, lmap_off(S, line))->file;
+        insert ? neighbour(S, line) : le_get16(&prog_line(&S->prog, lmap_off(S, line))->file);
     store(S, line, src, len, insert, file);
     edited(S, line, insert ? TE_INSERTED : TE_REPLACED);
 }
@@ -322,7 +322,7 @@ static void cut(Session *const S, const uint32_t line)
     const uint32_t rec = lmap_off(S, line);
     const bool marked = prog_line(&S->prog, rec)->flags & LF_BP;
     const uint32_t nth = marked ? text_mark_nth(S, rec) : 0;
-    touch(S, prog_line(&S->prog, rec)->file);
+    touch(S, le_get16(&prog_line(&S->prog, rec)->file));
     prog_cut(&S->prog, rec);
 
     if (marked)
@@ -350,7 +350,7 @@ void text_delete(Session *const S, const uint32_t line)
 TextKind text_kind(Session *const S, const uint32_t line)
 {
     const Line *const p = prog_line(&S->prog, lmap_off(S, line));
-    return (TextKind){p->file, p->flags & LF_ASIS};
+    return (TextKind){le_get16(&p->file), p->flags & LF_ASIS};
 }
 
 void text_place(
@@ -370,7 +370,7 @@ void text_remove(Session *const S, const uint32_t line) { cut(S, line); }
 
 uint32_t text_module(Session *const S, const uint32_t line)
 {
-    return modu_of(&S->modu, prog_line(&S->prog, lmap_off(S, line))->file);
+    return modu_of(&S->modu, le_get16(&prog_line(&S->prog, lmap_off(S, line))->file));
 }
 
 bool text_unsaved(Session *const S, const uint32_t module)
@@ -412,9 +412,9 @@ void text_toggle(Session *const S, const uint32_t line)
 
 void text_unmark_all(Session *const S)
 {
-    for (uint32_t rec = PROGBASE; prog_line(&S->prog, rec)->len;
+    for (uint32_t rec = PROGBASE; le_get32(&prog_line(&S->prog, rec)->len);
 
-         rec += prog_line(&S->prog, rec)->len)
+         rec += le_get32(&prog_line(&S->prog, rec)->len))
         prog_line(&S->prog, rec)->flags &= ~LF_BP;
 
     tell_mark(TEXT_MARKS, -1);
@@ -424,7 +424,7 @@ uint32_t text_mark_nth(Session *const S, const uint32_t rec)
 {
     uint32_t n = 0;
 
-    for (uint32_t r = PROGBASE; r < rec; r += prog_line(&S->prog, r)->len)
+    for (uint32_t r = PROGBASE; r < rec; r += le_get32(&prog_line(&S->prog, r)->len))
         n += !!(prog_line(&S->prog, r)->flags & LF_BP);
 
     return n;
@@ -434,9 +434,9 @@ void text_unmark(Session *const S, const uint32_t nth)
 {
     uint32_t n = 0;
 
-    for (uint32_t rec = PROGBASE; prog_line(&S->prog, rec)->len;
+    for (uint32_t rec = PROGBASE; le_get32(&prog_line(&S->prog, rec)->len);
 
-         rec += prog_line(&S->prog, rec)->len) {
+         rec += le_get32(&prog_line(&S->prog, rec)->len)) {
         Line *const ln = prog_line(&S->prog, rec);
 
         if (!(ln->flags & LF_BP) || n++ != nth)

@@ -350,8 +350,8 @@ static uint32_t file_offset_of(Fault *const f, const Chan *const c, const uint32
 
 void file_seek(Session *const S)
 {
-    Chan *const c = find(S, S->vm.sp[1].i);
-    const uint32_t p = S->vm.sp[0].u;
+    Chan *const c = find(S, cell_i(&S->vm.sp[1]));
+    const uint32_t p = cell_u(&S->vm.sp[0]);
     S->vm.sp += 2;
     fault_check(&S->fault, chnl_seek(c, file_offset_of(&S->fault, c, p)));
     c->eof = false;
@@ -546,16 +546,16 @@ static Addr var_bytes(const Addr addr, const uint32_t kind, uint32_t *const n)
     if (va_kind(kind) != VA_DESC)
         return addr;
 
-    const Desc *const d = (const Desc *)at(addr);
-    *n = d->len;
-    return d->ptr;
+    const Desc d = desc_get(addr);
+    *n = d.len;
+    return d.ptr;
 }
 
 /* GET's string of the Desc at desc: its length of bytes (STRING_IO_MAX at most) read, its new
    value. */
 static void get_string(Session *const S, Chan *const c, const Addr desc)
 {
-    uint32_t n = ((const Desc *)at(desc))->len;
+    uint32_t n = desc_get(desc).len;
 
     if (n > STRING_IO_MAX)
         n = STRING_IO_MAX;
@@ -664,10 +664,10 @@ static void binary(
    record; BINARY: v's bytes at byte p, a string read its own length of them. */
 static void get_put(Session *const S, const bool put)
 {
-    const uint32_t kind = S->vm.sp[0].u;
-    const Addr addr = S->vm.sp[1].a;
-    uint32_t p = S->vm.sp[2].u;
-    Chan *const c = find(S, S->vm.sp[3].i);
+    const uint32_t kind = cell_u(&S->vm.sp[0]);
+    const Addr addr = cell_a(&S->vm.sp[1]);
+    uint32_t p = cell_u(&S->vm.sp[2]);
+    Chan *const c = find(S, cell_i(&S->vm.sp[3]));
 
     if (!(c->mode & (FM_RND | FM_BIN)))
         fault_qberr(&S->fault, QB_BAD_FILE_MODE);
@@ -722,21 +722,19 @@ void file_field(Session *const S)
 
 void file_fielditem(Session *const S)
 {
-    const uint32_t kind = S->vm.sp++->u;
+    const uint32_t kind = cell_u(S->vm.sp++);
 
     if (va_kind(kind) != VA_DESC)
         repl_error(S, E_TM);
 
     const Addr desc = exec_popa(&S->vm);
-    const uint32_t w = S->vm.sp++->u;
+    const uint32_t w = cell_u(S->vm.sp++);
     Chan *const c = S->file.field_chan;
 
     if ((uint16_t)(c->field + w) > c->reclen)
         fault_qberr(&S->fault, QB_FIELD_OVERFLOW);
 
-    Desc *const d = (Desc *)at(desc);
-    d->ptr = file_record(&S->file, c) + c->field;
-    d->len = (uint16_t)w;
+    desc_put(desc, (Desc){.len = (uint16_t)w, .ptr = file_record(&S->file, c) + c->field});
     c->field += (uint16_t)w;
 }
 
@@ -760,20 +758,20 @@ static void justify(
    gets a new value; a record's STRING * n its bytes. */
 static void set(Session *const S, const bool right)
 {
-    const Desc s = strg_get(&S->strg, S->vm.sp[0].a);
-    const uint32_t kind = S->vm.sp[1].u;
-    const Addr addr = S->vm.sp[2].a;
+    const Desc s = strg_get(&S->strg, cell_a(&S->vm.sp[0]));
+    const uint32_t kind = cell_u(&S->vm.sp[1]);
+    const Addr addr = cell_a(&S->vm.sp[2]);
     const uint8_t *const src = at(s.ptr);
 
     if (va_kind(kind) != VA_DESC) {
         justify(at(addr), va_n(kind), src, s.len, right);
     } else {
-        const Desc *const d = (const Desc *)at(addr);
+        const Desc d = desc_get(addr);
 
-        if (d->ptr >= S->file.recs && d->ptr < S->file.recs + NCH * RECMAX) {
-            justify(at(d->ptr), d->len, src, s.len, right);
+        if (d.ptr >= S->file.recs && d.ptr < S->file.recs + NCH * RECMAX) {
+            justify(at(d.ptr), d.len, src, s.len, right);
         } else { /* built in sbuf, then stored */
-            const uint16_t len = d->len;
+            const uint16_t len = d.len;
             justify(S->cons.sbuf, len, src, s.len, right);
             strg_set(&S->strg, strg_text(&S->strg, S->cons.sbuf, len), addr);
         }
@@ -791,9 +789,9 @@ static uint32_t swap_words(const uint32_t v) { return v << 16 | v >> 16; }
 
 void file_bsave(Session *const S)
 {
-    const char *const name = file_bas_name(&S->file, S->vm.sp[2].a);
-    const Addr from = S->vm.sp[1].a;
-    const uint16_t n = (uint16_t)S->vm.sp[0].u;
+    const char *const name = file_bas_name(&S->file, cell_a(&S->vm.sp[2]));
+    const Addr from = cell_a(&S->vm.sp[1]);
+    const uint16_t n = (uint16_t)cell_u(&S->vm.sp[0]);
     PfilHandle h;
     file_dos(&S->fault, pfil_create(name, &h));
     uint8_t hdr[BSAVE_HDR] = {BSAVE_MAGIC};
@@ -809,7 +807,7 @@ void file_bsave(Session *const S)
 
 void file_bload(Session *const S)
 {
-    const uint32_t flag = S->vm.sp++->u;
+    const uint32_t flag = cell_u(S->vm.sp++);
     const Addr given = flag ? exec_popa(&S->vm) : 0;
     const char *const name = file_bas_name(&S->file, exec_popa(&S->vm));
     PfilHandle h;

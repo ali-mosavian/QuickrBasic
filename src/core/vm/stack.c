@@ -104,7 +104,7 @@ void stack_init(Session *const S)
     if (!add_seg(S, STKSZ))
         fault_error(&S->fault, E_OM);
 
-    vm->sp = vm->rsp = (Cell *)at(vm->stak.seg[0].end - STACK_TOP);
+    vm->sp = vm->rsp = (DCell *)at(vm->stak.seg[0].end - STACK_TOP);
     stack_back(S, 0, 0);
 }
 
@@ -154,7 +154,7 @@ bool stack_call(Session *const S, const uint16_t npar, const uint32_t n)
 
     /* The refs still point at the caller's cells: read only through them (mem/loc.h), they live
        untouched in the caller's segment till the call returns. */
-    Cell *const to = (Cell *)at(k->seg[next].end - STACK_TOP) - 2u * npar;
+    DCell *const to = (DCell *)at(k->seg[next].end - STACK_TOP) - 2u * npar;
     memcpy(to, vm->sp, 2u * npar * sizeof(Cell));
     vm->sp = to;
     stack_back(S, next, 1);
@@ -181,7 +181,7 @@ void stack_back(Session *const S, const uint32_t cur, const uint32_t spare)
     Stak *const k = &vm->stak;
 
     k->cur = cur;
-    vm->stklim = (Cell *)at(k->seg[cur].base + STKEVAL);
+    vm->stklim = (DCell *)at(k->seg[cur].base + STKEVAL);
     give_from(S, cur + 1 + spare);
 }
 
@@ -189,7 +189,10 @@ void stack_back(Session *const S, const uint32_t cur, const uint32_t spare)
 static Call *arena_call(const Vm *const vm)
 {
     Call *const c = &vm->ftop[-1].call; /* the floor's FRAME_NONE: none */
-    return frame_is_call(&vm->ftop[-1]) && c->fp == vm->fp && c->stack == vm->sp ? c : nullptr;
+    return frame_is_call(&vm->ftop[-1]) && le_get32(&c->fp) == vm->fp &&
+                   le_get32(&c->stack) == addr_of(vm->sp)
+               ? c
+               : nullptr;
 }
 
 Addr stack_arena_take(Vm *const vm, const Addr s, const uint32_t size)
@@ -200,7 +203,8 @@ Addr stack_arena_take(Vm *const vm, const Addr s, const uint32_t size)
         (uint32_t)((uint8_t *)vm->sp - (uint8_t *)vm->stklim) < size)
         return 0;
 
-    vm->sp = c->stack = (Cell *)((uint8_t *)vm->sp - size);
+    vm->sp = (DCell *)((uint8_t *)vm->sp - size);
+    c->stack = le_mk32(addr_of(vm->sp));
     return addr_of(vm->sp);
 }
 
@@ -208,6 +212,8 @@ void stack_arena_give(Vm *const vm, const Addr a, const uint32_t size)
 {
     Call *const c = arena_call(vm);
 
-    if (c && addr_of(vm->sp) == a)
-        vm->sp = c->stack = (Cell *)at(a + size);
+    if (c && addr_of(vm->sp) == a) {
+        vm->sp = (DCell *)at(a + size);
+        c->stack = le_mk32(a + size);
+    }
 }

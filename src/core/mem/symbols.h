@@ -14,39 +14,39 @@ enum : uint8_t { LOOP_NAME = 1, RES_NAME = 2 };
 /* A record array's info. */
 enum : uint8_t { VI_RECARR = VI_ARR | VK_INT };
 
-typedef struct PACKED {
-    Addr vt;       /* its cell; an array's holds its ArrSlot */
-    uint32_t type; /* ET_*, ET_REC + t a TYPE's */
-    uint32_t name;
+typedef struct {
+    Le32 vt;   /* its cell; an array's holds its ArrSlot */
+    Le32 type; /* ET_*, ET_REC + t a TYPE's */
+    Le32 name;
     uint8_t info; /* VI_ARR, SK_DBL, the kind */
     bool cmn;     /* a COMMON named it this run (vm/chain.c) */
     uint8_t pad[2];
-} Var;            /* TVAR */
-typedef struct PACKED {
-    uint32_t next;  /* its hash chain's next */
-    uint32_t nloc;  /* the next local of its procedure */
-    uint32_t scope; /* 0 the main module, SC_MOD | n another, else a procedure */
+} Var; /* TVAR */
+typedef struct {
+    Le32 next;      /* its hash chain's next */
+    Le32 nloc;      /* the next local of its procedure */
+    Le32 scope;     /* 0 the main module, SC_MOD | n another, else a procedure */
     uint8_t given;  /* an array given elements by a line's code: link_given */
     uint8_t kop;    /* a CONST's literal load, its operand in symb_kval; 0 none (comp/fold.h) */
     uint8_t par;    /* a parameter of its procedure (link) */
     uint8_t base;   /* its file's OPTION BASE: an array's lower bound when not DIMmed */
 } VarX;             /* TVX */
-typedef struct PACKED {
-    uint32_t text; /* its text's offset in text: its length, then its letters */
-    uint32_t proc; /* its procedure, 0 none */
-    uint32_t rec;  /* its TYPE, 0 none */
+typedef struct {
+    Le32 text;     /* its text's offset in text: its length, then its letters */
+    Le32 proc;     /* its procedure, 0 none */
+    Le32 rec;      /* its TYPE, 0 none */
     uint8_t flags; /* NM_* */
     uint8_t pad;
-    uint16_t module; /* its module's number: each module its own names */
-} Name;              /* TNAM */
+    Le16 module; /* its module's number: each module its own names */
+} Name;          /* TNAM */
 static_assert(sizeof(Var) == 16 && sizeof(VarX) == 16 && sizeof(Name) == 16);
 
 /* A local array's place in its frame (vm/flow.c): what its DIMs asked (dims << 24 | elements;
    FARR_NEVER: one not constant, or a REDIM), and where link put its header (from vm.fp; 0 the
    heap's). */
 typedef struct {
-    uint32_t shape;
-    int32_t at;
+    Le32 shape;
+    Le32 at; /* signed */
 } FrameArr;
 enum : uint32_t { FARR_NEVER = 0xFFFFFFFF };
 
@@ -74,7 +74,7 @@ static inline Var *symb_var(const Symb *const sy, const uint32_t id)
 /* Procedure proc's first local, 0 none. */
 static inline uint32_t symb_first_local(const Symb *const sy, const uint32_t proc)
 {
-    return proc < sy->locals.cap ? ((const uint32_t *)at(sy->locals.at[0]))[proc] : 0;
+    return proc < sy->locals.cap ? le_get32(&((const Le32 *)at(sy->locals.at[0]))[proc]) : 0;
 }
 static inline VarX *symb_varx(const Symb *const sy, const uint32_t id)
 {
@@ -82,40 +82,44 @@ static inline VarX *symb_varx(const Symb *const sy, const uint32_t id)
 }
 /* Where variable id's cell is: a local's in its frame, a parameter's through its ref cell
    (link_procvars); 0 its own cell, symb_cell. */
-static inline Loc *symb_loc(const Symb *const sy, const uint32_t id)
+static inline Loc symb_loc(const Symb *const sy, const uint32_t id)
 {
-    return (Loc *)at(sy->vars.at[4]) + id;
+    return (Loc){(int32_t)le_get32(&((const Le32 *)at(sy->vars.at[4]))[id])};
+}
+static inline void symb_set_loc(const Symb *const sy, const uint32_t id, const Loc p)
+{
+    ((Le32 *)at(sy->vars.at[4]))[id] = le_mk32((uint32_t)p.w);
 }
 /* symb_loc with its own cell's address: an op's operand (link). */
 static inline Loc symb_placed(const Symb *const sy, const uint32_t id)
 {
-    const Loc p = *symb_loc(sy, id);
+    const Loc p = symb_loc(sy, id);
     return p.w ? p : loc_cell(symb_cell(sy, id));
 }
 /* Variable id's cell, in the frame at fp. */
 static inline Addr symb_at(const Symb *const sy, const Addr fp, const uint32_t id)
 {
-    const Loc p = *symb_loc(sy, id);
+    const Loc p = symb_loc(sy, id);
     return p.w ? loc_frame_at(p, fp) : symb_cell(sy, id);
 }
 /* In its procedure's frame: a local's cell, or a parameter's ref cell. */
 static inline bool symb_in_frame(const Symb *const sy, const uint32_t id)
 {
-    return loc_in_frame(*symb_loc(sy, id));
+    return loc_in_frame(symb_loc(sy, id));
 }
 static inline bool symb_is_ref(const Symb *const sy, const uint32_t id)
 {
-    return loc_is_ref(*symb_loc(sy, id));
+    return loc_is_ref(symb_loc(sy, id));
 }
 static inline bool symb_is_local(const Symb *const sy, const uint32_t id)
 {
-    return loc_is_local(*symb_loc(sy, id));
+    return loc_is_local(symb_loc(sy, id));
 }
 /* A record, not an array of them. */
 static inline bool symb_is_record(const Symb *const sy, const uint32_t id)
 {
     const Var *const v = symb_var(sy, id);
-    return v->type >= ET_REC && (v->info & (VI_ARR | VK_MASK)) == VI_RECARR;
+    return le_get32(&v->type) >= ET_REC && (v->info & (VI_ARR | VK_MASK)) == VI_RECARR;
 }
 static inline FrameArr *symb_farr(const Symb *const sy, const uint32_t id)
 {
@@ -130,14 +134,14 @@ static inline Name *symb_name(const Symb *const sy, uint32_t id)
     return (Name *)at(sy->names.at[0]) + id;
 }
 /* The name id stands for in its module, another module's (comp/bind.h); 0 its own. */
-static inline uint32_t *symb_alias(const Symb *const sy, uint32_t id)
+static inline Le32 *symb_alias(const Symb *const sy, uint32_t id)
 {
-    return (uint32_t *)at(sy->names.at[2]) + id;
+    return (Le32 *)at(sy->names.at[2]) + id;
 }
 /* Name id's text: its length, then its letters in capitals, then as first written. */
 static inline const uint8_t *symb_text(const Symb *const sy, uint32_t id)
 {
-    return at(sy->text.at[0] + symb_name(sy, id)->text);
+    return at(sy->text.at[0] + le_get32(&symb_name(sy, id)->text));
 }
 /* dst's n characters, name id's in any casing and maybe a suffix after: its letters as first
    written. */

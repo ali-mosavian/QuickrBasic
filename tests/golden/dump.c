@@ -23,7 +23,8 @@ static void dump(Session *const S)
 {
     uint32_t n = 0;
 
-    for (uint32_t l = PROGBASE, len; (len = prog_line(&S->prog, l)->len); l += len, n++) {
+    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(&S->prog, l)->len));
+         l += len, n++) {
         link_compile(&S->comp, l);
         printf("%u", n);
 
@@ -39,9 +40,10 @@ static void dump_linked(Session *const S)
 {
     uint32_t n = 0;
 
-    for (uint32_t l = PROGBASE, len; (len = prog_line(&S->prog, l)->len); l += len, n++) {
+    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(&S->prog, l)->len));
+         l += len, n++) {
         printf("%u", n);
-        const uint8_t *b = at(S->allo.cache + prog_line(&S->prog, l)->code);
+        const uint8_t *b = at(S->allo.cache + le_get32(&prog_line(&S->prog, l)->code));
         const uint8_t *end = b;
 
         while (*end != O_EOL && *end != O_EOL_TO) /* a stored line ends in EOL.TO */

@@ -11,6 +11,7 @@
 #include "mem/array.h"
 #include "mem/string.h"
 #include "qbrt/qbrt.h"
+#include "vm/rtwords.h"
 
 void snd_sound(Session *const S)
 {
@@ -59,11 +60,11 @@ void snd_instrument(Session *const S)
     song_instrument(exec_popi(&S->vm), &commands);
 }
 
+enum { EVENT_FIELDS = 5, INTEGER_BYTES = 4 };
+
 /* The events' record: a TYPE whose first five fields are INTEGERs or LONGs, 4 bytes each, one after another. */
 static bool event_record(const Session *const S, const uint32_t et)
 {
-    enum { EVENT_FIELDS = 5, INTEGER_BYTES = 4 };
-
     if (et < ET_REC)
         return false;
     const TypeDef *const t = decl_type(&S->decl, et - ET_REC);
@@ -87,15 +88,17 @@ void snd_music(Session *const S)
     ArrView v;
     const ArrSlot *const s = exec_arrayop(&S->arry, &S->vm, &v);
 
-    if (s && !s->hdr)
+    if (s && !le_get32(&s->hdr))
         repl_error(S, E_IQ);
     if (!event_record(S, v.et))
         repl_error(S, E_TM);
     const Addr end = v.data + arry_view_size(&S->arry, &v);
     const Addr first = el ? el : v.data;
     const uint32_t size = arry_et_size(&S->decl, v.et);
+    const uint32_t n = (end - first) / size;
+    const RtWords fields = {.count = n, .stride = size, .n = EVENT_FIELDS, .size = INTEGER_BYTES};
 
-    song_play(at(first), (end - first) / size, size, from);
+    song_play(rtw_in(S, first, n * size, fields), n, size, from);
 }
 
 void snd_music_stop(Session *const S)

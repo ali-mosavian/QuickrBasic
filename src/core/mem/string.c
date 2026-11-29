@@ -48,13 +48,7 @@ void strg_init(Strg *const sg, Allo *const al, Fault *const f, const Prog *const
     sg->tmp = allo_carve(al, DSZ * NTMP);
 }
 
-static void strg_desc_put(const Addr d, const Desc s) { memcpy(at(d), &s, DSZ); }
-
-/* The tail of the block whose len chars are at chars. */
-static StrTail *strg_tail_of(const Addr chars, const uint16_t len)
-{
-    return (StrTail *)at(chars + len);
-}
+static void strg_desc_put(const Addr d, const Desc s) { desc_put(d, s); }
 
 /* Is d one of the temporaries' Descs, in use or not? */
 static bool strg_is_tmp(const Strg *const sg, const Addr d) { return d - sg->tmp < DSZ * NTMP; }
@@ -86,7 +80,7 @@ Addr strg_push(Strg *const sg, const Desc s)
 
 void strg_own(const Addr chars, const uint16_t len, const Addr owner)
 {
-    strg_tail_of(chars, len)->owner = owner;
+    wr32(chars + len + offsetof(StrTail, owner), owner);
 }
 
 Addr strg_new(Strg *const sg, const Addr chars, const uint16_t len)
@@ -115,7 +109,7 @@ Addr strg_alloc(Strg *const sg, const uint16_t len)
     }
 
     sg->allo->strings = c;
-    *strg_tail_of(c, len) = (StrTail){.len = len, .owner = 0};
+    tail_put(c + len, (StrTail){.len = len, .owner = 0});
 
     return c;
 }
@@ -141,7 +135,7 @@ void strg_gc(Strg *const sg)
     Addr dst = sg->allo->top;
 
     for (Addr end = sg->allo->top; end > sg->allo->strings;) {
-        const StrTail tail = *(const StrTail *)at(end - BHDR);
+        const StrTail tail = tail_get(end - BHDR);
         const Addr chars = end - BHDR - tail.len;
         end = chars; /* the next block's end */
         if (!strg_is_live(sg, chars, tail.owner))
@@ -164,7 +158,7 @@ static void strg_slide(Strg *const sg, const int32_t delta)
     al->top += (uint32_t)delta;
 
     for (Addr end = al->top; end > al->strings;) {
-        const StrTail tail = *(const StrTail *)at(end - BHDR);
+        const StrTail tail = tail_get(end - BHDR);
         end -= BHDR + tail.len;
         wr32(tail.owner + offsetof(Desc, ptr), end);
     }
@@ -198,7 +192,7 @@ static bool strg_in_program(const Strg *const sg, const Desc s)
 static bool strg_owned_by_tmp(const Strg *const sg, const Desc s, const Addr value)
 {
     return s.ptr >= sg->allo->strings && s.ptr < sg->allo->top && strg_is_tmp(sg, value) &&
-           strg_tail_of(s.ptr, s.len)->owner == value;
+           tail_get(s.ptr + s.len).owner == value;
 }
 
 void strg_set(Strg *const sg, const Addr value, const Addr desc)

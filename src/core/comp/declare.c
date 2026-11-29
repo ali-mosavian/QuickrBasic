@@ -462,9 +462,9 @@ void decl_reset(Decl *const d, Scop *const sc, Symb *const sy)
     for (uint32_t i = sy->nnames; i-- > 1;) {
         Name *const n = symb_name(sy, i);
         n->flags &= NM_FN;
-        n->rec = 0;
-        n->proc = 0;
-        *symb_alias(sy, i) = 0;
+        n->rec = le_mk32(0);
+        n->proc = le_mk32(0);
+        *symb_alias(sy, i) = le_mk32(0);
     }
 }
 
@@ -567,7 +567,7 @@ static void decl_as(DeclScan *const ds, Binding *const b, const uint32_t n, cons
 
     if (c == M_VAR) { /* AS a TYPE: a record, its array */
         ds->at++;
-        b->rec[arr] = symb_name(ds->sy, decl_name(ds, nullptr))->rec;
+        b->rec[arr] = le_get32(&symb_name(ds->sy, decl_name(ds, nullptr))->rec);
         symb_name(ds->sy, n)->flags |= NM_REC;
         return;
     }
@@ -763,7 +763,7 @@ static void decl_typedef(DeclScan *const ds)
 
     const uint32_t t = ++d->ntypes;
     d->type = t;
-    symb_name(ds->sy, n)->rec = t;
+    symb_name(ds->sy, n)->rec = le_mk32(t);
     *td = (TypeDef){.name = n};
 }
 
@@ -888,7 +888,7 @@ static void decl_field(DeclScan *const ds)
 
     if (c == M_VAR) { /* another TYPE's */
         ds->at++;
-        f->sub = symb_name(ds->sy, decl_name(ds, nullptr))->rec;
+        f->sub = le_get32(&symb_name(ds->sy, decl_name(ds, nullptr))->rec);
         size = decl_type(ds->d, f->sub)->size;
     } else if (c == TK_X) {
         f->et = decl_xastype(ds->at[2]);
@@ -1498,7 +1498,7 @@ void decl_defevents(Decl *const d, Scop *const sc, Symb *const sy, const Prog *c
     d->top = UINT32_MAX;
     memcpy(sy->deft, deft0, NLETTERS);
 
-    for (uint32_t rec = PROGBASE, len; (len = prog_line(pg, rec)->len); rec += len) {
+    for (uint32_t rec = PROGBASE, len; (len = le_get32(&prog_line(pg, rec)->len)); rec += len) {
         if (prog_line(pg, rec)->flags & (LF_ASIS | LF_NODEF))
             continue;
 

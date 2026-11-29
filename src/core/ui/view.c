@@ -165,10 +165,10 @@ static const char *end_line(const uint8_t k) { return k == PK_SUB ? "END SUB" : 
 /* Record rec and the include's after it (LF_INC): their bytes. */
 static uint32_t with_includes(const Prog *const pg, const uint32_t rec)
 {
-    uint32_t end = rec + prog_line(pg, rec)->len;
+    uint32_t end = rec + le_get32(&prog_line(pg, rec)->len);
 
-    while (prog_line(pg, end)->len && prog_line(pg, end)->flags & LF_INC)
-        end += prog_line(pg, end)->len;
+    while (le_get32(&prog_line(pg, end)->len) && prog_line(pg, end)->flags & LF_INC)
+        end += le_get32(&prog_line(pg, end)->len);
 
     return end - rec;
 }
@@ -184,11 +184,11 @@ static void order(Session *const S)
     const uint32_t start = pg->end + 4;
     uint32_t to = start;
 
-    for (uint32_t from = PROGBASE; prog_line(pg, from)->len;) {
+    for (uint32_t from = PROGBASE; le_get32(&prog_line(pg, from)->len);) {
         uint32_t end = from; /* the file's LF_TOP, else the terminator */
 
-        while (prog_line(pg, end)->len && !(prog_line(pg, end)->flags & LF_TOP))
-            end += prog_line(pg, end)->len;
+        while (le_get32(&prog_line(pg, end)->len) && !(prog_line(pg, end)->flags & LF_TOP))
+            end += le_get32(&prog_line(pg, end)->len);
 
         for (uint8_t pass = 0; pass < 2; pass++) { /* 0: the module's lines, 1 the rest */
             bool in_proc = false;
@@ -211,7 +211,7 @@ static void order(Session *const S)
             }
         }
 
-        const uint32_t top = prog_line(pg, end)->len;
+        const uint32_t top = le_get32(&prog_line(pg, end)->len);
         prog_copy(pg, to, end, top);
         to += top;
         from = end + top;
@@ -219,7 +219,7 @@ static void order(Session *const S)
 
     prog_copy(pg, PROGBASE, start, to - start);
     pg->end = PROGBASE + (to - start);
-    prog_line(pg, pg->end)->len = 0;
+    prog_line(pg, pg->end)->len = le_mk32(0);
     lmap_build(S);
 }
 

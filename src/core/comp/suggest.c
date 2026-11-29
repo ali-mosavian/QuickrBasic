@@ -802,7 +802,8 @@ static void sugg_files(
     uint16_t nums[16];
     uint32_t n = 0;
 
-    for (uint32_t rec = PROGBASE; prog_line(pg, rec)->len; rec += prog_line(pg, rec)->len) {
+    for (uint32_t rec = PROGBASE; le_get32(&prog_line(pg, rec)->len);
+         rec += le_get32(&prog_line(pg, rec)->len)) {
         if (prog_line(pg, rec)->flags & LF_ASIS)
             continue;
 
@@ -850,7 +851,8 @@ static void sugg_where(const Prog *const pg, SuggAt *const w)
     sg.nopen = sg.ndo = sg.nwhile = sg.nsel = 0;
     uint32_t ord = 0;
 
-    for (uint32_t rec = PROGBASE; prog_line(pg, rec)->len; rec += prog_line(pg, rec)->len, ord++) {
+    for (uint32_t rec = PROGBASE; le_get32(&prog_line(pg, rec)->len);
+         rec += le_get32(&prog_line(pg, rec)->len), ord++) {
         const Line *const ln = prog_line(pg, rec);
         const uint8_t *const body = at(prog_addr(pg, rec + HDR));
         const uint8_t *name;
@@ -868,7 +870,7 @@ static void sugg_where(const Prog *const pg, SuggAt *const w)
         }
 
         if (!(ln->flags & LF_ASIS))
-            sugg_events(body, body + ln->len - HDR);
+            sugg_events(body, body + le_get32(&ln->len) - HDR);
         if (kind == PK_END) {
             scope = 0;
             sg.nopen = sg.ndo = sg.nwhile = sg.nsel = 0;
@@ -913,7 +915,8 @@ static int32_t sugg_params(const SuggSrc *const src, const uint8_t *const name, 
 {
     const Prog *const pg = src->prog;
 
-    for (uint32_t rec = PROGBASE; prog_line(pg, rec)->len; rec += prog_line(pg, rec)->len) {
+    for (uint32_t rec = PROGBASE; le_get32(&prog_line(pg, rec)->len);
+         rec += le_get32(&prog_line(pg, rec)->len)) {
         const uint8_t *const body = at(prog_addr(pg, rec + HDR));
         const uint8_t *nm, *p;
         SuggName sn;
@@ -1189,7 +1192,8 @@ static void sugg_program(
     uint8_t prior = 0;
     bool intype = false;
 
-    for (uint32_t rec = PROGBASE; prog_line(pg, rec)->len; rec += prog_line(pg, rec)->len, ord++) {
+    for (uint32_t rec = PROGBASE; le_get32(&prog_line(pg, rec)->len);
+         rec += le_get32(&prog_line(pg, rec)->len), ord++) {
         const Line *const ln = prog_line(pg, rec);
 
         if (ln->flags & LF_ASIS)
@@ -1225,10 +1229,10 @@ static void sugg_program(
             }
         }
 
-        if (ln->num != NONUM && scope == w->scope &&
+        if (le_get16(&ln->num) != NONUM && scope == w->scope &&
             (sg.jump || (sg.either && (!n || is_digit(*word))))) {
             uint8_t digits[8];
-            const uint16_t len = sugg_decimal(ln->num, digits);
+            const uint16_t len = sugg_decimal(le_get16(&ln->num), digits);
             const uint8_t m = sugg_match(word, n, digits, (uint16_t)len);
             const bool start =
                 prior == TK_RET || prior == TK_END || prior == TK_STOP || prior == TK_GOTO;
@@ -1251,7 +1255,7 @@ static void sugg_program(
         intype = (intype || *body == TK_TYPE) && !(*body == TK_END && body[1] == TK_TYPE);
 
         if (!intype && !(*body == TK_END && body[1] == TK_TYPE)) /* a TYPE's fields: no variables */
-            sugg_names(body, ln->len - HDR, scope, dist);
+            sugg_names(body, le_get32(&ln->len) - HDR, scope, dist);
         if (kind == PK_END)
             scope = 0;
 

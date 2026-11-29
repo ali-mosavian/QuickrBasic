@@ -175,8 +175,8 @@ static uint16_t source_line(Session *const S, uint16_t *const file)
     }
 
     const Line *const l = prog_line(&S->prog, S->vm.line);
-    *file = l->file;
-    return l->src;
+    *file = le_get16(&l->file);
+    return le_get16(&l->src);
 }
 
 /* "FILE:n" */
@@ -266,7 +266,7 @@ static void diagnose_run(Session *const S, const uint16_t file, const uint16_t s
     uint32_t left;
     const Stmt *const st = flow_stmtof(&S->prog, &S->allo, S->vm.line, S->vm.opip, &left);
     const uint8_t *const body = at(prog_addr(&S->prog, S->vm.line) + HDR);
-    uint32_t col = list_text(&S->comp, body, st->body == BOFF ? 0 : st->body);
+    uint32_t col = list_text(&S->comp, body, le_get32(&st->body) == BOFF ? 0 : le_get32(&st->body));
 
     while (S->cons.sbuf[col] == ' ') /* the statement's text starts after the blanks past ':' */
         col++;
@@ -292,9 +292,9 @@ static void report(Session *const S, const uint8_t code)
 
     if (code == E_BRK) {
         cons_msg(&S->cons, E_BRK); /* BREAK [IN n] */
-        if (line != DLINE && prog_line(&S->prog, line)->num != NONUM) {
+        if (line != DLINE && le_get16(&prog_line(&S->prog, line)->num) != NONUM) {
             cons_msg(&S->cons, MSG_IN);
-            cons_uint(&S->cons, prog_line(&S->prog, line)->num);
+            cons_uint(&S->cons, le_get16(&prog_line(&S->prog, line)->num));
         }
 
         return;
@@ -329,10 +329,10 @@ static void report(Session *const S, const uint8_t code)
             const uint32_t off = (uint32_t)(S->vm.opip - at(S->allo.cache));
             cons_hex4(&S->cons, (uint16_t)(off >> 16));
             cons_hex4(&S->cons, (uint16_t)off);
-        } else if (prog_line(&S->prog, line)->num !=
+        } else if (le_get16(&prog_line(&S->prog, line)->num) !=
                    NONUM) { /* typed lines: in line n, if numbered */
             cons_puts(&S->cons, " in line ");
-            cons_uint(&S->cons, prog_line(&S->prog, line)->num);
+            cons_uint(&S->cons, le_get16(&prog_line(&S->prog, line)->num));
         }
     }
 
@@ -373,8 +373,8 @@ void repl_run(Session *const S)
     flow_dcode(S);
     const uint32_t eol = S->link.eol - S->allo.cache; /* an older direct line's frames: its EOL */
     for (uint32_t i = 0; i < vm_nframes(&S->vm); i++)
-        if (S->vm.frames[i].ret.line == DLINE)
-            S->vm.frames[i].ret.code = eol;
+        if (le_get32(&S->vm.frames[i].ret.line) == DLINE)
+            S->vm.frames[i].ret.code = le_mk32(eol);
 
     S->vm.ip = at(S->link.code); /* past its statement map */
     exec_run(S);
@@ -516,13 +516,13 @@ static void repl_warn(
 static void warn_empty(void *const ctx, const LinkEmpty *const e)
 {
     Session *const S = ctx;
-    const uint8_t *const t = symb_text(&S->symb, symb_var(&S->symb, e->var)->name);
+    const uint8_t *const t = symb_text(&S->symb, le_get32(&symb_var(&S->symb, e->var)->name));
     char name[UINT8_MAX + 3];
     memcpy(name, t + 1 + t[0], t[0]); /* as first written */
     memcpy(name + t[0], "()", 3);
     const char *const text[] = {"nothing REDIMs, assigns or passes ", name};
 
-    repl_warn(S, prog_line(&S->prog, e->line)->src, text, 2);
+    repl_warn(S, le_get16(&prog_line(&S->prog, e->line)->src), text, 2);
 }
 
 /* Run the file the command line names, then exit; no name: back. --check FILE: every compile
@@ -1042,7 +1042,7 @@ static const uint8_t *restore(Session *const S, const uint32_t line)
 {
     S->vm.line = line;
     uint8_t *d = S->comp.cbuf;
-    const uint32_t num = prog_line(&S->prog, line)->num;
+    const uint32_t num = le_get16(&prog_line(&S->prog, line)->num);
 
     if (num != NONUM) {
         *d = M_INT;
@@ -1163,7 +1163,7 @@ void repl_runs(
 
     r.each = each;
     r.ctx = ctx;
-    strcpy(r.im.from, source_name(S, prog_line(&S->prog, line)->file));
+    strcpy(r.im.from, source_name(S, le_get16(&prog_line(&S->prog, line)->file)));
     bool ok;
     impt_scan(stmt, runs_name, &r, &ok);
 }
@@ -1177,7 +1177,7 @@ static void bind_imports(Session *const S, const uint32_t line, const uint8_t *c
 
     Imports im = {.S = S, .where = {S->repl.file, syst_env(&S->syst, "BASICLIB"), im.from}};
 
-    strcpy(im.from, source_name(S, prog_line(&S->prog, line)->file));
+    strcpy(im.from, source_name(S, le_get16(&prog_line(&S->prog, line)->file)));
     impt_line(body, bound, &im);
 }
 
@@ -1199,12 +1199,12 @@ static void declare_program(Session *const S)
 
     for (uint32_t i = 0; i < n; i++) {
         const uint32_t m = order[i], top = modu_top_of(&S->modu, m);
-        const uint32_t from = m ? top + prog_line(&S->prog, top)->len : PROGBASE;
+        const uint32_t from = m ? top + le_get32(&prog_line(&S->prog, top)->len) : PROGBASE;
         const uint32_t to = m + 1 < n ? modu_top_of(&S->modu, m + 1) : prog_at(&S->prog);
         decl_module(&S->decl, &S->scop, &S->symb, sc_module(m), top);
         S->decl.native = modu_mod(&S->modu, m)->native;
 
-        for (uint32_t line = from; line < to; line += prog_line(&S->prog, line)->len)
+        for (uint32_t line = from; line < to; line += le_get32(&prog_line(&S->prog, line)->len))
             redeclare(S, line);
 
         S->decl.native = false;
@@ -1235,12 +1235,12 @@ static void drop_module(Session *const S, const uint32_t m, const uint32_t n)
 {
     Prog *const pg = &S->prog;
     const uint32_t top = modu_top_of(&S->modu, m);
-    uint32_t end = top + prog_line(pg, top)->len;
+    uint32_t end = top + le_get32(&prog_line(pg, top)->len);
 
     while (!(prog_line(pg, end)->flags & LF_TOP)) /* one is past the last module's lines */
-        end += prog_line(pg, end)->len;
+        end += le_get32(&prog_line(pg, end)->len);
     if (n == 2)
-        end += prog_line(pg, end)->len;
+        end += le_get32(&prog_line(pg, end)->len);
 
     prog_cut_to(pg, top, end);
     modu_drop(&S->modu, m);
@@ -1251,11 +1251,12 @@ static void drop_module(Session *const S, const uint32_t m, const uint32_t n)
    reaches is dropped (modu_unreached), then the lines entered again. */
 static void walk(Session *const S, const bool lenient)
 {
-    for (uint32_t line = PROGBASE; prog_line(&S->prog, line)->len;) /* the includes' out */
+    for (uint32_t line = PROGBASE;
+         le_get32(&prog_line(&S->prog, line)->len);) /* the includes' out */
         if (prog_line(&S->prog, line)->flags & LF_INC)
             prog_cut(&S->prog, line);
         else
-            line += prog_line(&S->prog, line)->len;
+            line += le_get32(&prog_line(&S->prog, line)->len);
 
     S->repl.lenient = lenient;
     const uint32_t n = prog_modules(&S->prog);
@@ -1265,12 +1266,12 @@ static void walk(Session *const S, const bool lenient)
     S->repl.inproc = false;
     uint32_t last = 0; /* the LF_TOP past the last module's lines */
 
-    for (uint32_t line = PROGBASE; prog_line(&S->prog, line)->len;) {
+    for (uint32_t line = PROGBASE; le_get32(&prog_line(&S->prog, line)->len);) {
         Line *const l = prog_line(&S->prog, line);
 
         if (l->flags & LF_TOP) {
             last = line;
-            line += l->len;
+            line += le_get32(&l->len);
 
             if (S->repl.module + 1 < n)
                 modu_top(&S->modu, ++S->repl.module, last);
@@ -1279,11 +1280,11 @@ static void walk(Session *const S, const bool lenient)
             continue;
         }
 
-        l->file = (uint16_t)S->repl.module;
+        l->file = le_mk16((uint16_t)S->repl.module);
         const uint8_t *body = restore(S, line);
         find_imports(S, modu_module_path(&S->modu, S->repl.module));
         const uint8_t tok = comp_peek(&body);
-        line += prog_line(&S->prog, line)->len;
+        line += le_get32(&prog_line(&S->prog, line)->len);
 
         if (tok != TK_REM)
             continue;

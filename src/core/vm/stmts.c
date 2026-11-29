@@ -116,19 +116,19 @@ void stmt_uss(Session *const S)
 
 void stmt_usi(Session *const S)
 {
-    usng_int(&S->usng, S->vm.sp->i);
+    usng_int(&S->usng, cell_i(S->vm.sp));
     S->vm.sp++;
 }
 
 void stmt_usf(Session *const S)
 {
-    usng_real(&S->usng, S->vm.sp->f, 7);
+    usng_real(&S->usng, cell_f(S->vm.sp), 7);
     S->vm.sp++;
 }
 
 void stmt_usd(Session *const S)
 {
-    usng_real(&S->usng, S->vm.sp->d, 16);
+    usng_real(&S->usng, cell_d(S->vm.sp), 16);
     S->vm.sp++;
 }
 
@@ -315,9 +315,9 @@ static uint8_t skip_stmt(Prog *const pg, uint32_t *const b)
    0. */
 static bool next_line(Prog *const pg, uint32_t *const line, uint32_t *const b)
 {
-    *line += prog_line(pg, *line)->len;
+    *line += le_get32(&prog_line(pg, *line)->len);
     *b = *line + HDR;
-    return prog_line(pg, *line)->len && !(prog_line(pg, *line)->flags & LF_TOP);
+    return le_get32(&prog_line(pg, *line)->len) && !(prog_line(pg, *line)->flags & LF_TOP);
 }
 
 /* The first DATA at or after the statement starting at *b, in *line; *b its first byte. */
@@ -365,7 +365,7 @@ static void load_data(Session *const S, const uint32_t line, const uint32_t b)
 static void data_module(Session *const S)
 {
     StmtState *const st = &S->stmt;
-    const uint32_t m = modu_of(&S->modu, prog_line(&S->prog, S->vm.line)->file);
+    const uint32_t m = modu_of(&S->modu, le_get16(&prog_line(&S->prog, S->vm.line)->file));
 
     if (m == st->data_module)
         return;
@@ -398,7 +398,7 @@ static void data_module(Session *const S)
 static uint32_t data_first(Session *const S)
 {
     const uint32_t m = S->stmt.data_module, top = modu_top_of(&S->modu, m);
-    return m ? top + prog_line(&S->prog, top)->len : PROGBASE;
+    return m ? top + le_get32(&prog_line(&S->prog, top)->len) : PROGBASE;
 }
 
 /* READ goes on at the first DATA at or after line. */
@@ -407,7 +407,7 @@ static void seek_data(Session *const S, const uint32_t line)
     uint32_t at_line = line, b = line + HDR;
     const Line *const l = prog_line(&S->prog, line); /* LF_TOP: a module with no lines */
 
-    if (l->len && !(l->flags & LF_TOP) && scan_data(&S->prog, &at_line, &b))
+    if (le_get32(&l->len) && !(l->flags & LF_TOP) && scan_data(&S->prog, &at_line, &b))
         load_data(S, at_line, b);
     else {
         S->stmt.data_at = 0;
@@ -526,7 +526,7 @@ void stmt_dim(Session *const S)
 
     if (flags & DIM_REDIM)
         arry_redim(&S->arry, s, arry_var_et(&S->symb, id), dims, keep);
-    else if (!(flags & DIM_STATIC) || !s->hdr) /* a STATIC's, dimensioned: kept */
+    else if (!(flags & DIM_STATIC) || !le_get32(&s->hdr)) /* a STATIC's, dimensioned: kept */
         arry_dim(&S->arry, id, dims);
 }
 
@@ -565,9 +565,9 @@ void stmt_erase(Session *const S)
     ArrView v;
     ArrSlot *const s = exec_arrayop(&S->arry, &S->vm, &v);
 
-    if (s && !s->hdr)
+    if (s && !le_get32(&s->hdr))
         return;
-    if (s && s->dyn) {
+    if (s && le_get32(&s->dyn)) {
         arry_free(&S->arry, &S->vm, s);
         return;
     }
@@ -611,7 +611,7 @@ void stmt_rungo(Session *const S, const uint32_t line)
 /* RUN line. Undefined line number; a label. */
 void stmt_runl(Session *const S)
 {
-    const uint16_t num = ((const LineRef *)S->vm.ip)->num;
+    const uint16_t num = lref_get(S->vm.ip).num;
     const uint32_t line = flow_target(&S->vm);
 
     if (num == NONUM)
@@ -634,7 +634,7 @@ void stmt_runfirst(Session *const S)
 {
     fault_check(&S->fault, chnl_closeall(&S->chnl));
 
-    if (!prog_line(&S->prog, PROGBASE)->len)
+    if (!le_get32(&prog_line(&S->prog, PROGBASE)->len))
         flow_end(S);
 
     stmt_rungo(S, PROGBASE);

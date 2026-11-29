@@ -20,3 +20,16 @@ TEST(count_byte_counts_as_byte_by_byte)
                 CHECK(count_byte(mix + from, n, (uint8_t)b) == want);
             }
 }
+
+/* Words in DOS memory are little-endian on every host: on a big-endian one (m68k) a native store
+   put 210 in the high byte, and PEEK, rd8 and rd16 of a wr32 read 0. */
+TEST(words_are_little_endian_on_every_host)
+{
+    uint8_t b[4] = {0};
+
+    store32(b, 0x12345678u);
+    CHECK(b[0] == 0x78 && b[1] == 0x56 && b[2] == 0x34 && b[3] == 0x12);
+    CHECK(load16(b) == 0x5678 && load32(b) == 0x12345678u);
+    store16(b + 1, 0xABCD);
+    CHECK(b[1] == 0xCD && b[2] == 0xAB && load32(b) == 0x12ABCD78u);
+}

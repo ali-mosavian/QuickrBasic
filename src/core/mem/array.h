@@ -45,12 +45,12 @@ static inline uint32_t arry_var_et(const Symb *const sy, const uint32_t id)
 {
     const Var *const v = symb_var(sy, id);
 
-    if (v->type >= ET_REC)
-        return v->type;
+    if (le_get32(&v->type) >= ET_REC)
+        return le_get32(&v->type);
     if (v->info & SK_DBL)
         return ET_R8;
-    if (v->type == ET_SH || v->type == ET_BY)
-        return v->type;
+    if (le_get32(&v->type) == ET_SH || le_get32(&v->type) == ET_BY)
+        return le_get32(&v->type);
 
     return (v->info & VK_MASK) == VK_STR ? ET_SD : (v->info & VK_MASK) == VK_INT ? ET_I4 : ET_R4;
 }

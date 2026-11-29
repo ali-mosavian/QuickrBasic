@@ -15,7 +15,7 @@ typedef struct {
     Addr tmp;           /* the temporaries' Descs, DSZ * NTMP bytes (g_tmpd, sg.tmplin) */
     uint32_t tmp_used;  /* the temporaries in use, DSZ bytes each (sg.tsp) */
     uint32_t tmp_floor; /* a procedure's floor of tmp_used (sg.tspb) */
-    Cell *const *sp;    /* vm.sp: the data stack's Descs live at or above it (vm/stack.c) */
+    DCell *const *sp;   /* vm.sp: the data stack's Descs live at or above it (vm/stack.c) */
     uint8_t near_buf[NEAR_MAX + 1]; /* strg_near's */
 } Strg;
 
@@ -27,12 +27,7 @@ void strg_init(Strg *sg, Allo *al, Fault *f, const Prog *pg);
 /* The length and chars of the Desc at desc; the top temporary is popped. */
 Desc strg_get(Strg *sg, Addr desc);
 /* The Desc at desc, the temporaries untouched. */
-static inline Desc strg_peek(const Addr desc)
-{
-    Desc s;
-    memcpy(&s, at(desc), DSZ);
-    return s;
-}
+static inline Desc strg_peek(const Addr desc) { return desc_get(desc); }
 /* A new temporary for s. String formula too complex (E_ST): NTMP in use. */
 Addr strg_push(Strg *sg, Desc s);
 /* A heap block for len chars, no owner yet; returns its chars. Collects when full. Out of

@@ -226,7 +226,14 @@ static uint32_t loopcell(
     const Var v = *symb_var(C->symb, counter); /* the tables move as names are made */
     const uint32_t name = comp_hidden(C, LOOP_NAME, which, key);
     const bool stat = C->proc && blok_proc(C->blok, C->proc)->flags & PF_STAT;
-    return symb_find_var(C->symb, name, v.type, v.info & (SK_DBL | VK_MASK), C->proc, stat);
+    return symb_find_var(
+        C->symb,
+        name,
+        le_get32(&v.type),
+        v.info & (SK_DBL | VK_MASK),
+        C->proc,
+        stat
+    );
 }
 
 enum : uint32_t { DFOR_KEY = 0xFFFF0000 };
@@ -855,7 +862,7 @@ static bool arrcopy(Comp *const C)
             return false;
 
         a = ref_wholearray(C, &wa);
-        ta = symb_var(C->symb, a)->type;
+        ta = le_get32(&symb_var(C->symb, a)->type);
         dst = ref_cell(C, a);
     } else if (comp_cur(C) != TK_EQ) {
         C->p = start;
@@ -875,7 +882,7 @@ static bool arrcopy(Comp *const C)
             fault_error(C->fault, E_TM);
         }
 
-        tb = symb_var(C->symb, b)->type;
+        tb = le_get32(&symb_var(C->symb, b)->type);
         src = call ? call : ref_cell(C, b);
     }
 
@@ -1109,7 +1116,7 @@ static bool subcall(Comp *const C)
 
     const Name *const n = symb_name(C->symb, comp_nameof(C->p));
 
-    if (!(n->flags & NM_SUB) || n->proc)
+    if (!(n->flags & NM_SUB) || le_get32(&n->proc))
         return false;
 
     skipvar(C); /* a SUB DECLAREd only */

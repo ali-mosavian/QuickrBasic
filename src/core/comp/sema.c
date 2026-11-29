@@ -29,7 +29,7 @@ static void check(Comp *C, Node *n);
 static void own(Comp *const C, Node *const n)
 {
     const Var *const v = symb_var(C->symb, n->id);
-    n->vtype = v->type;
+    n->vtype = le_get32(&v->type);
     n->vinfo = v->info;
 }
 

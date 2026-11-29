@@ -174,7 +174,7 @@ static bool line_names(Session *const S, const uint32_t rec, const uint32_t t)
 
 static bool line_numbered(Session *const S, const uint32_t rec, const uint32_t t)
 {
-    return prog_line(&S->prog, rec)->num == t;
+    return le_get16(&prog_line(&S->prog, rec)->num) == t;
 }
 
 /* View v's first text line pred holds for; NONE none. */
@@ -213,13 +213,13 @@ static uint32_t look(
 /* Name n of module m as its definition's: the exporter's when an import binds it. */
 static Target resolve(const Symb *const sy, const uint32_t m, const uint32_t n)
 {
-    const uint32_t a = *symb_alias(sy, n);
+    const uint32_t a = le_get32(symb_alias(sy, n));
 
     if (!a || symb_name(sy, n)->flags & (NM_MOD | NM_BAD))
         return (Target){m, n};
 
     const uint32_t t = a & ~BIND_STAR;
-    return (Target){symb_name(sy, t)->module, t};
+    return (Target){le_get16(&symb_name(sy, t)->module), t};
 }
 
 /* A definition found: its text line (NONE none), the name the cursor goes on (len bytes; 0 none). */
@@ -300,7 +300,7 @@ static Found find(Session *const S)
     const uint32_t head = dot ? symb_look_name(sy, m, (const uint8_t *)w, (uint8_t)(dot - w)) : 0;
 
     if (whole && symb_name(sy, whole)->flags & NM_MOD)
-        return (Found){.line = view_at(view_of_module(*symb_alias(sy, whole)))->first};
+        return (Found){.line = view_at(view_of_module(le_get32(symb_alias(sy, whole))))->first};
 
     const uint32_t ids[] = {whole, head};
 

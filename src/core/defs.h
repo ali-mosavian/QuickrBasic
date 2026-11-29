@@ -2,7 +2,7 @@
  *
  * # How it works
  * A record whose layout a BASIC program, the bytecode or a file can see is PACKED, as the asm lays
- * it.
+ * it; one of little-endian fields (base.h's Le16, Le32) is byte for byte without it.
  */
 #ifndef CORE_DEFS_H
 #define CORE_DEFS_H
@@ -110,16 +110,17 @@ enum : uint8_t { M_VAR = 1, M_INT = 2, REM_Q = 3 };
 enum { NAME_ID = 4 };
 
 /* A line's record in the program store, its body after it. */
-typedef struct PACKED {
-    uint32_t len;  /* the record's bytes, 0 the end */
-    uint16_t num;  /* its number, NONUM none */
-    uint32_t code; /* its code in the cache, 0 none */
-    uint32_t pre;  /* its text before the body, after it */
+typedef struct {
+    Le32 len;      /* the record's bytes, 0 the end */
+    Le16 num;      /* its number, NONUM none */
+    Le32 code;     /* its code in the cache, 0 none */
+    Le32 pre;      /* its text before the body, after it */
     uint8_t flags; /* LF_* */
     uint8_t sep;   /* the byte before the body the compiler reads */
-    uint16_t src;  /* its first line in its source file, 0 none */
-    uint16_t file; /* that file: 0 the main's (mem/module.h) */
+    Le16 src;      /* its first line in its source file, 0 none */
+    Le16 file;     /* that file: 0 the main's (mem/module.h) */
 } Line;
+static_assert(sizeof(Line) == 20);
 static_assert(sizeof(Line) == 20);
 enum { HDR = sizeof(Line) };
 /* LF_NODEF: decl_line found no DEFtype in it, decl_defevents passes it. LF_TOP: the END before an
@@ -136,9 +137,10 @@ enum : uint32_t {
 };
 
 /* A statement map's entry, before a line's code; their count after them. */
-typedef struct PACKED {
-    uint32_t body, code;
+typedef struct {
+    Le32 body, code;
 } Stmt;
+static_assert(sizeof(Stmt) == 8);
 
 /* Channels (io/chan). */
 enum { NL = 13, NCH = 16, CBSZ = 4096, RECMAX = 4096 };
@@ -184,22 +186,46 @@ typedef struct PACKED {
     Addr owner;
 } StrTail;
 enum { BHDR = sizeof(StrTail) };
+/* A Desc and a StrTail in DOS memory, little-endian on any host. */
+static inline Desc desc_get(const Addr a)
+{
+    return (Desc){rd16(a + offsetof(Desc, len)), rd32(a + offsetof(Desc, ptr))};
+}
+static inline void desc_put(const Addr a, const Desc s)
+{
+    wr16(a + offsetof(Desc, len), s.len);
+    wr32(a + offsetof(Desc, ptr), s.ptr);
+}
+static inline StrTail tail_get(const Addr a)
+{
+    return (StrTail){rd16(a + offsetof(StrTail, len)), rd32(a + offsetof(StrTail, owner))};
+}
+static inline void tail_put(const Addr a, const StrTail t)
+{
+    wr16(a + offsetof(StrTail, len), t.len);
+    wr32(a + offsetof(StrTail, owner), t.owner);
+}
 
 /* An array's header: its dimensions, its data, the count of a 1-D, then the counts and the lower
    bounds. */
-typedef struct PACKED {
+typedef struct {
     uint8_t dims;
-    uint32_t et; /* ours: its elements' ET_*, ET_REC + t a TYPE's */
-    Addr data;
-    uint32_t fast;
-    Addr owner; /* ours: its cell (mem/array.c), 0 dead */
-    uint32_t count[];
+    Le32 et; /* ours: its elements' ET_*, ET_REC + t a TYPE's */
+    Le32 data;
+    Le32 fast;
+    Le32 owner; /* ours: its cell (mem/array.c), 0 dead */
+    Le32 count[];
 } ArrayHdr;
+static_assert(sizeof(ArrayHdr) == 17);
 /* An array's cell: its header (0 none) and whether REDIM made it (ERASE frees it). */
 typedef struct {
-    Addr hdr;
-    uint32_t dyn;
+    Le32 hdr;
+    Le32 dyn;
 } ArrSlot;
+static inline ArrSlot arry_slot_mk(const uint32_t hdr, const uint32_t dyn)
+{
+    return (ArrSlot){le_mk32(hdr), le_mk32(dyn)};
+}
 /* An array operand on the stack, ours: its cell's Addr, or a fixed array field's place then its key
    (decl_fieldkey) | ARR_FIELD. */
 enum : uint32_t { ARR_FIELD = 0x80000000u };

@@ -18,8 +18,8 @@
 
 enum { PEN_LAST = 19, PEN_RIGHT = 10 };
 
-void vdev_stick(Session *const S) { S->vm.sp->i = B_STIK((short)S->vm.sp->i); }
-void vdev_strig(Session *const S) { S->vm.sp->i = B_FSTG((short)S->vm.sp->i); }
+void vdev_stick(Session *const S) { cell_set_i(S->vm.sp, B_STIK((short)cell_i(S->vm.sp))); }
+void vdev_strig(Session *const S) { cell_set_i(S->vm.sp, B_FSTG((short)cell_i(S->vm.sp))); }
 
 static void take(Vdev *const dev)
 {
@@ -44,7 +44,7 @@ void vdev_clear(Vdev *const dev)
 /* PEN(n) ( n -- i ). */
 void vdev_pen(Session *const S)
 {
-    const int32_t n = S->vm.sp->i;
+    const int32_t n = cell_i(S->vm.sp);
 
     if (n < 0 || n > PEN_LAST)
         repl_error(S, E_IQ);
@@ -103,12 +103,12 @@ void vdev_pen(Session *const S)
         break;
     }
 
-    S->vm.sp->i = v;
+    cell_set_i(S->vm.sp, v);
 }
 
 void vdev_screen(Session *const S)
 {
     const short f = exec_popi(&S->vm) == 3 ? (short)exec_popi(&S->vm) : 0;
     const short c = (short)exec_popi(&S->vm);
-    S->vm.sp->i = B_FSCN((short)S->vm.sp->i, c, f);
+    cell_set_i(S->vm.sp, B_FSCN((short)cell_i(S->vm.sp), c, f));
 }

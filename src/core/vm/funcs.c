@@ -142,7 +142,7 @@ void func_mid2(Session *const S) { mid(S, SMAX); }
 /* LTRIM$ ( s -- s ): without the leading spaces. */
 void func_ltrim(Session *const S)
 {
-    const Desc s = strg_peek(S->vm.sp->a);
+    const Desc s = strg_peek(cell_a(S->vm.sp));
     uint16_t k = 0;
 
     while (k < s.len && rd8(s.ptr + k) == ' ')
@@ -154,7 +154,7 @@ void func_ltrim(Session *const S)
 /* RTRIM$ ( s -- s ): without the trailing spaces. */
 void func_rtrim(Session *const S)
 {
-    const Desc s = strg_peek(S->vm.sp->a);
+    const Desc s = strg_peek(cell_a(S->vm.sp));
     uint16_t len = s.len;
 
     while (len && rd8(s.ptr + len - 1) == ' ')
@@ -308,12 +308,12 @@ void func_sfix(Session *const S)
 /* VAL ( s -- d ), of a copy with a 0 after it: a DOUBLE, as BC's. */
 void func_dval(Session *const S)
 {
-    const uint8_t *p = strg_near(&S->strg, strg_get(&S->strg, S->vm.sp->a));
-    S->vm.sp->d = dubl_in(&S->fault, &p, nullptr);
+    const uint8_t *p = strg_near(&S->strg, strg_get(&S->strg, cell_a(S->vm.sp)));
+    cell_set_d(S->vm.sp, dubl_in(&S->fault, &p, nullptr));
 }
 
 /* VARSEG ( a -- 0 ): flat, no segment. */
-void func_vseg(Session *const S) { S->vm.sp->u = 0; }
+void func_vseg(Session *const S) { cell_set_u(S->vm.sp, 0); }
 
 void func_err(Session *const S) { exec_pushi(&S->vm, S->vm.err.code); }
 void func_erl(Session *const S) { exec_pushi(&S->vm, S->vm.err.line); }
@@ -335,15 +335,15 @@ void func_varps(Session *const S)
 {
     const uint8_t type = (uint8_t)exec_pop(&S->vm).u;
     const Addr chars = strg_alloc(&S->strg, QBRT_VARPTR);
-    qbrt_varptr(S->vm.sp->a, type, (char *)at(chars));
-    S->vm.sp->a = strg_new(&S->strg, chars, QBRT_VARPTR);
+    qbrt_varptr(cell_a(S->vm.sp), type, (char *)at(chars));
+    cell_set_a(S->vm.sp, strg_new(&S->strg, chars, QBRT_VARPTR));
 }
 
 /* SADD ( Desc -- a ): its chars' address. */
-void func_sadd(Session *const S) { S->vm.sp->a = strg_peek(S->vm.sp->a).ptr; }
+void func_sadd(Session *const S) { cell_set_a(S->vm.sp, strg_peek(cell_a(S->vm.sp)).ptr); }
 
 /* FIX ( f -- f ): toward 0. */
-void func_fix(Session *const S) { S->vm.sp->u = fmth_fix(S->vm.sp->u); }
+void func_fix(Session *const S) { cell_set_u(S->vm.sp, fmth_fix(cell_u(S->vm.sp))); }
 
 /* LBOUND, UBOUND ( array [d] count -- i ): of dimension d, 1 the first; the array an operand
    (exec_arrayop). Subscript out of range: no dimension d, or ERASEd. */
@@ -354,8 +354,8 @@ static void bound(Session *const S, const bool upper)
     ArrView v;
     const ArrSlot *const s = exec_arrayop(&S->arry, &S->vm, &v);
 
-    if (s && !s->hdr) {
-        if (s->dyn) /* ERASEd: none */
+    if (s && !le_get32(&s->hdr)) {
+        if (le_get32(&s->dyn)) /* ERASEd: none */
             arry_bad_sub(&S->arry);
 
         /* none yet: the running line's file's OPTION BASE to 10 */
