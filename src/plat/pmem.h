@@ -14,10 +14,18 @@
 /* The heap made, mem_base set. false: no memory. */
 bool pmem_init(void);
 
-/* p (from here, or null) as size bytes, its first bytes kept, 16-aligned: in place or moved.
-   Null: none left, p kept. */
-void *pmem_resize(void *p, size_t size);
-void pmem_free(void *p); /* p from here, or null */
+/* Two allocators, each site calling one by name:
+   - pmem_dos_*: DOS memory, what a BASIC program can address (the BASIC heap, the data stack's
+     segments, the channels' buffers);
+   - pmem_priv_*: the interpreter's own buffers. On DOS32 the one heap's; on the other hosts a heap
+     outside mem_base, each block with an equal zeroed reservation in it, so FRE and every Addr stay
+     as one heap gave them.
+   p (from the same allocator, or null) as size bytes, its first bytes kept, 16-aligned: in place
+   or moved. Null: none left, p kept. */
+void *pmem_dos_resize(void *p, size_t size);
+void pmem_dos_free(void *p);
+void *pmem_priv_resize(void *p, size_t size);
+void pmem_priv_free(void *p);
 /* size bytes at the bottom of the largest room, to grow in place: the BASIC heap's. Null none. */
 void *pmem_bottom(size_t size);
 /* p as size bytes, in place only; false: no room after it, p kept. */

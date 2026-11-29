@@ -80,7 +80,7 @@ bool session_set_next(Session *const S, const uint32_t line)
         return false;
 
     S->vm.cont.line = line;
-    S->vm.cont.code = prog_line(&S->prog, line)->code;
+    S->vm.cont.code = le_get32(&prog_line(&S->prog, line)->code);
     return true;
 }
 
@@ -114,7 +114,9 @@ static bool walk_next(const Session *const S, FrameWalk *const w, DebugFrame *co
         return false;
 
     const int32_t c = call_from(&S->vm, w->i);
-    *out = (DebugFrame){.line = w->line, .call = c, .proc = c < 0 ? 0 : S->vm.frames[c].call.proc};
+    *out = (DebugFrame){.line = w->line,
+                        .call = c,
+                        .proc = c < 0 ? 0 : S->vm.frames[c].call.proc};
 
     w->done = c < 0;
 
@@ -223,7 +225,7 @@ static Status qbasic_probe(
     DebugFrame f;
 
     if (scope_frame(S, proc, &f))
-        S->repl.module = modu_of(&S->modu, prog_line(&S->prog, f.line)->file);
+        S->repl.module = modu_of(&S->modu, le_get16(&prog_line(&S->prog, f.line)->file));
 
     const Status st = probe(S, text, proc, out);
     S->repl.module = was;

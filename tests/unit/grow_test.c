@@ -30,6 +30,40 @@ TEST(heap_grows_in_place_moves_and_reuses)
     CHECK(heap_resize(&h, a, 4000) == a); /* b's bytes free again */
 }
 
+/* A shadow block takes the arena's bytes a plain block of its size takes, zeroed however dirty
+   they were, and keeps its own bytes out of the arena. Without the reservation an interpreter's
+   buffer moved every DOS address after it and FRE with them. */
+TEST(heap_shadow_reserves_what_a_plain_block_takes)
+{
+    static alignas(max_align_t) uint8_t plain_mem[8192], shadow_mem[8192], own_mem[8192];
+    Heap plain, shadow, own;
+    memset(shadow_mem, 0x55, sizeof shadow_mem); /* dirty: blocks freed before */
+    heap_init(&plain);
+    heap_init(&shadow);
+    heap_init(&own);
+    heap_add(&plain, plain_mem, sizeof plain_mem);
+    heap_add(&shadow, shadow_mem, sizeof shadow_mem);
+    heap_add(&own, own_mem, sizeof own_mem);
+
+    uint8_t *const a = heap_resize(&plain, nullptr, 300);
+    uint8_t *const b = heap_shadow_resize(&own, &shadow, nullptr, 300);
+    CHECK(b >= own_mem && b < own_mem + sizeof own_mem); /* its bytes the interpreter's */
+    memset(b, 0xAA, 300);
+    const size_t at_a = (size_t)(a - plain_mem);
+    for (size_t i = 0; i < 300; i++)
+        CHECK(shadow_mem[at_a + i] == 0); /* the reservation: where a is, and zero */
+    CHECK(heap_left(&plain, nullptr) == heap_left(&shadow, nullptr));
+
+    uint8_t *const a2 = heap_resize(&plain, a, 2000), *const b2 = heap_shadow_resize(&own, &shadow, b, 2000);
+    CHECK(b2[0] == 0xAA && b2[299] == 0xAA); /* kept */
+    CHECK(heap_left(&plain, nullptr) == heap_left(&shadow, nullptr));
+    CHECK((size_t)((uint8_t *)heap_resize(&plain, nullptr, 64) - plain_mem) ==
+          (size_t)((uint8_t *)heap_resize(&shadow, nullptr, 64) - shadow_mem)); /* the next DOS block */
+    heap_free(&plain, a2);
+    heap_shadow_free(&own, &shadow, b2);
+    CHECK(heap_left(&plain, nullptr) == heap_left(&shadow, nullptr));
+}
+
 /* Table t grown from ROWS to MORE rows, in place in a fresh pmem: are its second array's first
    rows kept? */
 static bool table_spreads(Fault *const f)
@@ -41,9 +75,9 @@ static bool table_spreads(Fault *const f)
     if (!pmem_init())
         return false;
 
-    void *const after = pmem_resize(nullptr, ROWS * 8); /* blocks go downwards: t's under it */
+    void *const after = pmem_priv_resize(nullptr, ROWS * 8); /* blocks go downwards: t's under it */
     tabl_new(&al, &t, ROWS);
-    pmem_free(after);
+    pmem_priv_free(after);
     const Addr base = t.base;
     ((uint32_t *)at(t.at[1]))[0] = 11;
     ((uint32_t *)at(t.at[1]))[1] = 12;
@@ -393,6 +427,23 @@ TEST(deep_calls_give_their_memory_back)
     CHECK(allo_free(&S->allo) == free);
 }
 
+/* The frames are the interpreter's: outside DOS memory, so no PEEK reads a host pointer or a host
+   order word in them. They sat in the arena and held both. */
+TEST(frames_are_outside_dos_memory)
+{
+    static const char *const calls[] = {
+        "10 PRINT f&(50)",
+        "20 FUNCTION f& (n&)",
+        "30 IF n& > 0 THEN f& = 1 + f&(n& - 1)",
+        "40 END FUNCTION",
+        nullptr,
+    };
+
+    CHECK(unit_run(S, calls) == ST_OK);
+    const uintptr_t lo = (uintptr_t)(S->vm.frames - 1), hi = (uintptr_t)S->vm.fend;
+    CHECK(lo - (uintptr_t)mem_base >= mem_size && hi - (uintptr_t)mem_base > mem_size);
+}
+
 /* Strings past the BASIC heap's first bytes grow it in place, FRE its room less theirs. Fixed at
    HMIN, 256 KB of strings was Out of memory. */
 TEST(strings_grow_the_heap)
@@ -555,7 +606,7 @@ static uint32_t lexed_from_none(Session *const S, const char *const text, uint8_
     strcpy((char *)copy, text);
     const uint32_t len = (uint32_t)(lexr_line(&lx, copy) - body);
     memcpy(out, body, len);
-    pmem_free(body - 1);
+    pmem_dos_free(body - 1);
     return len;
 }
 
@@ -617,7 +668,7 @@ TEST(qrt_format_room_holds_the_text)
     static const char *const specs[] = {">2000,.100f", "^+#5000x", ".100e", "08,d", "=+3000"};
 
     static const uint8_t left[] = "<3000";
-    uint8_t *const text = pmem_resize(nullptr, 3); /* an Addr's: the arena's */
+    uint8_t *const text = pmem_dos_resize(nullptr, 3); /* an Addr's: the arena's */
     memcpy(text, "abc", 3);
     const Desc str = {.len = 3, .ptr = addr_of(text)};
 
@@ -625,7 +676,7 @@ TEST(qrt_format_room_holds_the_text)
 
     CHECK(qrt_format(QRT_STRING, (Cell){}, str, left, 5, out) <= qrt_format_room(str, left, 5));
 
-    pmem_free(text);
+    pmem_dos_free(text);
 
     for (uint32_t k = 0; k < countof(specs); k++) {
         const uint8_t *const sp = (const uint8_t *)specs[k];

@@ -131,7 +131,7 @@ static void link_procvars(Comp *const C)
             continue;
 
         decl_deftype(C->decl, C->symb, p->first);
-        symb_name(C->symb, p->name)->proc = i;
+        symb_name(C->symb, p->name)->proc = le_mk32(i);
         p->module = comp_module(C, p->first);
         comp_proc(C, i);
 
@@ -143,7 +143,7 @@ static void link_procvars(Comp *const C)
         for (uint16_t k = 0; k < p->npar; k++) { /* its ref cell's offset in the frame */
             const uint32_t id = p->params[k].var = link_param(C, p, k);
             symb_varx(C->symb, id)->par = 1;
-            *symb_loc(C->symb, id) = loc_ref((uint32_t)(2 * sizeof(Cell) * (p->npar - 1u - k)));
+            symb_set_loc(C->symb, id, loc_ref((uint32_t)(2 * sizeof(Cell) * (p->npar - 1u - k))));
         }
 
         comp_proc(C, 0);
@@ -158,15 +158,15 @@ static void link_procvars(Comp *const C)
             continue;
 
         x->par = 0;
-        *symb_loc(C->symb, id) = x->scope ? loc_local() : (Loc){};
+        symb_set_loc(C->symb, id, le_get32(&x->scope) ? loc_local() : (Loc){});
     }
 }
 
 /* Every line loses its code. */
 static void uncache(Comp *const C)
 {
-    for (uint32_t l = PROGBASE, len; (len = prog_line(C->prog, l)->len); l += len)
-        prog_line(C->prog, l)->code = 0;
+    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(C->prog, l)->len)); l += len)
+        prog_line(C->prog, l)->code = le_mk32(0);
 }
 
 void link_place(Comp *const C, const uint32_t line)
@@ -177,7 +177,7 @@ void link_place(Comp *const C, const uint32_t line)
 
         if (link_xlate(C, &a)) {
             C->link->end = a;
-            prog_line(C->prog, line)->code = C->link->code - C->allo->cache;
+            prog_line(C->prog, line)->code = le_mk32(C->link->code - C->allo->cache);
             return;
         }
 
@@ -208,10 +208,10 @@ static void mapstmt(Comp *const C, const uint8_t *const s, const Addr a)
     for (; C->link->mapnext < C->nstmt; C->link->mapnext++) {
         const Stmt *const e = &compiled[-1 - (int32_t)C->link->mapnext];
 
-        if (C->xbuf + e->code != s)
+        if (C->xbuf + le_get32(&e->code) != s)
             return;
 
-        map[C->link->mapnext] = (Stmt){.body = e->body, .code = a - C->link->code};
+        map[C->link->mapnext] = (Stmt){.body = e->body, .code = le_mk32(a - C->link->code)};
     }
 }
 
@@ -345,7 +345,7 @@ bool link_texts(Comp *const C)
         if (*op == O_S_LD_TXT)
             n += op[1];
 
-    if (!GROW(C->link->text, C->link->textcap, n + 1)) /* "" too: never null */
+    if (!GROW_DOS(C->link->text, C->link->textcap, n + 1)) /* "" too: never null; the code has its Addrs */
         return false;
 
     uint32_t used = 0;
@@ -370,7 +370,8 @@ static Stmt *map_of(const Addr code, uint32_t *const count)
 /* Line's code: an offset in the cache; the direct line's is the stream link_xlate made last. */
 static uint32_t code_of(const Comp *const C, const uint32_t line)
 {
-    return line == DLINE ? C->link->code - C->allo->cache : prog_line(C->prog, line)->code;
+    return line == DLINE ? C->link->code - C->allo->cache
+                         : le_get32(&prog_line(C->prog, line)->code);
 }
 
 /* The ledger gets code at body offset at of line. */
@@ -394,10 +395,10 @@ static void miss(
     uint32_t n;
     const Stmt *s = map_of(base, &n);
 
-    for (; n > 1 && s[1].code <= off; s++)
+    for (; n > 1 && le_get32(&s[1].code) <= off; s++)
         n--;
 
-    note(C, line, s->body, code);
+    note(C, line, le_get32(&s->body), code);
 }
 
 static bool line_end(const uint8_t op) { return op == O_EOL || op == O_EOL_TO; }
@@ -405,41 +406,41 @@ static bool line_end(const uint8_t op) { return op == O_EOL || op == O_EOL_TO; }
 /* Jump j's target: its statement's code in its line, by its mode; false not found. */
 static bool jump_dest(const Comp *const C, Jump *const j)
 {
-    if (j->line == NOTARGET)
+    if (le_get32(&j->line) == NOTARGET)
         return false;
 
-    const uint32_t code = code_of(C, j->line);
+    const uint32_t code = code_of(C, le_get32(&j->line));
     uint32_t left;
     const Stmt *s = map_of(C->allo->cache + code, &left);
 
-    for (; left && s->body != j->body; s++, left--)
+    for (; left && le_get32(&s->body) != le_get32(&j->body); s++, left--)
         ;
-    if (!left || (j->dest == TO_NEXT_STMT && left == 1))
+    if (!left || (le_get32(&j->dest) == TO_NEXT_STMT && left == 1))
         return false;
 
-    uint32_t dest = code + (j->dest == TO_NEXT_STMT ? s[1].code : s->code);
+    uint32_t dest = code + (le_get32(&j->dest) == TO_NEXT_STMT ? le_get32(&s[1].code) : le_get32(&s->code));
 
-    if (j->dest == PAST_JMP) { /* past the statement's JMP, and the debugger's DBG before it */
+    if (le_get32(&j->dest) == PAST_JMP) { /* past the statement's JMP, and the debugger's DBG before it */
         if (rd8(C->allo->cache + dest) == O_DBG)
             dest += flow_opsize(at(C->allo->cache + dest));
 
         dest += JSIZE;
     }
 
-    j->dest = dest;
+    j->dest = le_mk32(dest);
 
     /* Jump threading: a target that only ends its line is the next line's start. A jump does the
        line end's STOP check and drops the temporaries itself. Not into another file's lines: what
        runs after a module's last is the link's (qr/qlink.c's chain), not the store's order. */
-    while (j->line != DLINE && line_end(rd8(C->allo->cache + j->dest))) {
-        const uint32_t next = j->line + prog_line(C->prog, j->line)->len;
+    while (le_get32(&j->line) != DLINE && line_end(rd8(C->allo->cache + le_get32(&j->dest)))) {
+        const uint32_t next = le_get32(&j->line) + le_get32(&prog_line(C->prog, le_get32(&j->line))->len);
         const Line *const to = prog_line(C->prog, next);
 
-        if (!to->len || to->file != prog_line(C->prog, j->line)->file) /* the end: END's */
+        if (!le_get32(&to->len) || le_get16(&to->file) != le_get16(&prog_line(C->prog, le_get32(&j->line))->file)) /* the end: END's */
             break;
 
-        j->line = next;
-        j->dest = prog_line(C->prog, next)->code;
+        j->line = le_mk32(next);
+        j->dest = le_mk32(le_get32(&prog_line(C->prog, next)->code));
     }
 
     return true;
@@ -453,15 +454,15 @@ static void index_lines(Comp *const C)
 {
     uint32_t n = 0;
 
-    for (uint32_t l = PROGBASE, len; (len = prog_line(C->prog, l)->len); l += len)
-        n += prog_line(C->prog, l)->num != NONUM;
+    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(C->prog, l)->len)); l += len)
+        n += le_get16(&prog_line(C->prog, l)->num) != NONUM;
 
     uint32_t slots = 16;
 
     while (slots < 2 * n)
         slots *= 2;
 
-    uint32_t *const t = pmem_resize(C->link->lines, slots * sizeof *t);
+    uint32_t *const t = pmem_priv_resize(C->link->lines, slots * sizeof *t);
     C->link->lmask = 0;
 
     if (!t)
@@ -470,8 +471,8 @@ static void index_lines(Comp *const C)
     C->link->lines = t;
     memset(t, 0, slots * sizeof *t);
 
-    for (uint32_t l = PROGBASE, len; (len = prog_line(C->prog, l)->len); l += len) {
-        const uint16_t num = prog_line(C->prog, l)->num;
+    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(C->prog, l)->len)); l += len) {
+        const uint16_t num = le_get16(&prog_line(C->prog, l)->num);
         uint32_t s = line_slot(num, slots - 1);
 
         if (num == NONUM)
@@ -479,7 +480,8 @@ static void index_lines(Comp *const C)
 
         const uint32_t module = comp_module(C, l);
 
-        while (t[s] && (prog_line(C->prog, t[s])->num != num || comp_module(C, t[s]) != module))
+        while (t[s] &&
+               (le_get16(&prog_line(C->prog, t[s])->num) != num || comp_module(C, t[s]) != module))
             s = (s + 1) & (slots - 1);
         if (!t[s])
             t[s] = l;
@@ -502,7 +504,7 @@ static bool find_line(
         return prog_find(C->prog, 0, num, line) && comp_module(C, *line) == module;
 
     for (uint32_t s = line_slot(num, mask); C->link->lines[s]; s = (s + 1) & mask)
-        if (prog_line(C->prog, C->link->lines[s])->num == num &&
+        if (le_get16(&prog_line(C->prog, C->link->lines[s])->num) == num &&
             comp_module(C, C->link->lines[s]) == module) {
             *line = C->link->lines[s];
             return true;
@@ -520,17 +522,17 @@ static bool ref_line(
     uint32_t *const at
 )
 {
-    uint32_t line = r->line;
+    uint32_t line = le_get32(&r->line);
 
     if (!(line & LREF_AT))
         return true;
 
     *at = line & ~LREF_AT;
 
-    if (!find_line(C, module, r->num, &line))
+    if (!find_line(C, module, le_get16(&r->num), &line))
         return false;
 
-    r->line = line;
+    r->line = le_mk32(line);
     return true;
 }
 
@@ -587,10 +589,10 @@ static LineRef *xref(uint8_t *const op)
 
     case X_ONERR:
     case X_ONLERR:
-        return ref->num ? ref : nullptr; /* GOTO 0: none */
+        return le_get16(&ref->num) ? ref : nullptr; /* GOTO 0: none */
 
     case X_ONEV:
-        return after->num ? after : nullptr;
+        return le_get16(&after->num) ? after : nullptr;
 
     case X_RESUME:
         return op[2] == RESUME_LINE ? after : nullptr;
@@ -685,11 +687,11 @@ void link_resolve(Comp *const C, const uint32_t line, const uint32_t code)
         resolve_op(C, line, base, op);
     }
 
-    const uint32_t next = line + prog_line(C->prog, line)->len;
+    const uint32_t next = line + le_get32(&prog_line(C->prog, line)->len);
 
-    if (*op == O_EOL_TO && prog_line(C->prog, next)->len) {
+    if (*op == O_EOL_TO && le_get32(&prog_line(C->prog, next)->len)) {
         store32(op + 1, next);
-        store32(op + 5, prog_line(C->prog, next)->code);
+        store32(op + 5, le_get32(&prog_line(C->prog, next)->code));
     }
 }
 
@@ -711,8 +713,8 @@ static uint32_t each_error(const Comp *const C, LinkEach *const each, void *cons
     if (!C->errs) /* none compiled */
         return 0;
 
-    for (uint32_t l = PROGBASE, len; (len = prog_line(C->prog, l)->len); l += len) {
-        const uint8_t *op = at(C->allo->cache + prog_line(C->prog, l)->code);
+    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(C->prog, l)->len)); l += len) {
+        const uint8_t *op = at(C->allo->cache + le_get32(&prog_line(C->prog, l)->code));
 
         for (; !line_end(*op); op += link_opsize(op))
             if (exec_is_err(op)) {
@@ -774,8 +776,8 @@ void link_walk(const uint8_t *code, void (*each)(uint8_t op, const uint8_t *at))
 /* The one past the last module's lines is the main's file: no top. */
 void link_tops(Comp *const C)
 {
-    for (uint32_t l = PROGBASE, len; (len = prog_line(C->prog, l)->len); l += len) {
-        const uint32_t m = modu_of(C->modu, prog_line(C->prog, l)->file);
+    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(C->prog, l)->len)); l += len) {
+        const uint32_t m = modu_of(C->modu, le_get16(&prog_line(C->prog, l)->file));
 
         if (prog_line(C->prog, l)->flags & LF_TOP && m)
             modu_top(C->modu, m, l);
@@ -790,7 +792,7 @@ static void link_lines(Comp *const C)
     link_tops(C);
 
     if (n <= 1) {
-        for (uint32_t l = PROGBASE, len; (len = prog_line(C->prog, l)->len); l += len)
+        for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(C->prog, l)->len)); l += len)
             if (!(prog_line(C->prog, l)->flags & LF_TEXT))
                 link_line(C, l);
 
@@ -800,7 +802,7 @@ static void link_lines(Comp *const C)
     for (uint32_t i = 0; i < n; i++) {
         const uint32_t m = sc_module(modu_ordered(C->modu)[i]);
 
-        for (uint32_t l = PROGBASE, len; (len = prog_line(C->prog, l)->len); l += len)
+        for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(C->prog, l)->len)); l += len)
             if (!(prog_line(C->prog, l)->flags & LF_TEXT) && comp_module(C, l) == m)
                 link_line(C, l);
     }
@@ -839,14 +841,14 @@ static uint32_t native_kind(
 {
     const Var *const v = symb_var(sy, id);
     const uint8_t k = v->info & VK_MASK;
-    const char c = symb_is_record(sy, id) ? 'T' /* its info VI_ARR's too */
-                   : v->info & VI_ARR     ? 'R'
-                   : k == VK_STR          ? 'S'
-                   : v->type == ET_SH     ? 'W'
-                   : v->type == ET_BY     ? 'U'
-                   : k == VK_INT          ? 'I'
-                   : v->info & SK_DBL     ? 'D'
-                                          : 'F';
+    const char c = symb_is_record(sy, id)        ? 'T' /* its info VI_ARR's too */
+                   : v->info & VI_ARR            ? 'R'
+                   : k == VK_STR                 ? 'S'
+                   : le_get32(&v->type) == ET_SH ? 'W'
+                   : le_get32(&v->type) == ET_BY ? 'U'
+                   : k == VK_INT                 ? 'I'
+                   : v->info & SK_DBL            ? 'D'
+                                                 : 'F';
     const bool ref = !byval && c != 'R' && c != 'T' && c != 'S';
 
     if (ref)
@@ -891,7 +893,7 @@ static void link_natives(Comp *const C)
         if (!(p->flags & PF_NATIVE))
             continue;
 
-        const uint32_t m = modu_of(C->modu, prog_line(C->prog, p->first)->file);
+        const uint32_t m = modu_of(C->modu, le_get16(&prog_line(C->prog, p->first)->file));
         const char *const path = modu_module_path(C->modu, m);
         const QxModule *const mod = natv_module(C->natv, path);
 
@@ -922,8 +924,8 @@ static void link_natives(Comp *const C)
                     0,
                     DG_PARAMETER_TYPE_MISMATCH_NATIVE
                 ); /* its cell is 4 bytes */
-            if (v->type >= ET_REC) {
-                const TypeDef *const t = decl_type(C->decl, v->type - ET_REC);
+            if (le_get32(&v->type) >= ET_REC) {
+                const TypeDef *const t = decl_type(C->decl, le_get32(&v->type) - ET_REC);
                 const uint8_t *const tn = symb_text(C->symb, t->name);
                 const uint32_t bytes = natv_type(mod, natv_part(path), (const char *)tn + 1, tn[0]);
 
@@ -993,9 +995,9 @@ void link_resolve_qb(Comp *const C)
     scop_look_off(C->scop);
     index_lines(C);
 
-    for (uint32_t l = PROGBASE, len; (len = prog_line(C->prog, l)->len); l += len)
+    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(C->prog, l)->len)); l += len)
         if (!(prog_line(C->prog, l)->flags & LF_TEXT))
-            link_resolve(C, l, prog_line(C->prog, l)->code);
+            link_resolve(C, l, le_get32(&prog_line(C->prog, l)->code));
 }
 
 /* Blocks paired, every line compiled and resolved; the ledger holds what was not found. */

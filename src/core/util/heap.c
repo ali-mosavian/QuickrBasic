@@ -248,3 +248,58 @@ size_t heap_after(const Heap *const h, const void *const p)
 
     return n;
 }
+
+enum : uint32_t { SHADOW = 0x5348444Fu }; /* a shadow block's mark */
+
+/* Before a shadow block's bytes: its reservation in the arena. */
+typedef struct {
+    alignas(ALIGN) uint8_t *reserve;
+    uint32_t size;
+    uint32_t mark;
+} Shadow;
+
+static Shadow *shadow_of(void *const p)
+{
+    Shadow *const s = (Shadow *)p - 1;
+
+    if (s->mark != SHADOW) /* a block of another allocator: freeing it would corrupt both heaps */
+        __builtin_trap();
+    return s;
+}
+
+void *heap_shadow_resize(Heap *const priv, Heap *const arena, void *const p, const size_t size)
+{
+    Shadow *const old = p ? shadow_of(p) : nullptr;
+    const size_t had = old ? old->size : 0;
+    uint8_t *const reserve = heap_resize(arena, old ? old->reserve : nullptr, size);
+
+    if (!reserve)
+        return nullptr;
+
+    if (size > had)
+        memset(reserve + had, 0, size - had);
+
+    Shadow *const s = heap_resize(priv, old, sizeof(Shadow) + size);
+
+    if (!s) { /* the reservation back as it was */
+        if (old)
+            old->reserve = heap_resize(arena, reserve, had);
+        else
+            heap_free(arena, reserve);
+        return nullptr;
+    }
+
+    *s = (Shadow){.reserve = reserve, .size = (uint32_t)size, .mark = SHADOW};
+    return s + 1;
+}
+
+void heap_shadow_free(Heap *const priv, Heap *const arena, void *const p)
+{
+    if (!p)
+        return;
+
+    Shadow *const s = shadow_of(p);
+    heap_free(arena, s->reserve);
+    s->mark = 0;
+    heap_free(priv, s);
+}

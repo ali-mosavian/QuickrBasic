@@ -131,7 +131,7 @@ static inline Addr hdr1(const uint8_t *const cell, const Addr fp, const bool fra
     if (frame)
         return fp + load32(cell);
 
-    return ((const ArrSlot *)at(loc_at((Loc){(int32_t)load32(cell)}, fp)))->hdr;
+    return le_get32(&((const ArrSlot *)at(loc_at((Loc){(int32_t)load32(cell)}, fp)))->hdr);
 }
 
 /* Element sub of the 1-D array at hdr, size bytes each, to *e; false: no header, it does not count
@@ -149,10 +149,10 @@ static inline bool elem1_fast(
 
     const ArrayHdr *const a = (const ArrayHdr *)at(hdr);
 
-    if ((uint32_t)sub >= a->fast)
+    if ((uint32_t)sub >= le_get32(&a->fast))
         return false;
 
-    *e = (frame ? hdr + ARRY_FRAME_HDR1 : a->data) + (uint32_t)sub * size;
+    *e = (frame ? hdr + ARRY_FRAME_HDR1 : le_get32(&a->data)) + (uint32_t)sub * size;
     return true;
 }
 
@@ -160,14 +160,14 @@ static inline bool elem1_fast(
    index; false: not so, for arry_ref. */
 static inline bool elem_index(
     const ArrayHdr *const a,
-    const Cell *const sp,
+    const DCell *const sp,
     const uint8_t n,
     uint32_t *const idx
 )
 {
-    if (n == 1 && a->fast) { /* a 1-D from 0: fast its count, a list's its length (mem/array.c) */
-        *idx = sp->u;
-        return (uint32_t)sp->i < a->fast;
+    if (n == 1 && le_get32(&a->fast)) { /* a 1-D from 0: fast its count, a list's its length (mem/array.c) */
+        *idx = cell_u(sp);
+        return (uint32_t)cell_i(sp) < le_get32(&a->fast);
     }
 
     if (a->dims != n)
@@ -176,12 +176,12 @@ static inline bool elem_index(
     uint32_t k = 0;
 
     for (uint8_t i = n; i-- > 0;) {
-        const uint32_t r = (uint32_t)sp[n - 1 - i].i - a->count[n + i];
+        const uint32_t r = (uint32_t)cell_i(&sp[n - 1 - i]) - le_get32(&a->count[n + i]);
 
-        if (r >= a->count[i])
+        if (r >= le_get32(&a->count[i]))
             return false;
 
-        k = k * a->count[i] + r;
+        k = k * le_get32(&a->count[i]) + r;
     }
 
     *idx = k;
@@ -193,14 +193,17 @@ static inline bool elem_index(
 static inline bool fe_addr(Regs *const r)
 {
     const uint8_t n = r->ip[5];
-    const ArrSlot *const s = (const ArrSlot *)at(r->sp[n].a + load32(r->ip + 1));
+    const ArrSlot *const s = (const ArrSlot *)at(cell_a(&r->sp[n]) + load32(r->ip + 1));
     uint32_t idx;
 
-    if (!s->hdr || !elem_index((const ArrayHdr *)at(s->hdr), r->sp, n, &idx))
+    if (!le_get32(&s->hdr) || !elem_index((const ArrayHdr *)at(le_get32(&s->hdr)), r->sp, n, &idx))
         return false;
 
     r->sp += n;
-    r->sp->a = ((const ArrayHdr *)at(s->hdr))->data + idx * load32(r->ip + 6);
+    cell_set_a(
+        r->sp,
+        le_get32(&((const ArrayHdr *)at(le_get32(&s->hdr)))->data) + idx * load32(r->ip + 6)
+    );
     r->ip += 10;
     return true;
 }
@@ -208,13 +211,13 @@ static inline bool fe_addr(Regs *const r)
 /* FX.IDX ( a s -- e ) of a fixed array field, ours, s in range; false: out of it. */
 static inline bool fx_idx(Regs *const r)
 {
-    const uint32_t k = (uint32_t)r->sp->i - load32(r->ip + 5); /* past count when under lb */
+    const uint32_t k = (uint32_t)cell_i(r->sp) - load32(r->ip + 5); /* past count when under lb */
 
     if (k >= load32(r->ip + 9))
         return false;
 
     r->sp++;
-    r->sp->a += load32(r->ip + 1) + k * load32(r->ip + 13);
+    cell_set_a(r->sp, cell_a(r->sp) + load32(r->ip + 1) + k * load32(r->ip + 13));
     r->ip += 17;
     return true;
 }
@@ -224,11 +227,11 @@ static inline bool ld_a1(Regs *const r, const Addr fp, const bool frame)
 {
     Addr e;
 
-    if (!elem1_fast(hdr1(r->ip + 1 + VID, fp, frame), r->sp->i, VS, frame, &e))
+    if (!elem1_fast(hdr1(r->ip + 1 + VID, fp, frame), cell_i(r->sp), VS, frame, &e))
         return false;
 
     r->ip += 1 + VID + VCELL;
-    r->sp->a = rd32(e);
+    cell_set_a(r->sp, rd32(e));
     return true;
 }
 
@@ -237,11 +240,11 @@ static inline bool st_a1(Regs *const r, const Addr fp, const bool frame)
 {
     Addr e;
 
-    if (!elem1_fast(hdr1(r->ip + 1 + VID, fp, frame), r->sp[1].i, VS, frame, &e))
+    if (!elem1_fast(hdr1(r->ip + 1 + VID, fp, frame), cell_i(&r->sp[1]), VS, frame, &e))
         return false;
 
     r->ip += 1 + VID + VCELL;
-    wr32(e, r->sp->u);
+    wr32(e, cell_u(r->sp));
     r->sp += 2;
     return true;
 }
@@ -252,15 +255,15 @@ static inline bool ra_addr1(Regs *const r)
     const ArrSlot *const s =
         (const ArrSlot *)at(loc_at((Loc){(int32_t)load32(r->ip + 1 + VID)}, r->fp));
 
-    if (!s->hdr || r->ip[1 + VID + VCELL] != 1)
+    if (!le_get32(&s->hdr) || r->ip[1 + VID + VCELL] != 1)
         return false;
 
-    const ArrayHdr *const a = (const ArrayHdr *)at(s->hdr);
+    const ArrayHdr *const a = (const ArrayHdr *)at(le_get32(&s->hdr));
 
-    if ((uint32_t)r->sp->i >= a->fast)
+    if ((uint32_t)cell_i(r->sp) >= le_get32(&a->fast))
         return false;
 
-    r->sp->a = a->data + (uint32_t)r->sp->i * a->size;
+    cell_set_a(r->sp, le_get32(&a->data) + (uint32_t)cell_i(r->sp) * le_get32(&a->size));
     r->ip += 2 + VID + VCELL;
     return true;
 }
@@ -284,12 +287,12 @@ static inline Sngl summand(const Regs *const r)
 static inline bool fl_ld(Regs *const r)
 {
     const uint8_t type = r->ip[3];
-    const Addr a = r->sp->a + load16(r->ip + 1);
+    const Addr a = cell_a(r->sp) + load16(r->ip + 1);
 
     if (type == ET_R8)
         return false;
 
-    r->sp->i = type < ET_SH ? (int32_t)rd32(a) : narrow_ld(a, type);
+    cell_set_i(r->sp, type < ET_SH ? (int32_t)rd32(a) : narrow_ld(a, type));
     r->ip += 4;
     return true;
 }
@@ -297,8 +300,8 @@ static inline bool fl_ld(Regs *const r)
 static inline bool fl_st(Regs *const r)
 {
     const uint8_t type = r->ip[3];
-    const Cell x = *r->sp;
-    const Addr a = r->sp[1].a + load16(r->ip + 1);
+    const Cell x = cell_get(r->sp);
+    const Addr a = cell_a(&r->sp[1]) + load16(r->ip + 1);
 
     if (type < ET_SH) {
         if (type == ET_R8)
@@ -326,7 +329,7 @@ static inline bool v_ld(Regs *const r)
     if (r->ip[1 + VID] != CELL_NUMBER || ref > REF_ADDR)
         return false;
 
-    (--r->sp)->u = rd32(ref);
+    cell_set_u((--r->sp), rd32(ref));
     r->ip += 2 + VID;
     return true;
 }
@@ -338,7 +341,7 @@ static inline bool v_st(Regs *const r)
     if (r->ip[1 + VID] != CELL_NUMBER || ref > REF_ADDR)
         return false;
 
-    wr32(ref, r->sp++->u);
+    wr32(ref, cell_u(r->sp++));
     r->ip += 2 + VID;
     return true;
 }
@@ -351,9 +354,12 @@ static inline bool r_addr(Regs *const r)
     const Addr a = loc_at(loc, r->fp);
 
     if (loc_is_ref(loc))
-        (--r->sp)->a = a;
-    else if (((const ArrSlot *)at(a))->hdr)
-        (--r->sp)->a = ((const ArrayHdr *)at(((const ArrSlot *)at(a))->hdr))->data;
+        cell_set_a((--r->sp), a);
+    else if (le_get32(&((const ArrSlot *)at(a))->hdr))
+        cell_set_a(
+            (--r->sp),
+            le_get32(&((const ArrayHdr *)at(le_get32(&((const ArrSlot *)at(a))->hdr)))->data)
+        );
     else
         return false;
 
@@ -675,11 +681,11 @@ slow:
     goto next;
 
 i_jt:
-    JUMP_ON(r.sp->i, 1)
+    JUMP_ON(cell_i(r.sp), 1)
 f_jf:
-    JUMP_ON(!(r.sp->u & ~SNGL_SIGN), 1)
+    JUMP_ON(!(cell_u(r.sp) & ~SNGL_SIGN), 1)
 f_jt:
-    JUMP_ON(r.sp->u & ~SNGL_SIGN, 1)
+    JUMP_ON(cell_u(r.sp) & ~SNGL_SIGN, 1)
 
 jmp:
     JUMP_ON(true, 0)
@@ -704,7 +710,7 @@ jmp:
     goto next;
 
 i_if:
-    IF_RUN(r.sp->i)
+    IF_RUN(cell_i(r.sp))
 
 nxln: /* to the next stored line; the program's end, the direct line: flow_nextln's */
 {
@@ -724,10 +730,10 @@ gosub: /* a frame to come back to, then the line; a stop, not linked, frames to 
         goto slow;
 
     {
-        const uint32_t line = ((const LineRef *)(r.ip + 1))->line;
+        const uint32_t line = le_get32(&lref_at(r.ip + 1)->line);
         const Line *const ln = prog_line(&S->prog, line);
 
-        if (!ln->len)
+        if (!le_get32(&ln->len))
             goto slow;
 
         const Place back = {v->line, addr_of(r.ip + 1 + sizeof(LineRef)) - S->allo.cache};
@@ -739,7 +745,7 @@ gosub: /* a frame to come back to, then the line; a stop, not linked, frames to 
         S->strg.tmp_used = S->strg.tmp_floor;
         S->link.cursor = line;
         v->line = line;
-        r.ip = at(S->allo.cache + ln->code);
+        r.ip = at(S->allo.cache + le_get32(&ln->code));
     }
 
     goto next;
@@ -764,10 +770,10 @@ pcall: /* PCALL proc n npar body: the frame at the arguments, n local cells zero
 
     {
         const uint32_t n = load32(r.ip + PCALL_CELLS);
-        const Jump *const j = (const Jump *)(r.ip + PCALL_JUMP);
+        const Jump *const j = jump_at(r.ip + PCALL_JUMP);
 
         if (r.sp < v->stklim || (uint32_t)(r.sp - v->stklim) < n || v->ftop == v->fend ||
-            j->dest <= TO_NEXT_STMT)
+            le_get32(&j->dest) <= TO_NEXT_STMT)
             goto slow;
 
         const Addr fp = addr_of(r.sp);
@@ -785,12 +791,12 @@ pcall: /* PCALL proc n npar body: the frame at the arguments, n local cells zero
         r.sp -= n;
 
         for (uint32_t i = 0; i < n; i++)
-            r.sp[i] = (Cell){};
+            cell_put(&r.sp[i], (Cell){});
 
         f->call.stack = r.sp;
         S->strg.tmp_floor = S->strg.tmp_used;
-        v->line = j->line;
-        r.ip = at(S->allo.cache + j->dest);
+        v->line = le_get32(&j->line);
+        r.ip = at(S->allo.cache + le_get32(&j->dest));
     }
 
     goto next;
@@ -804,14 +810,14 @@ pcall: /* PCALL proc n npar body: the frame at the arguments, n local cells zero
     {                                                                                              \
         const Frame *const f = v->ftop - 1;                                                        \
         const Call c = f->call;                                                                    \
-        const Place back = f->ret;                                                                 \
+        const Place back = f->ret;                                                     \
         [[maybe_unused]]                                                                           \
         const Cell x = (result);                                                                   \
         v->ftop--;                                                                                 \
-        r.sp = (Cell *)at(c.fp) + 2 * c.npar;                                                      \
-        r.fp = v->fp = c.caller;                                                                   \
+        r.sp = (DCell *)at(c.fp) + 2 * c.npar;                               \
+        r.fp = v->fp = c.caller;                                                        \
         S->strg.tmp_used = S->strg.tmp_floor; /* the callee's */                                   \
-        S->strg.tmp_floor = c.temp_floor;                                                          \
+        S->strg.tmp_floor = c.temp_floor;                                               \
         v->line = back.line;                                                                       \
         r.ip = at(S->allo.cache + back.code);                                                      \
         PRET_PUSH                                                                                  \
@@ -823,7 +829,7 @@ pcall: /* PCALL proc n npar body: the frame at the arguments, n local cells zero
 pret: /* a SUB's */
     PRET_RUN((Cell){})
 #undef PRET_PUSH
-#define PRET_PUSH *--r.sp = x;
+#define PRET_PUSH cell_put(--r.sp, x);
 pret_fv: /* a FUNCTION's number: its result's cell */
     PRET_RUN(load_cell(at(load32(r.ip + 5))))
 pret_fl: /*   in the frame */
@@ -831,7 +837,7 @@ pret_fl: /*   in the frame */
 #undef PRET_PUSH
 
 i_jf: /* JF: past its jump, or to its target; a stop, a jump not resolved: flow_i_jf's */
-    if (r.sp->i) {
+    if (cell_i(r.sp)) {
         r.sp++;
         r.ip += JSIZE;
         goto next;
@@ -856,9 +862,9 @@ i_jf: /* JF: past its jump, or to its target; a stop, a jump not resolved: flow_
    resolved: its handler's. */
 #define NEXT_RUN(step, base, up)                                                                   \
     {                                                                                              \
-        const Jump *const j = (const Jump *)(r.ip + NEXT_SIZE - sizeof(Jump));                     \
+        const Jump *const j = jump_at(r.ip + NEXT_SIZE - sizeof(Jump));                                  \
                                                                                                    \
-        if (v->stop || j->dest <= TO_NEXT_STMT)                                                    \
+        if (v->stop || le_get32(&j->dest) <= TO_NEXT_STMT)                                                     \
             goto slow;                                                                             \
                                                                                                    \
         bool back;                                                                                 \
@@ -874,8 +880,8 @@ i_jf: /* JF: past its jump, or to its target; a stop, a jump not resolved: flow_
         }                                                                                          \
                                                                                                    \
         S->strg.tmp_used = S->strg.tmp_floor;                                                      \
-        v->line = j->line;                                                                         \
-        r.ip = at(S->allo.cache + j->dest);                                                        \
+        v->line = le_get32(&j->line);                                                                          \
+        r.ip = at(S->allo.cache + le_get32(&j->dest));                                                         \
     }                                                                                              \
     goto next;
 
@@ -900,7 +906,7 @@ e_next: /* for x in a's next: flow_e_next's */
 {
     const Jump *const j = (const Jump *)(r.ip + E_NEXT_SIZE - sizeof(Jump));
 
-    if (v->stop || j->dest <= TO_NEXT_STMT)
+    if (v->stop || le_get32(&j->dest) <= TO_NEXT_STMT)
         goto slow;
 
     if (!hot_e_next(r.ip, r.fp)) {
@@ -909,8 +915,8 @@ e_next: /* for x in a's next: flow_e_next's */
     }
 
     S->strg.tmp_used = S->strg.tmp_floor;
-    v->line = j->line;
-    r.ip = at(S->allo.cache + j->dest);
+    v->line = le_get32(&j->line);
+    r.ip = at(S->allo.cache + le_get32(&j->dest));
 }
 
     goto next;
@@ -983,7 +989,7 @@ call: /* INT of a SINGLE inline: the CALL's way through func_fn1 was 89 instruct
     if (r.ip[1] != K_FN_INT)
         goto cold;
 
-    r.sp->a = fmth_floor(r.sp->u);
+    cell_set_a(r.sp, fmth_floor(cell_u(r.sp)));
     r.ip += 2;
     goto next;
 
@@ -1001,7 +1007,7 @@ ra_fl_ld: /* the FL.LD after it without its dispatch */
     goto fl_ld;
 
 i_ld_l_ra: /* the RA.ADDR after it without its dispatch */
-    (--r.sp)->i = (int32_t)rd32(r.fp + load32(r.ip + 1));
+    cell_set_i((--r.sp), (int32_t)rd32(r.fp + load32(r.ip + 1)));
     r.ip += 1 + VCELL;
 
     if (!ra_addr1(&r))
@@ -1010,7 +1016,7 @@ i_ld_l_ra: /* the RA.ADDR after it without its dispatch */
     goto next;
 
 i_ld_l_ra_fl: /*   the RA.FL.LD and its FL.LD */
-    (--r.sp)->i = (int32_t)rd32(r.fp + load32(r.ip + 1));
+    cell_set_i((--r.sp), (int32_t)rd32(r.fp + load32(r.ip + 1)));
     r.ip += 1 + VCELL;
 
     if (!ra_addr1(&r))
@@ -1019,12 +1025,12 @@ i_ld_l_ra_fl: /*   the RA.FL.LD and its FL.LD */
     goto fl_ld;
 
 f_ld_l_mad: /* the F.MUL.L and F.ADD after it */
-    r.sp->u = fmth_add(r.sp->u, summand(&r));
+    cell_set_u(r.sp, fmth_add(cell_u(r.sp), summand(&r)));
     r.ip += 2 * (1 + VCELL) + 1;
     goto next;
 
 f_ld_l_mul: /* the F.MUL.L after it without its dispatch */
-    (--r.sp)->u = product(&r);
+    cell_set_u((--r.sp), product(&r));
     r.ip += 2 * (1 + VCELL);
     goto next;
 
@@ -1036,7 +1042,7 @@ byval: /* a number's inline, a string's copied by the handler: 540 a frame of ME
     {
         const Addr a = addr_of(r.sp);
 
-        (--r.sp)->a = a;
+        cell_set_a((--r.sp), a);
     }
 
     r.ip += 2;
@@ -1171,9 +1177,15 @@ Addr exec_elem(Arry *const ar, Vm *const vm)
 
     uint32_t idx;
 
-    if (s->hdr && elem_index((const ArrayHdr *)at(s->hdr), vm->sp, n, &idx)) { /* from its header */
+    if (le_get32(&s->hdr) && elem_index(
+                                 (const ArrayHdr *)at(le_get32(&s->hdr)),
+                                 vm->sp,
+                                 n,
+                                 &idx
+                             )) { /* from its header */
         vm->sp += n;
-        return ((const ArrayHdr *)at(s->hdr))->data + idx * arry_esize(ar, id);
+        return le_get32(&((const ArrayHdr *)at(le_get32(&s->hdr)))->data) +
+               idx * arry_esize(ar, id);
     }
 
     for (uint8_t i = n; i-- > 0;)
@@ -1193,12 +1205,12 @@ void exec_fe_addr(Session *const S)
     for (uint8_t i = n; i-- > 0;)
         S->arry.subs[i] = exec_popi(&S->vm);
 
-    ArrSlot *const s = (ArrSlot *)at(S->vm.sp->a + off);
+    ArrSlot *const s = (ArrSlot *)at(cell_a(S->vm.sp) + off);
 
-    if (!s->hdr)
+    if (!le_get32(&s->hdr))
         arry_bad_sub(&S->arry);
 
-    S->vm.sp->a = arry_ref(&S->arry, s, 0, n);
+    cell_set_a(S->vm.sp, arry_ref(&S->arry, s, 0, n));
 }
 
 /* A fixed array field's element ( a s -- e ), ours: FX.IDX's. Subscript out of range. */
@@ -1224,16 +1236,16 @@ ArrSlot *exec_arrayop(Arry *const ar, Vm *const vm, ArrView *const v)
 
     ArrSlot *const s = (ArrSlot *)at(top);
 
-    if (s->hdr)
-        *v = arry_view(s->hdr);
+    if (le_get32(&s->hdr))
+        *v = arry_view(le_get32(&s->hdr));
 
     return s;
 }
 
 Addr exec_record(Arry *const ar, ArrSlot *const s, const uint32_t id)
 {
-    if (s->hdr)
-        return s->hdr;
+    if (le_get32(&s->hdr))
+        return le_get32(&s->hdr);
 
     ar->counts[0] = 1;
     ar->lbounds[0] = 0;
@@ -1316,7 +1328,7 @@ void exec_r_addr(Session *const S)
     }
 
     const ArrayHdr *const h = (const ArrayHdr *)at(exec_record(&S->arry, (ArrSlot *)at(a), id));
-    exec_pusha(&S->vm, h->data);
+    exec_pusha(&S->vm, le_get32(&h->data));
 }
 
 /* A record array's element. */
@@ -1343,7 +1355,7 @@ void exec_r_copys(Session *const S)
         return;
 
     for (uint32_t i = 0; i < td->nslot; i++) /* a's arrays go, ours */
-        arry_kill(&S->arry, ((const ArrSlot *)at(a + td->slots[i]))->hdr);
+        arry_kill(&S->arry, le_get32(&((const ArrSlot *)at(a + td->slots[i]))->hdr));
 
     copy_mem(a, b, td->size);
     arry_copy_rec(&S->arry, a, b, td);
@@ -1367,7 +1379,7 @@ void exec_r_clear(Session *const S)
     const Addr a = exec_popa(&S->vm);
 
     for (uint32_t i = 0; i < td->nslot; i++) /* its arrays go */
-        arry_kill(&S->arry, ((const ArrSlot *)at(a + td->slots[i]))->hdr);
+        arry_kill(&S->arry, le_get32(&((const ArrSlot *)at(a + td->slots[i]))->hdr));
 
     memset(at(a), 0, td->size);
     arry_empty_cells(a, 1, td);
@@ -1454,7 +1466,7 @@ void exec_sf_ld(Session *const S)
     const uint16_t n = exec_u16(&S->vm);
 
     if (!n) { /* a STRING's, ours: its Desc */
-        S->vm.sp->a += off;
+        cell_set_a(S->vm.sp, cell_a(S->vm.sp) + off);
         return;
     }
 
@@ -1552,11 +1564,11 @@ void exec_v_st(Session *const S)
    string (kind 1) is copied into the cell, the cell its owner. */
 void exec_byval(Session *const S)
 {
-    Cell *const v = S->vm.sp;
+    DCell *const v = S->vm.sp;
 
     if (exec_u8(&S->vm)) {
-        const Addr value = v->a;
-        *v = (Cell){};
+        const Addr value = cell_a(v);
+        cell_put(v, (Cell){});
 
         strg_set(&S->strg, value, addr_of(v));
     }

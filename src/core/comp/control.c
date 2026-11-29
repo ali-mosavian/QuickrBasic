@@ -132,13 +132,13 @@ static uint32_t target(Comp *const C, const uint32_t off, const JumpMode mode)
 
 Jump ctrl_jump(Comp *const C, const uint32_t t)
 {
-    Jump j = {.line = NOTARGET};
+    Jump j = {.line = le_mk32(NOTARGET)};
 
     if (t != NOTARGET) {
-        j.dest = t & 3; /* the mode, till found */
+        j.dest = le_mk32(t & 3); /* the mode, till found */
         if (t & PDIR) {
-            j.line = DLINE;
-            j.body = (t & ~PDIR) >> 2;
+            j.line = le_mk32(DLINE);
+            j.body = le_mk32((t & ~PDIR) >> 2);
         } else {
             /* from a procedure's first line: from the program's, a jump read every line before its
                target's, 30% of a 2600-line program's compile */
@@ -147,8 +147,8 @@ Jump ctrl_jump(Comp *const C, const uint32_t t)
             const uint32_t from =
                 C->line != DLINE && pos >= C->line && C->line > near ? C->line : near;
             uint32_t off;
-            j.line = prog_lineof_from(C->prog, from, pos, &off);
-            j.body = off;
+            j.line = le_mk32(prog_lineof_from(C->prog, from, pos, &off));
+            j.body = le_mk32(off);
         }
     }
 
@@ -226,7 +226,14 @@ static uint32_t loopcell(
     const Var v = *symb_var(C->symb, counter); /* the tables move as names are made */
     const uint32_t name = comp_hidden(C, LOOP_NAME, which, key);
     const bool stat = C->proc && blok_proc(C->blok, C->proc)->flags & PF_STAT;
-    return symb_find_var(C->symb, name, v.type, v.info & (SK_DBL | VK_MASK), C->proc, stat);
+    return symb_find_var(
+        C->symb,
+        name,
+        le_get32(&v.type),
+        v.info & (SK_DBL | VK_MASK),
+        C->proc,
+        stat
+    );
 }
 
 enum : uint32_t { DFOR_KEY = 0xFFFF0000 };
@@ -862,7 +869,7 @@ static bool arrcopy(Comp *const C)
             return false;
 
         a = ref_wholearray(C, &wa);
-        ta = symb_var(C->symb, a)->type;
+        ta = le_get32(&symb_var(C->symb, a)->type);
         dst = ref_cell(C, a);
     } else if (comp_cur(C) != TK_EQ) {
         C->p = start;
@@ -882,7 +889,7 @@ static bool arrcopy(Comp *const C)
             fault_error(C->fault, E_TM);
         }
 
-        tb = symb_var(C->symb, b)->type;
+        tb = le_get32(&symb_var(C->symb, b)->type);
         src = call ? call : ref_cell(C, b);
     }
 
@@ -1116,7 +1123,7 @@ static bool subcall(Comp *const C)
 
     const Name *const n = symb_name(C->symb, comp_nameof(C->p));
 
-    if (!(n->flags & NM_SUB) || n->proc)
+    if (!(n->flags & NM_SUB) || le_get32(&n->proc))
         return false;
 
     skipvar(C); /* a SUB DECLAREd only */

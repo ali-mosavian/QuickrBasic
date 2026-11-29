@@ -63,7 +63,7 @@ uint32_t prog_lineof_from(const Prog *pg, uint32_t from, uint32_t pos, uint32_t 
 static inline uint32_t prog_body_size(const Prog *const pg, const uint32_t line)
 {
     const Line *const p = prog_line(pg, line);
-    return p->len - p->pre - HDR;
+    return le_get32(&p->len) - le_get32(&p->pre) - HDR;
 }
 /* Line's body copied to dst; returns past it. */
 uint8_t *prog_body(const Prog *pg, uint32_t line, uint8_t *dst);

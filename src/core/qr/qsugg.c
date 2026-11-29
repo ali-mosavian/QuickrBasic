@@ -30,9 +30,9 @@ typedef struct {
 /* File file's next text line past rec, 0 its first; 0 none. */
 static uint32_t qr_next_line(const Prog *const pg, const uint32_t file, const uint32_t rec)
 {
-    uint32_t r = rec ? rec + prog_line(pg, rec)->len : PROGBASE;
+    uint32_t r = rec ? rec + le_get32(&prog_line(pg, rec)->len) : PROGBASE;
 
-    for (; prog_line(pg, r)->len; r += prog_line(pg, r)->len)
+    for (; le_get32(&prog_line(pg, r)->len); r += le_get32(&prog_line(pg, r)->len))
         if (qr_text(prog_line(pg, r), file))
             return r;
 
@@ -259,7 +259,7 @@ static void qr_qbfields(void *const ctx, const uint32_t t, const uint8_t k)
     if (text[0] != q->n || !qr_named_nocase(text + 1, text[0], q->name))
         return;
 
-    const TypeDef *const td = decl_type(&S->decl, symb_name(&S->symb, t)->rec);
+    const TypeDef *const td = decl_type(&S->decl, le_get32(&symb_name(&S->symb, t)->rec));
 
     for (uint32_t f = 0; f < td->nfld; f++) {
         const uint8_t *const ft = symb_text(&S->symb, td->fields[f].name);
@@ -454,7 +454,7 @@ void qr_suggest(
     arena_init(&m.arena, QR_LINE_CHUNK);
     const QrSugg g = {S, &m, fn, ctx};
 
-    const uint32_t file = prog_line(&S->prog, rec)->len ? prog_line(&S->prog, rec)->file : 0;
+    const uint32_t file = le_get32(&prog_line(&S->prog, rec)->len) ? le_get16(&prog_line(&S->prog, rec)->file) : 0;
     /* the name's end before a '.' at n - 1, past its [..]: Stack[int]. */
     uint32_t e = n ? n - 1 : 0;
 

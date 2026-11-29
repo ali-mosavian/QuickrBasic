@@ -111,8 +111,8 @@ uint32_t unit_ops(const Session *const S, const uint8_t op)
 {
     uint32_t n = 0;
 
-    for (uint32_t l = PROGBASE, len; (len = prog_line(&S->prog, l)->len); l += len) {
-        const uint8_t *b = at(S->allo.cache + prog_line(&S->prog, l)->code);
+    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(&S->prog, l)->len)); l += len) {
+        const uint8_t *b = at(S->allo.cache + le_get32(&prog_line(&S->prog, l)->code));
 
         for (; *b != O_EOL && *b != O_EOL_TO; b += link_opsize(b))
             n += *b == op;
@@ -125,8 +125,8 @@ uint32_t unit_calls(const Session *const S, const uint8_t k)
 {
     uint32_t n = 0;
 
-    for (uint32_t l = PROGBASE, len; (len = prog_line(&S->prog, l)->len); l += len) {
-        const uint8_t *b = at(S->allo.cache + prog_line(&S->prog, l)->code);
+    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(&S->prog, l)->len)); l += len) {
+        const uint8_t *b = at(S->allo.cache + le_get32(&prog_line(&S->prog, l)->code));
 
         for (; *b != O_EOL && *b != O_EOL_TO; b += link_opsize(b))
             n += *b == O_CALL && b[1] == k;

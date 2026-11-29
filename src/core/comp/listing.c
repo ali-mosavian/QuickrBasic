@@ -46,7 +46,7 @@ static void lead(Comp *const C)
 
 static void listline(Comp *const C, const uint32_t l)
 {
-    cons_uint(C->cons, prog_line(C->prog, l)->num);
+    cons_uint(C->cons, le_get16(&prog_line(C->prog, l)->num));
     cons_space(C->cons);
     list_body(C, (const uint8_t *)prog_line(C->prog, l) + HDR);
     cons_nl(C->cons);
@@ -54,8 +54,8 @@ static void listline(Comp *const C, const uint32_t l)
 
 void list_range(Comp *const C, const uint16_t from, const uint16_t to)
 {
-    for (uint32_t l = PROGBASE, len; (len = prog_line(C->prog, l)->len); l += len) {
-        const uint16_t num = prog_line(C->prog, l)->num;
+    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(C->prog, l)->len)); l += len) {
+        const uint16_t num = le_get16(&prog_line(C->prog, l)->num);
 
         if (num < from)
             continue;

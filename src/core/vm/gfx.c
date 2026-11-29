@@ -20,6 +20,7 @@
 #include "mem/string.h"
 #include "mem/symbols.h"
 #include "qbrt/qbrt.h"
+#include "vm/rtwords.h"
 
 enum { SCREEN_ARGS = 4, COLOR_ARGS = 3, LOCATE_ARGS = 5, BLOCK_ARGS = 5 };
 
@@ -156,7 +157,7 @@ static QbrtStr vgfx_str(Session *const S)
 /* An array's part ( array element kind -- ), the array an operand (exec_arrayop): its chars from the element named (0 the first) to its
    end, their count, an element's bytes. Illegal function call: not made. */
 typedef struct {
-    uint8_t *data;
+    Addr data;
     uint32_t bytes, elem;
 } Span;
 
@@ -167,7 +168,7 @@ static Span vgfx_array(Session *const S)
     ArrView v;
     const ArrSlot *const s = exec_arrayop(&S->arry, &S->vm, &v);
 
-    if (s && !s->hdr)
+    if (s && !le_get32(&s->hdr))
         repl_error(S, E_IQ);
 
     const Addr end = v.data + arry_view_size(&S->arry, &v);
@@ -176,7 +177,7 @@ static Span vgfx_array(Session *const S)
     if (from < v.data || from >= end)
         arry_bad_sub(&S->arry);
 
-    return (Span){at(from), end - from, arry_et_size(&S->decl, v.et)};
+    return (Span){from, end - from, arry_et_size(&S->decl, v.et)};
 }
 
 /* The BASIC heap's free part, the strings packed, lent to the PAINT that follows: before a string
@@ -245,20 +246,28 @@ void vgfx_palette(Session *const S)
 void vgfx_paletteu(Session *const S)
 {
     const Span a = vgfx_array(S);
-    qbrt_palette_using(a.data, a.bytes, a.elem);
+    const RtWords each = {.count = a.bytes / a.elem, .stride = a.elem, .n = 1, .size = a.elem};
+    qbrt_palette_using(rtw_in(S, a.data, a.bytes, each), a.bytes, a.elem);
+}
+
+/* GET's and PUT's image: its width in bits and its height, 2-byte words, then the bytes. */
+static RtWords image_head(const Span a)
+{
+    return (RtWords){.count = 1, .stride = a.bytes, .n = 2, .size = 2};
 }
 
 void vgfx_get(Session *const S)
 {
     const Span a = vgfx_array(S);
-    qbrt_get(a.data, a.bytes, a.elem);
+    qbrt_get(at(a.data), a.bytes, a.elem);
+    rtw_out(a.data, image_head(a));
 }
 
 void vgfx_put(Session *const S)
 {
     const short how = (short)exec_popi(&S->vm);
     const Span a = vgfx_array(S);
-    qbrt_put(a.data, a.bytes, a.elem, how);
+    qbrt_put(rtw_in(S, a.data, a.bytes, image_head(a)), a.bytes, a.elem, how);
 }
 
 void vgfx_point(Session *const S)

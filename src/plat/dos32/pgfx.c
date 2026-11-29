@@ -173,7 +173,7 @@ static bool shown_in(const uint32_t i)
 {
     const VbeMode *const m = &gfx.modes[i];
     const VbeFit fit = vbe_fit(m, gfx.w, gfx.h);
-    uint8_t *const row = pmem_resize(gfx.row, m->pitch);
+    uint8_t *const row = pmem_priv_resize(gfx.row, m->pitch);
 
     if (!fit.k || !row)
         return false;
@@ -235,7 +235,7 @@ static void coloured(const uint32_t *const palette)
 /* The text screen kept: false, no memory. */
 static bool kept(void)
 {
-    gfx.kept = pmem_resize(nullptr, TEXT_BYTES + DAC_BYTES);
+    gfx.kept = pmem_priv_resize(nullptr, TEXT_BYTES + DAC_BYTES);
 
     if (!gfx.kept)
         return false;
@@ -270,7 +270,7 @@ static void restored(void)
 
     pscr_shape(shape);
     pscr_page(active);
-    pmem_free(gfx.kept);
+    pmem_priv_free(gfx.kept);
     gfx.kept = nullptr;
 }
 
@@ -339,7 +339,7 @@ bool pgfx_open(const uint16_t w, const uint16_t h, const uint8_t depth, const bo
     const int32_t i = vbe_pick(gfx.modes, gfx.n, w, h, depth);
     const size_t bytes = (size_t)w * h * vbe_bytes(depth);
 
-    if (i < 0 || !(gfx.page = pmem_resize(nullptr, bytes)))
+    if (i < 0 || !(gfx.page = pmem_priv_resize(nullptr, bytes)))
         return false;
 
     memset(gfx.page, 0, bytes);
@@ -353,8 +353,8 @@ bool pgfx_open(const uint16_t w, const uint16_t h, const uint8_t depth, const bo
     if (shown())
         return true;
 
-    pmem_free(gfx.page);
-    pmem_free(gfx.row);
+    pmem_priv_free(gfx.page);
+    pmem_priv_free(gfx.row);
     gfx.page = gfx.row = nullptr;
     return false;
 }
@@ -373,8 +373,8 @@ void pgfx_close(void)
     if (!gfx.hidden)
         restored();
 
-    pmem_free(gfx.page);
-    pmem_free(gfx.row);
+    pmem_priv_free(gfx.page);
+    pmem_priv_free(gfx.row);
     gfx.page = gfx.row = nullptr;
     gfx.mode = nullptr;
     gfx.hidden = false;

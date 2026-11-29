@@ -1013,9 +1013,9 @@ static void cg_call(Code *const c, const Node *const n)
     code_dword(c, n->num);
     code_dword(c, 0);
     code_word(c, 0);
-    code_dword(c, n->jump.line);
-    code_dword(c, n->jump.body);
-    code_dword(c, n->jump.dest);
+    code_dword(c, le_get32(&n->jump.line));
+    code_dword(c, le_get32(&n->jump.body));
+    code_dword(c, le_get32(&n->jump.dest));
 
     code_called(c, waiting, user);
 
@@ -1144,9 +1144,9 @@ static void cg_op(Code *const c, const Node *const n)
 /* ct_emitjump: a block's target. */
 static void cg_jump(Code *const c, const Jump j)
 {
-    code_dword(c, j.line);
-    code_dword(c, j.body);
-    code_dword(c, j.dest);
+    code_dword(c, le_get32(&j.line));
+    code_dword(c, le_get32(&j.body));
+    code_dword(c, le_get32(&j.dest));
 }
 
 /* A jump on the value made: tested, F.JF or F.JT after the INT's. */

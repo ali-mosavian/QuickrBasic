@@ -109,11 +109,11 @@ static uint32_t expo_var(const Comp *const C, const uint32_t id)
 {
     const Var *const v = symb_var(C->symb, id);
 
-    if (v->type >= ET_REC) /* a record, or an array of them */
-        return v->type;
+    if (le_get32(&v->type) >= ET_REC) /* a record, or an array of them */
+        return le_get32(&v->type);
 
     const uint8_t k = v->info & VK_MASK;
-    return v->type == ET_SH || v->type == ET_BY ? v->type
+    return le_get32(&v->type) == ET_SH || le_get32(&v->type) == ET_BY ? le_get32(&v->type)
            : k == VK_INT                        ? ET_I4
            : k == VK_STR                        ? ET_SD
            : v->info & SK_DBL                   ? ET_R8
@@ -148,7 +148,7 @@ static ExpProc expo_proc(const Comp *const C, Arena *const a, const Proc *const 
         e.params[k].et = expo_var(C, id);
         e.params[k].byref = !p->params[k].byval;
         e.params[k].array = symb_is_array(C->symb, id);
-        e.params[k].name = expo_name(C, a, symb_var(C->symb, id)->name, &e.params[k].len);
+        e.params[k].name = expo_name(C, a, le_get32(&symb_var(C->symb, id)->name), &e.params[k].len);
     }
 
     if (p->kind == PK_FUNC && !e.resarg)
@@ -169,7 +169,7 @@ static ExpProc expo_proc(const Comp *const C, Arena *const a, const Proc *const 
 /* Is name t QBasic module m's CONST, exported? */
 static bool expo_is_const(const Comp *const C, const uint32_t m, const uint32_t t)
 {
-    return symb_name(C->symb, t)->module == m && bind_exports(C->scop, C->symb, t) & BIND_CONST;
+    return le_get16(&symb_name(C->symb, t)->module) == m && bind_exports(C->scop, C->symb, t) & BIND_CONST;
 }
 
 /* Module m's variable of name t, a scalar of type et (comp_var's). */
@@ -228,7 +228,7 @@ Exports expo_qbasic(const Comp *const C, const uint32_t m, Arena *const a)
         const TypeDef *const td = decl_type(C->decl, t);
         const Name *const n = td->name ? symb_name(C->symb, td->name) : nullptr;
 
-        if (!n || n->module != m || !(bind_exports(C->scop, C->symb, td->name) & BIND_TYPE))
+        if (!n || le_get16(&n->module) != m || !(bind_exports(C->scop, C->symb, td->name) & BIND_TYPE))
             continue;
 
         ExpType *const e = &x.types[x.ntypes++];
@@ -270,11 +270,11 @@ Exports expo_qbasic(const Comp *const C, const uint32_t m, Arena *const a)
 bool expo_usable(const Comp *const C, const uint32_t t)
 {
     const Name *const n = symb_name(C->symb, t);
-    const Binding *const b = scop_get(C->scop, sc_module(n->module), t);
-    const TypeDef *const td = n->rec ? decl_type(C->decl, n->rec) : nullptr;
+    const Binding *const b = scop_get(C->scop, sc_module(le_get16(&n->module)), t);
+    const TypeDef *const td = le_get32(&n->rec) ? decl_type(C->decl, le_get32(&n->rec)) : nullptr;
 
     return !(b && b->flags & BF_PROC && (b->flags & BF_ALIEN || b->val)) &&
-           !(td && (td->alien || expo_type_why(C->decl, n->rec)));
+           !(td && (td->alien || expo_type_why(C->decl, le_get32(&n->rec))));
 }
 
 /* Name n of module m declared again by an export: the clash *clash records, the first. */
@@ -288,7 +288,7 @@ static void expo_again(
     const Name *const nm = symb_name(C->symb, n);
     const Binding *const b = scop_get(C->scop, sc_module(m), n);
 
-    if (!*clash && (nm->flags & (NM_SUB | NM_FUNC) || nm->rec || (b && b->flags & BF_CON)))
+    if (!*clash && (nm->flags & (NM_SUB | NM_FUNC) || le_get32(&nm->rec) || (b && b->flags & BF_CON)))
         *clash = n;
 }
 
@@ -323,7 +323,7 @@ uint32_t expo_declare(Comp *const C, const uint32_t m, const Exports *const x)
         const uint32_t n = symb_find_name(sy, m, (const uint8_t *)e->name, (uint8_t)e->len);
         expo_again(C, m, n, &clash);
 
-        symb_name(sy, n)->rec = e->td;
+        symb_name(sy, n)->rec = le_mk32(e->td);
         ((TypeDef *)btab_at(&C->decl->types, e->td))->alien = e->why;
     }
 

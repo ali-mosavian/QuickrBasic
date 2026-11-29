@@ -32,7 +32,7 @@ static uint32_t frames_first(void) { return align_up(FRAMES_FIRST * sizeof(Frame
 static bool frames_resize(Vm *const vm, const uint32_t size)
 {
     const uint32_t n = vm->frames ? (uint32_t)(vm->ftop - vm->frames) : 0;
-    Frame *const floor = pmem_resize(vm->frames ? vm->frames - 1 : nullptr, size);
+    Frame *const floor = pmem_priv_resize(vm->frames ? vm->frames - 1 : nullptr, size);
 
     if (!floor)
         return false;
@@ -52,7 +52,7 @@ static bool add_seg(Session *const S, const uint32_t size)
     if (!GROW(k->seg, k->cap, k->n + 1))
         return false;
 
-    void *const p = pmem_resize(nullptr, size);
+    void *const p = pmem_dos_resize(nullptr, size);
 
     if (!p)
         return false;
@@ -72,7 +72,7 @@ static void give_from(Session *const S, const uint32_t i)
     strg_gc(&S->strg);
 
     while (k->n > i)
-        pmem_free(at(k->seg[--k->n].base));
+        pmem_dos_free(at(k->seg[--k->n].base));
 }
 
 uint32_t stack_seg_of(const Vm *const vm, const Addr a)
@@ -105,7 +105,7 @@ void stack_init(Session *const S)
         fault_error(&S->fault, E_OM);
 
     vm->frames[-1].kind = FRAME_NONE;
-    vm->sp = vm->rsp = (Cell *)at(vm->stak.seg[0].end - STACK_TOP);
+    vm->sp = vm->rsp = (DCell *)at(vm->stak.seg[0].end - STACK_TOP);
     stack_back(S, 0, 0);
 }
 
@@ -148,7 +148,7 @@ bool stack_call(Session *const S, const uint16_t npar, const uint32_t n)
 
     /* The refs still point at the caller's cells: read only through them (mem/loc.h), they live
        untouched in the caller's segment till the call returns. */
-    Cell *const to = (Cell *)at(k->seg[next].end - STACK_TOP) - 2u * npar;
+    DCell *const to = (DCell *)at(k->seg[next].end - STACK_TOP) - 2u * npar;
     memcpy(to, vm->sp, 2u * npar * sizeof(Cell));
     vm->sp = to;
     stack_back(S, next, 1);
@@ -164,7 +164,7 @@ void stack_reset(Session *const S)
         return;
 
     /* Given back and taken anew: shrunk in place, a block at its room's top keeps its tail apart. */
-    pmem_free(vm->frames - 1);
+    pmem_priv_free(vm->frames - 1);
     vm->frames = vm->ftop = nullptr;
 
     if (!frames_resize(vm, frames_first()))
@@ -179,7 +179,7 @@ void stack_back(Session *const S, const uint32_t cur, const uint32_t spare)
     Stak *const k = &vm->stak;
 
     k->cur = cur;
-    vm->stklim = (Cell *)at(k->seg[cur].base + STKEVAL);
+    vm->stklim = (DCell *)at(k->seg[cur].base + STKEVAL);
     give_from(S, cur + 1 + spare);
 }
 
@@ -187,7 +187,10 @@ void stack_back(Session *const S, const uint32_t cur, const uint32_t spare)
 static Call *arena_call(const Vm *const vm)
 {
     Call *const c = &vm->ftop[-1].call; /* the floor's FRAME_NONE: none */
-    return frame_is_call(&vm->ftop[-1]) && c->fp == vm->fp && c->stack == vm->sp ? c : nullptr;
+    return frame_is_call(&vm->ftop[-1]) && c->fp == vm->fp &&
+                   c->stack == vm->sp
+               ? c
+               : nullptr;
 }
 
 Addr stack_arena_take(Vm *const vm, const Addr s, const uint32_t size)
@@ -198,7 +201,8 @@ Addr stack_arena_take(Vm *const vm, const Addr s, const uint32_t size)
         (uint32_t)((uint8_t *)vm->sp - (uint8_t *)vm->stklim) < size)
         return 0;
 
-    vm->sp = c->stack = (Cell *)((uint8_t *)vm->sp - size);
+    vm->sp = (DCell *)((uint8_t *)vm->sp - size);
+    c->stack = vm->sp;
     return addr_of(vm->sp);
 }
 
@@ -206,6 +210,8 @@ void stack_arena_give(Vm *const vm, const Addr a, const uint32_t size)
 {
     Call *const c = arena_call(vm);
 
-    if (c && addr_of(vm->sp) == a)
-        vm->sp = c->stack = (Cell *)at(a + size);
+    if (c && addr_of(vm->sp) == a) {
+        vm->sp = (DCell *)at(a + size);
+        c->stack = vm->sp;
+    }
 }

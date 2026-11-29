@@ -107,7 +107,7 @@ TEST(suggest_by_scope)
     uint32_t rec = PROGBASE; /* in tally: line 120's record */
 
     for (uint32_t i = 0; i < 8; i++)
-        rec += prog_line(&S->prog, rec)->len;
+        rec += le_get32(&prog_line(&S->prog, rec)->len);
 
     CHECK(sugg_find(S, (const uint8_t *)"print l ", n, n - 1, rec, &out));
     CHECK(place("LOCALONLY") >= 0 && place("LIMIT") >= 0);
@@ -244,7 +244,7 @@ TEST(suggest_a_result)
     uint32_t rec = PROGBASE; /* in twice$: line 150's record */
 
     for (uint32_t i = 0; i < 11; i++)
-        rec += prog_line(&S->prog, rec)->len;
+        rec += le_get32(&prog_line(&S->prog, rec)->len);
 
     CHECK(sugg_find(S, (const uint8_t *)"tw", 2, 2, rec, &out));
     CHECK(out.list[place("TWICE$")].kind == SG_VAR);

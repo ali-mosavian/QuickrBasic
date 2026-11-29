@@ -100,10 +100,13 @@ static uint32_t arry_hdr_size(const uint8_t dims)
     return sizeof(ArrayHdr) + dims * 2u * sizeof(uint32_t);
 }
 
-static uint32_t arry_count(const ArrayHdr *const a, const uint32_t i) { return a->count[i]; }
+static uint32_t arry_count(const ArrayHdr *const a, const uint32_t i)
+{
+    return le_get32(&a->count[i]);
+}
 static int32_t arry_lbound(const ArrayHdr *const a, const uint32_t i)
 {
-    return (int32_t)a->count[a->dims + i];
+    return (int32_t)le_get32(&a->count[a->dims + i]);
 }
 
 static uint32_t arry_elem_count(const ArrayHdr *const a)
@@ -134,8 +137,12 @@ static void arry_empty_recs(const Arry *const ay, const Addr h)
 {
     const ArrayHdr *const a = arry_hdr_at(h);
 
-    if (a->et >= ET_REC)
-        arry_empty_cells(a->data, arry_elem_count(a), decl_type(ay->decl, a->et - ET_REC));
+    if (le_get32(&a->et) >= ET_REC)
+        arry_empty_cells(
+            le_get32(&a->data),
+            arry_elem_count(a),
+            decl_type(ay->decl, le_get32(&a->et) - ET_REC)
+        );
 }
 
 /* A header's kind: the byte after it, in the padding to its data. */
@@ -155,9 +162,9 @@ bool arry_fixed(const Addr h) { return !arry_heap(h) && !arry_arena(h); }
    segment, the next older one's header. */
 typedef struct {
     ArrSlot slot;
-    Addr sp;
-    uint32_t seg;
-    Addr older;
+    Le32 sp;
+    Le32 seg;
+    Le32 older;
 } FieldCell;
 
 static FieldCell *arry_fcell_of(const Addr h)
@@ -187,7 +194,8 @@ static uint32_t arry_block(const Arry *const ay, const Addr h)
 /* Is field cell c's call over: its stack at or under vm.sp, or in a segment past sp's? */
 static bool arry_fcell_over(const Vm *const vm, const FieldCell *const c)
 {
-    return c->seg > vm->stak.cur || (c->seg == vm->stak.cur && c->sp <= addr_of(vm->sp));
+    return le_get32(&c->seg) > vm->stak.cur ||
+           (le_get32(&c->seg) == vm->stak.cur && le_get32(&c->sp) <= addr_of(vm->sp));
 }
 
 /* The field cells of the calls over given back. */
@@ -195,7 +203,7 @@ static void arry_fcells_drop(Arry *const ay)
 {
     while (ay->fcells && arry_fcell_over(ay->vm, arry_fcell_of(ay->fcells))) {
         const Addr h = ay->fcells;
-        ay->fcells = arry_fcell_of(h)->older;
+        ay->fcells = le_get32(&arry_fcell_of(h)->older);
         allo_give(ay->allo, h);
     }
 }
@@ -213,13 +221,13 @@ static void arry_fill(
 {
     ArrayHdr *const a = arry_hdr_at(h);
     a->dims = n;
-    a->et = et;
-    a->size = arry_et_size(ay->decl, et);
-    a->data = data;
-    a->fast = n == 1 && ay->lbounds[0] == 0 ? ay->counts[0] : 0; /* 1-D from 0 */
-    a->next = 0;
-    memcpy(&a->count[0], ay->counts, n * sizeof ay->counts[0]);
-    memcpy(&a->count[n], ay->lbounds, n * sizeof ay->lbounds[0]);
+    a->et = le_mk32(et);
+    a->size = le_mk32(arry_et_size(ay->decl, et));
+    a->data = le_mk32(data);
+    a->fast = le_mk32(n == 1 && ay->lbounds[0] == 0 ? ay->counts[0] : 0); /* 1-D from 0 */
+    a->next = le_mk32(0);
+    le_put32s(&a->count[0], ay->counts, n);
+    le_put32s(&a->count[n], (const uint32_t *)ay->lbounds, n);
     *arry_kind(h) = kind;
 }
 
@@ -233,14 +241,15 @@ static bool arry_in_frame(Arry *const ay, const uint32_t id, const uint8_t n)
     for (uint32_t i = 0; i < n && elems <= 0xFFFFFF; i++)
         elems *= ay->counts[i];
 
-    if (!fa->at || fa->shape >> 24 != n ||
-        elems > (fa->shape & 0xFFFFFF)) /* at: a local's (comp/frame.c) */
+    if (!(int32_t)le_get32(&fa->at) || le_get32(&fa->shape) >> 24 != n ||
+        elems > (le_get32(&fa->shape) & 0xFFFFFF)) /* at: a local's (comp/frame.c) */
         return false;
 
-    const Addr h = ay->vm->fp + (uint32_t)fa->at; /* the data after it, zeroed by PCALL */
+    const Addr h =
+        ay->vm->fp + (uint32_t)(int32_t)le_get32(&fa->at); /* the data after it, zeroed by PCALL */
     ArrSlot *const s = arry_slot(ay, id);
     arry_fill(ay, h, h + arry_frame_hdr(n), arry_var_et(ay->symb, id), n, KIND_FRAME);
-    *s = (ArrSlot){h, false};
+    *s = arry_slot_mk(h, false);
 
     arry_empty_recs(ay, h);
 
@@ -249,10 +258,10 @@ static bool arry_in_frame(Arry *const ay, const uint32_t id, const uint8_t n)
 
 Addr arry_ref(Arry *const ay, ArrSlot *const s, const uint32_t id, const uint8_t n)
 {
-    Addr h = s->hdr;
+    Addr h = le_get32(&s->hdr);
 
     if (!h) {
-        if (s->dyn) /* ERASE freed it: not made again */
+        if (le_get32(&s->dyn)) /* ERASE freed it: not made again */
             arry_bad_sub(ay);
 
         const uint8_t base = symb_varx(ay->symb, id)->base;
@@ -274,13 +283,13 @@ Addr arry_ref(Arry *const ay, ArrSlot *const s, const uint32_t id, const uint8_t
     for (uint32_t i = n; i-- > 0;) {
         const uint32_t r = (uint32_t)ay->subs[i] - (uint32_t)arry_lbound(a, i);
 
-        if (r >= arry_count(a, i) || (a->fast && r >= a->fast))
+        if (r >= arry_count(a, i) || (le_get32(&a->fast) && r >= le_get32(&a->fast)))
             arry_bad_sub(ay);
 
         idx = idx * arry_count(a, i) + r;
     }
 
-    return a->data + idx * arry_et_size(ay->decl, a->et);
+    return le_get32(&a->data) + idx * arry_et_size(ay->decl, le_get32(&a->et));
 }
 
 void arry_counts(Arry *const ay, const uint8_t n)
@@ -297,7 +306,7 @@ void arry_dim(Arry *const ay, const uint32_t id, const uint8_t n)
 {
     arry_counts(ay, n);
 
-    if (arry_slot(ay, id)->hdr)
+    if (le_get32(&arry_slot(ay, id)->hdr))
         fault_error(ay->fault, E_RD);
     if (!arry_in_frame(ay, id, n))
         arry_new(ay, id, n, false);
@@ -307,10 +316,10 @@ void arry_empty(Arry *const ay, const uint32_t id, const bool keep)
 {
     ArrSlot *const s = arry_slot(ay, id);
 
-    if (s->hdr && !keep)
+    if (le_get32(&s->hdr) && !keep)
         fault_error(ay->fault, E_RD);
-    if (!s->hdr)
-        s->dyn = 1;
+    if (!le_get32(&s->hdr))
+        s->dyn = le_mk32(1);
 }
 
 /* The call whose frame holds cell s, a local's or in one of its records, marked to free its heap
@@ -395,7 +404,7 @@ static Addr arry_make_on(
 
     copy_zero(data, (uint32_t)size);
     arry_fill(ay, h, data, et, n, kind);
-    *s = (ArrSlot){h, dyn};
+    *s = arry_slot_mk(h, dyn);
 
     arry_empty_recs(ay, h);
 
@@ -411,7 +420,7 @@ void arry_empty_cells(const Addr data, const uint32_t n, const TypeDef *const td
 {
     for (uint32_t k = 0; td->nslot && k < n; k++)
         for (uint32_t i = 0; i < td->nslot; i++)
-            *(ArrSlot *)at(data + k * td->size + td->slots[i]) = (ArrSlot){0, 1};
+            *(ArrSlot *)at(data + k * td->size + td->slots[i]) = arry_slot_mk(0, 1);
 }
 
 Addr arry_new(Arry *const ay, const uint32_t id, const uint8_t n, const bool dyn)
@@ -422,7 +431,7 @@ Addr arry_new(Arry *const ay, const uint32_t id, const uint8_t n, const bool dyn
 uint32_t arry_size(const Arry *const ay, const Addr hdr)
 {
     const ArrayHdr *const a = arry_hdr_at(hdr);
-    return arry_et_size(ay->decl, a->et) * arry_elem_count(a);
+    return arry_et_size(ay->decl, le_get32(&a->et)) * arry_elem_count(a);
 }
 
 /* ---- freeing -------------------------------------------------------------------------------- */
@@ -436,7 +445,10 @@ void arry_kill_recs(Arry *const ay, const Addr data, const uint32_t n, const uin
 
     for (uint32_t k = 0; td->nslot && k < n; k++)
         for (uint32_t i = 0; i < td->nslot; i++)
-            arry_kill(ay, ((const ArrSlot *)at(data + k * td->size + td->slots[i]))->hdr);
+            arry_kill(
+                ay,
+                le_get32(&((const ArrSlot *)at(data + k * td->size + td->slots[i]))->hdr)
+            );
 }
 
 void arry_kill(Arry *const ay, const Addr h)
@@ -448,11 +460,11 @@ void arry_kill(Arry *const ay, const Addr h)
 
     if (arry_heap(h)) { /* a frame's goes with the frame, its records' arrays do not */
         *arry_kind(h) = KIND_DEAD;
-        a->next = ay->dead;
+        a->next = le_mk32(ay->dead);
         ay->dead = h;
     }
 
-    arry_kill_recs(ay, a->data, arry_elem_count(a), a->et);
+    arry_kill_recs(ay, le_get32(&a->data), arry_elem_count(a), le_get32(&a->et));
 }
 
 void arry_hold(Arry *const ay)
@@ -480,7 +492,7 @@ void arry_unwound(Arry *const ay)
 /* Header h's elements hold strings: STRINGs, or a TYPE's with them. */
 static bool arry_strings(const Arry *const ay, const Addr h)
 {
-    const uint32_t et = arry_hdr_at(h)->et;
+    const uint32_t et = le_get32(&arry_hdr_at(h)->et);
     return et == ET_SD || (et >= ET_REC && decl_type(ay->decl, et - ET_REC)->nstr);
 }
 
@@ -491,9 +503,9 @@ void arry_sweep(Arry *const ay)
 
     bool strings = false;
 
-    for (Addr h = ay->dead; h; h = arry_hdr_at(h)->next) {
+    for (Addr h = ay->dead; h; h = le_get32(&arry_hdr_at(h)->next)) {
         if (arry_strings(ay, h)) { /* their blocks dead: no owner left in freed memory */
-            copy_zero(arry_hdr_at(h)->data, arry_size(ay, h));
+            copy_zero(le_get32(&arry_hdr_at(h)->data), arry_size(ay, h));
             strings = true;
         }
     }
@@ -503,7 +515,7 @@ void arry_sweep(Arry *const ay)
 
     while (ay->dead) {
         const Addr h = ay->dead;
-        ay->dead = arry_hdr_at(h)->next;
+        ay->dead = le_get32(&arry_hdr_at(h)->next);
         allo_give(ay->allo, h);
     }
 }
@@ -519,8 +531,8 @@ static void arry_drop(Arry *const ay, const Addr h)
 
 void arry_free(Arry *const ay, ArrSlot *const s)
 {
-    const Addr h = s->hdr;
-    s->hdr = 0;
+    const Addr h = le_get32(&s->hdr);
+    s->hdr = le_mk32(0);
     arry_drop(ay, h);
     arry_sweep(ay);
 }
@@ -530,7 +542,7 @@ void arry_free(Arry *const ay, ArrSlot *const s)
 ArrView arry_view(const Addr h)
 {
     const ArrayHdr *const a = arry_hdr_at(h);
-    return (ArrView){.data = a->data, .et = a->et, .dims = a->dims, .hdr = a};
+    return (ArrView){.data = le_get32(&a->data), .et = le_get32(&a->et), .dims = a->dims, .hdr = a};
 }
 
 ArrView arry_view_field(const Arry *const ay, const Addr data, const uint32_t key)
@@ -544,7 +556,7 @@ ArrView arry_view_field(const Arry *const ay, const Addr data, const uint32_t ke
    room. */
 static uint32_t arry_len(const ArrayHdr *const a, const uint32_t i)
 {
-    return a->dims == 1 && a->fast ? a->fast : arry_count(a, i);
+    return a->dims == 1 && le_get32(&a->fast) ? le_get32(&a->fast) : arry_count(a, i);
 }
 
 uint32_t arry_view_count(const ArrView *const v, const uint32_t i)
@@ -585,7 +597,8 @@ ArrSlot *arry_field_cell(Arry *const ay, const Addr data, const uint32_t key)
 
     arry_fill(ay, h, data, decl_fieldtype(f), f->ndim, KIND_FCELL);
     FieldCell *const c = arry_fcell_of(h);
-    *c = (FieldCell){{h, false}, addr_of(ay->vm->sp), ay->vm->stak.cur, ay->fcells};
+    *c = (FieldCell){arry_slot_mk(h, false), le_mk32(addr_of(ay->vm->sp)), le_mk32(ay->vm->stak.cur),
+                      le_mk32(ay->fcells)};
 
     ay->fcells = h;
 
@@ -612,10 +625,10 @@ static const TypeDef *arry_deeptype(const Arry *const ay, const Addr h)
 {
     const ArrayHdr *const a = arry_hdr_at(h);
 
-    if (a->et < ET_REC)
+    if (le_get32(&a->et) < ET_REC)
         return nullptr;
 
-    const TypeDef *const td = decl_type(ay->decl, a->et - ET_REC);
+    const TypeDef *const td = decl_type(ay->decl, le_get32(&a->et) - ET_REC);
     return td->nstr || td->nslot ? td : nullptr;
 }
 
@@ -623,10 +636,10 @@ static const TypeDef *arry_deeptype(const Arry *const ay, const Addr h)
    stay; its old header, which the caller kills once d holds the new one. */
 static Addr arry_assigned(const Arry *const ay, const ArrSlot *const d)
 {
-    if (d->hdr && !d->dyn)
+    if (le_get32(&d->hdr) && !le_get32(&d->dyn))
         fault_error(ay->fault, E_RD);
 
-    return d->hdr;
+    return le_get32(&d->hdr);
 }
 
 void arry_copy_rec(Arry *const ay, const Addr dst, const Addr src, const TypeDef *const td)
@@ -635,7 +648,7 @@ void arry_copy_rec(Arry *const ay, const Addr dst, const Addr src, const TypeDef
 
     for (uint32_t i = 0; i < td->nslot; i++) { /* each array its own copy */
         ArrSlot *const d = (ArrSlot *)at(dst + td->slots[i]);
-        *d = (ArrSlot){0, 1};
+        *d = arry_slot_mk(0, 1);
 
         arry_copy_into(ay, d, (const ArrSlot *)at(src + td->slots[i]));
     }
@@ -653,7 +666,7 @@ static void arry_copy_elems(
 {
     const TypeDef *const td = arry_deeptype(ay, h);
 
-    if (arry_hdr_at(h)->et == ET_SD) {
+    if (le_get32(&arry_hdr_at(h)->et) == ET_SD) {
         for (uint32_t k = 0; k < size; k += DSZ)
             strg_set(ay->strg, from + k, to + k);
 
@@ -669,10 +682,10 @@ static void arry_copy_elems(
 /* arry_copy_into's copy; arena: on the running call's arena if it can be. */
 static void arry_copy_on(Arry *const ay, ArrSlot *const d, const ArrSlot *const s, const bool arena)
 {
-    if (!s->hdr)
+    if (!le_get32(&s->hdr))
         return;
 
-    const ArrayHdr *const a = arry_hdr_at(s->hdr);
+    const ArrayHdr *const a = arry_hdr_at(le_get32(&s->hdr));
     const uint8_t n = a->dims;
 
     for (uint32_t i = 0; i < n; i++) {
@@ -680,9 +693,9 @@ static void arry_copy_on(Arry *const ay, ArrSlot *const d, const ArrSlot *const 
         ay->lbounds[i] = arry_lbound(a, i);
     }
 
-    arry_make_on(ay, d, a->et, n, true, arena);
-    arry_hdr_at(d->hdr)->fast = a->fast; /* a list's length */
-    arry_copy_elems(ay, arry_hdr_at(d->hdr)->data, a->data, arry_size(ay, s->hdr), s->hdr);
+    arry_make_on(ay, d, le_get32(&a->et), n, true, arena);
+    arry_hdr_at(le_get32(&d->hdr))->fast = a->fast; /* a list's length */
+    arry_copy_elems(ay, le_get32(&arry_hdr_at(le_get32(&d->hdr))->data), le_get32(&a->data), arry_size(ay, le_get32(&s->hdr)), le_get32(&s->hdr));
 }
 
 void arry_copy_into(Arry *const ay, ArrSlot *const d, const ArrSlot *const s)
@@ -696,7 +709,7 @@ void arry_copy(Arry *const ay, ArrSlot *const d, const ArrSlot *const s)
         return;
 
     const Addr old = arry_assigned(ay, d);
-    *d = (ArrSlot){0, 1};
+    *d = arry_slot_mk(0, 1);
 
     arry_copy_into(ay, d, s);
     arry_kill(ay, old);
@@ -711,21 +724,21 @@ void arry_copy_part(
     const uint32_t n
 )
 {
-    const Addr h = s->hdr; /* before d's goes: d may be s */
+    const Addr h = le_get32(&s->hdr); /* before d's goes: d may be s */
     const Addr old = arry_assigned(ay, d);
-    *d = (ArrSlot){0, 1};
+    *d = arry_slot_mk(0, 1);
 
     if (n) {
-        const uint32_t et = arry_hdr_at(h)->et;
+        const uint32_t et = le_get32(&arry_hdr_at(h)->et);
         const uint32_t esize = arry_et_size(ay->decl, et);
         ay->counts[0] = n;
         ay->lbounds[0] = 0;
         arry_make(ay, d, et, 1, true);
-        arry_hdr_at(d->hdr)->fast = n;
+        arry_hdr_at(le_get32(&d->hdr))->fast = le_mk32(n);
         arry_copy_elems(
             ay,
-            arry_hdr_at(d->hdr)->data,
-            arry_hdr_at(h)->data + from * esize,
+            le_get32(&arry_hdr_at(le_get32(&d->hdr))->data),
+            le_get32(&arry_hdr_at(h)->data) + from * esize,
             n * esize,
             h
         );
@@ -738,7 +751,7 @@ void arry_copy_part(
 /* Cell d's array, the heap's, its: d's call to free it (arry_own_call). */
 static void arry_own(const Arry *const ay, const ArrSlot *const d)
 {
-    if (d->hdr && arry_heap(d->hdr))
+    if (le_get32(&d->hdr) && arry_heap(le_get32(&d->hdr)))
         arry_own_call(ay, addr_of(d));
 }
 
@@ -754,19 +767,19 @@ static void arry_off_call(Arry *const ay, ArrSlot *const s)
 {
     const ArrSlot old = *s;
 
-    if (!old.hdr || arry_heap(old.hdr))
+    if (!le_get32(&old.hdr) || arry_heap(le_get32(&old.hdr)))
         return;
 
-    *s = (ArrSlot){0, 1};
+    *s = arry_slot_mk(0, 1);
     arry_copy_on(ay, s, &old, false);
-    arry_drop(ay, old.hdr);
+    arry_drop(ay, le_get32(&old.hdr));
 }
 
 void arry_move(Arry *const ay, ArrSlot *const d, ArrSlot *const s)
 {
     if (d == s)
         return;
-    if (s->hdr && arry_fcell(s->hdr)) { /* a fixed field's: its record keeps it */
+    if (le_get32(&s->hdr) && arry_fcell(le_get32(&s->hdr))) { /* a fixed field's: its record keeps it */
         arry_copy(ay, d, s);
         return;
     }
@@ -776,8 +789,8 @@ void arry_move(Arry *const ay, ArrSlot *const d, ArrSlot *const s)
     if (!arry_in_call(ay->vm, addr_of(d)))
         arry_off_call(ay, s);
 
-    *d = (ArrSlot){s->hdr, 1};
-    *s = (ArrSlot){0, 1};
+    *d = arry_slot_mk(le_get32(&s->hdr), 1);
+    *s = arry_slot_mk(0, 1);
 
     arry_own(ay, d);
     arry_drop(ay, old);
@@ -786,8 +799,8 @@ void arry_move(Arry *const ay, ArrSlot *const d, ArrSlot *const s)
 
 void arry_reset(Arry *const ay, ArrSlot *const s)
 {
-    const Addr old = s->hdr;
-    *s = (ArrSlot){0, 1};
+    const Addr old = le_get32(&s->hdr);
+    *s = arry_slot_mk(0, 1);
 
     arry_drop(ay, old);
     arry_sweep(ay);
@@ -835,7 +848,7 @@ void arry_move_rec(const Arry *const ay, const Addr dst, const Addr src, const T
     arry_own_slots(ay, dst, td);
 
     for (uint32_t i = 0; i < td->nslot; i++) /* not the old one's to kill */
-        *(ArrSlot *)at(src + td->slots[i]) = (ArrSlot){0, 1};
+        *(ArrSlot *)at(src + td->slots[i]) = arry_slot_mk(0, 1);
 }
 
 void arry_swap_rec(Arry *const ay, const Addr a, const Addr b, const TypeDef *const td)
@@ -863,7 +876,7 @@ static void arry_move_elem(
     const Addr src
 )
 {
-    const uint32_t et = arry_hdr_at(h)->et;
+    const uint32_t et = le_get32(&arry_hdr_at(h)->et);
 
     if (et == ET_SD)
         strg_move(ay->strg, src, dst);
@@ -877,7 +890,7 @@ void arry_keep(Arry *const ay, const Addr old_hdr, const Addr fresh_hdr)
 {
     const ArrayHdr *const old = arry_hdr_at(old_hdr);
     const ArrayHdr *const fresh = arry_hdr_at(fresh_hdr);
-    const uint32_t esize = arry_et_size(ay->decl, old->et);
+    const uint32_t esize = arry_et_size(ay->decl, le_get32(&old->et));
     const TypeDef *const td = arry_deeptype(ay, old_hdr);
     const uint32_t total = arry_elem_count(old);
 
@@ -885,7 +898,13 @@ void arry_keep(Arry *const ay, const Addr old_hdr, const Addr fresh_hdr)
         uint32_t idx;
 
         if (arry_index_in(old, fresh, k, &idx))
-            arry_move_elem(ay, old_hdr, td, fresh->data + idx * esize, old->data + k * esize);
+            arry_move_elem(
+                ay,
+                old_hdr,
+                td,
+                le_get32(&fresh->data) + idx * esize,
+                le_get32(&old->data) + k * esize
+            );
     }
 }
 
@@ -893,26 +912,32 @@ void arry_keep(Arry *const ay, const Addr old_hdr, const Addr fresh_hdr)
    end, the room under it given back; elsewhere, left. */
 static void arry_slide(Arry *const ay, ArrSlot *const s, const Addr old)
 {
-    const Addr h = s->hdr;
+    const Addr h = le_get32(&s->hdr);
 
     if (!arry_arena(h) || !arry_arena(old) || h + arry_block(ay, h) != old)
         return;
 
     ArrayHdr *const a = arry_hdr_at(h);
     const uint32_t delta = arry_block(ay, old);
-    const uint32_t esize = arry_et_size(ay->decl, a->et);
+    const uint32_t esize = arry_et_size(ay->decl, le_get32(&a->et));
     const uint32_t total = arry_elem_count(a);
     const TypeDef *const td = arry_deeptype(ay, h);
 
-    if (a->et == ET_SD || td)
+    if (le_get32(&a->et) == ET_SD || td)
         for (uint32_t k = total; k-- > 0;) /* the highest first: the rooms overlap */
-            arry_move_elem(ay, h, td, a->data + delta + k * esize, a->data + k * esize);
+            arry_move_elem(
+                ay,
+                h,
+                td,
+                le_get32(&a->data) + delta + k * esize,
+                le_get32(&a->data) + k * esize
+            );
     else
-        copy_mem(a->data + delta, a->data, total * esize);
+        copy_mem(le_get32(&a->data) + delta, le_get32(&a->data), total * esize);
 
-    a->data += delta;
+    a->data = le_mk32(le_get32(&a->data) + delta);
     copy_mem(h + delta, h, arry_frame_hdr(a->dims)); /* last: it lands on the data moved */
-    s->hdr = h + delta;
+    s->hdr = le_mk32(h + delta);
     stack_arena_give(ay->vm, h, delta);
 }
 
@@ -924,7 +949,7 @@ void arry_redim(
     const bool keep
 )
 {
-    const Addr old = s->hdr;
+    const Addr old = le_get32(&s->hdr);
 
     if (old && arry_fixed(old))
         fault_error(ay->fault, E_RD);
@@ -934,7 +959,7 @@ void arry_redim(
     arry_counts(ay, n);
 
     if (!old || !keep) { /* the old one's room first: the newest's is the new one's */
-        s->hdr = 0;
+        s->hdr = le_mk32(0);
         arry_drop(ay, old);
         arry_make(ay, s, et, n, true);
         arry_sweep(ay);
@@ -942,7 +967,7 @@ void arry_redim(
     }
 
     arry_make(ay, s, et, n, true);
-    arry_keep(ay, old, s->hdr);
+    arry_keep(ay, old, le_get32(&s->hdr));
     arry_kill(ay, old);
     arry_slide(ay, s, old);
     arry_sweep(ay);
@@ -956,15 +981,15 @@ void arry_relen(
     const uint32_t len
 )
 {
-    const Addr old = s->hdr;
+    const Addr old = le_get32(&s->hdr);
     ay->subs[0] = (int32_t)cap - 1;
     ay->lbounds[0] = 0;
     arry_counts(ay, 1);
     arry_make(ay, s, et, 1, true);
-    arry_hdr_at(s->hdr)->fast = len;
+    arry_hdr_at(le_get32(&s->hdr))->fast = le_mk32(len);
 
     if (old) {
-        arry_keep(ay, old, s->hdr);
+        arry_keep(ay, old, le_get32(&s->hdr));
         arry_kill(ay, old);
     }
 }

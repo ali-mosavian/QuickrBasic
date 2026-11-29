@@ -60,7 +60,7 @@ static void ACCEL_CALL host_outd(const uint16_t port, const uint32_t v) { outd(p
 
 static void *ACCEL_CALL host_alloc(const uint32_t bytes)
 {
-    void *const p = pmem_resize(nullptr, bytes);
+    void *const p = pmem_priv_resize(nullptr, bytes);
 
     if (p)
         memset(p, 0, bytes);
@@ -68,7 +68,7 @@ static void *ACCEL_CALL host_alloc(const uint32_t bytes)
     return p;
 }
 
-static void ACCEL_CALL host_free(void *const p) { pmem_free(p); }
+static void ACCEL_CALL host_free(void *const p) { pmem_priv_free(p); }
 
 static uint64_t ACCEL_CALL host_clock_us(void) { return pclk_us(); }
 
@@ -156,7 +156,7 @@ static const AccelDriver *driving(
     PciFunction *const card
 )
 {
-    uint8_t *const file = pmem_resize(nullptr, bytes);
+    uint8_t *const file = pmem_priv_resize(nullptr, bytes);
     const bool whole = file && read_up_to(path, file, bytes) == bytes;
     const AccelDriver *d = nullptr;
 
@@ -167,7 +167,7 @@ static const AccelDriver *driving(
             *card = cards[i];
     }
 
-    pmem_free(file);
+    pmem_priv_free(file);
     return d;
 }
 

@@ -24,10 +24,10 @@ static QxArray ncal_array(const Session *const S, const Addr a)
 {
     const ArrSlot *const slot = (const ArrSlot *)at(a);
 
-    if (!slot->hdr)
+    if (!le_get32(&slot->hdr))
         return (QxArray){};
 
-    const ArrView v = arry_view(slot->hdr);
+    const ArrView v = arry_view(le_get32(&slot->hdr));
     return (QxArray){
         .data = at(v.data),
         .count = arry_view_elems(&v),
@@ -43,7 +43,7 @@ static void ncal_string(Session *const S, const QxStr r)
     if (r.len > SMAX)
         fault_error(&S->fault, E_IQ);
 
-    char *const copy = r.len ? pmem_resize(nullptr, r.len) : nullptr;
+    char *const copy = r.len ? pmem_priv_resize(nullptr, r.len) : nullptr;
 
     if (r.len && !copy)
         fault_error(&S->fault, E_OM);
@@ -55,7 +55,7 @@ static void ncal_string(Session *const S, const QxStr r)
     if (r.len)
         memcpy(at(chars), copy, r.len);
 
-    pmem_free(copy);
+    pmem_priv_free(copy);
     exec_pusha(&S->vm, strg_new(&S->strg, chars, (uint16_t)r.len));
 }
 
@@ -73,7 +73,7 @@ void ncal_call(Session *const S)
     const char *k = p->native->kinds;
 
     for (uint16_t i = 0; i < npar; i++, k++) {
-        const Addr a = vm->sp[2 * (npar - 1u - i)].a & REF_ADDR;
+        const Addr a = cell_a(&vm->sp[2 * (npar - 1u - i)]) & REF_ADDR;
 
         if (*k == '&') {
             k++;
@@ -93,8 +93,8 @@ void ncal_call(Session *const S)
             break;
 
         case 'S': {
-            const Desc *const d = (const Desc *)at(a);
-            args[i].s = (QxStr){(const char *)at(d->ptr), d->len};
+            const Desc d = desc_get(a);
+            args[i].s = (QxStr){(const char *)at(d.ptr), d.len};
 
             break;
         }

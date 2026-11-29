@@ -57,10 +57,10 @@ typedef struct ArrView ArrView;
 typedef struct Symb Symb;
 
 /* A jump op's target. */
-typedef struct PACKED {
-    uint32_t line;
-    uint32_t body; /* the statement's body offset */
-    uint32_t dest; /* its code's offset in the cache; under 3 the mode, till found (flow) */
+typedef struct {
+    Le32 line;
+    Le32 body; /* the statement's body offset */
+    Le32 dest; /* its code's offset in the cache; under 3 the mode, till found (flow) */
 } Jump;
 enum { JSIZE = 1 + sizeof(Jump) };
 /* PCALL's operands: the procedure, its frame's cells and its parameters (link's), its body's Jump. */
@@ -98,10 +98,14 @@ typedef struct PACKED {
 
 /* A GOTO's line: its number (NONUM a label's) and the line, link_resolve's. Until then a line the
    compiler did not find is LREF_AT and the label's body offset, where its error points. */
-typedef struct PACKED {
-    uint16_t num;
-    uint32_t line;
+typedef struct {
+    Le16 num;
+    Le32 line;
 } LineRef;
+
+/* The Jump and the LineRef in the code at p. */
+static inline Jump *jump_at(const uint8_t *const p) { return (Jump *)p; }
+static inline LineRef *lref_at(const uint8_t *const p) { return (LineRef *)p; }
 enum : uint32_t { LREF_AT = 0x80000000 };
 
 /* vm.stop's bits past defs.h's SF_BRK, SF_EV: a tick or a trapped key to count (evnt_poll). */
@@ -161,12 +165,12 @@ typedef enum : uint8_t {
 typedef struct {
     uint32_t proc;
     uint32_t temp_floor; /* the caller's floor of string temporaries */
-    Cell *stack;         /* the data stack at its body's start, past its locals */
+    DCell *stack;        /* the data stack at its body's start, past its locals */
     Addr fp;             /* its frame (vm.fp): npar arguments above it */
     uint16_t npar;
     Addr caller;       /* the caller's */
     uint32_t on_error; /* ON LOCAL ERROR's line, 0 none */
-    Cell *back;        /* CALL_X's: in a segment of its own, the caller's sp past the arguments */
+    DCell *back;       /* CALL_X's: in a segment of its own, the caller's sp past the arguments */
     uint32_t seg;      /*   the caller's segment */
     bool heap;         /* CALL_X's: its locals' arrays on the heap, freed at its return */
 } Call;
@@ -203,9 +207,9 @@ typedef struct {
 typedef struct Vm {
     uint8_t *ip;   /* the running op's operands, the next op */
     uint8_t *opip; /* the op dispatch ran last: CONT after BREAK, an error's address */
-    Cell *sp;      /* the data stack's top cell */
-    Cell *rsp;     /* the stack empty, at a statement's start */
-    Cell *stklim;  /* PCALL's floor of sp: its segment's base past STKEVAL */
+    DCell *sp;     /* the data stack's top cell */
+    DCell *rsp;    /* the stack empty, at a statement's start */
+    DCell *stklim; /* PCALL's floor of sp: its segment's base past STKEVAL */
     Stak stak;     /* the data stack's segments (vm/stack.c) */
     Addr fp;       /* the running procedure's frame: its link cell, locals below, arguments above */
 
@@ -259,15 +263,15 @@ static inline void exec_counted(Vm *const vm, const uint8_t *const op)
 }
 
 /* The data stack. */
-static inline void exec_push(Vm *const vm, Cell c) { *--vm->sp = c; }
+static inline void exec_push(Vm *const vm, Cell c) { cell_put(--vm->sp, c); }
 /* An INT or an Addr fills only the cell's low dword. */
-static inline void exec_pushi(Vm *const vm, int32_t v) { (--vm->sp)->i = v; }
-static inline void exec_pusha(Vm *const vm, Addr a) { (--vm->sp)->a = a; }
-static inline void exec_pushd(Vm *const vm, double d) { *--vm->sp = (Cell){.d = d}; }
-static inline Cell exec_pop(Vm *const vm) { return *vm->sp++; }
-static inline int32_t exec_popi(Vm *const vm) { return vm->sp++->i; }
-static inline Addr exec_popa(Vm *const vm) { return vm->sp++->a; }
-static inline double exec_popd(Vm *const vm) { return vm->sp++->d; }
+static inline void exec_pushi(Vm *const vm, int32_t v) { cell_set_i((--vm->sp), v); }
+static inline void exec_pusha(Vm *const vm, Addr a) { cell_set_a((--vm->sp), a); }
+static inline void exec_pushd(Vm *const vm, double d) { cell_put(--vm->sp, (Cell){.d = d}); }
+static inline Cell exec_pop(Vm *const vm) { return cell_get(vm->sp++); }
+static inline int32_t exec_popi(Vm *const vm) { return cell_i(vm->sp++); }
+static inline Addr exec_popa(Vm *const vm) { return cell_a(vm->sp++); }
+static inline double exec_popd(Vm *const vm) { return cell_d(vm->sp++); }
 
 /* The operands at vm->ip, vm->ip past them. */
 static inline uint8_t exec_u8(Vm *const vm) { return *vm->ip++; }

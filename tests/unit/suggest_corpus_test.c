@@ -179,8 +179,9 @@ static bool corpus_each(const Suggs *const s, const char *list, const bool in)
 /* The record of line num, else the program's end. */
 static uint32_t corpus_rec(const Session *const S, const uint16_t num)
 {
-    for (uint32_t r = PROGBASE, len; num && (len = prog_line(&S->prog, r)->len); r += len)
-        if (prog_line(&S->prog, r)->num == num)
+    for (uint32_t r = PROGBASE, len; num && (len = le_get32(&prog_line(&S->prog, r)->len));
+         r += len)
+        if (le_get16(&prog_line(&S->prog, r)->num) == num)
             return r;
 
     return S->prog.end;

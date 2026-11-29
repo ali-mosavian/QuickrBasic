@@ -41,7 +41,7 @@ void *pdos_place(const void *const dll, const uint32_t n, const char *const entr
     if (!imag_read(dll, n, &im) || !imag_export(&im, entry, &start))
         return nullptr;
 
-    uint8_t *const raw = pmem_resize(nullptr, im.size + ALIGN - 1);
+    uint8_t *const raw = pmem_priv_resize(nullptr, im.size + ALIGN - 1);
 
     if (!raw)
         return nullptr;
@@ -49,7 +49,7 @@ void *pdos_place(const void *const dll, const uint32_t n, const char *const entr
     const uint32_t at = ((uint32_t)(uintptr_t)raw + ALIGN - 1) & ~(uint32_t)(ALIGN - 1);
 
     if (!runnable(at, im.size)) {
-        pmem_free(raw);
+        pmem_priv_free(raw);
         return nullptr;
     }
 

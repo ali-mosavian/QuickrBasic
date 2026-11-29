@@ -24792,6 +24792,30 @@ qb/fpicse.bas L 10 8386cda18c49
 qb/fpicse.bas L 11 11aa58ded154
 qb/fpicse.bas L 12 7444d9400330
 qb/fpicse.bas L 13 374c712e14f9
+qb/get_put_header.bas 0 fb96549631c8
+qb/get_put_header.bas 1 fb96549631c8
+qb/get_put_header.bas 2 fb96549631c8
+qb/get_put_header.bas 3 5c0a44cb2bb9
+qb/get_put_header.bas 4 ed0d879bf202
+qb/get_put_header.bas 5 176ef783b5b7
+qb/get_put_header.bas 6 3d7ba6e1ff75
+qb/get_put_header.bas 7 770a8bdf7015
+qb/get_put_header.bas 8 616f6731daa1
+qb/get_put_header.bas 9 d899e56be31c
+qb/get_put_header.bas 10 ff9bcf6f1864
+qb/get_put_header.bas 11 f5f9b5bfc972
+qb/get_put_header.bas L 0 b73f0575ee02
+qb/get_put_header.bas L 1 896883fca44f
+qb/get_put_header.bas L 2 0bfdb40633b2
+qb/get_put_header.bas L 3 fd551458978e
+qb/get_put_header.bas L 4 94a709c39f11
+qb/get_put_header.bas L 5 6d8d4d714ce4
+qb/get_put_header.bas L 6 249db28f1297
+qb/get_put_header.bas L 7 17411a6254e3
+qb/get_put_header.bas L 8 c433dec19984
+qb/get_put_header.bas L 9 f374bb438cda
+qb/get_put_header.bas L 10 bd099bbfc414
+qb/get_put_header.bas L 11 9def3f9e3200
 qb/gvnjn.bas 0 fb96549631c8
 qb/gvnjn.bas 1 fb96549631c8
 qb/gvnjn.bas 2 fb96549631c8
@@ -29740,6 +29764,30 @@ qb/udtrng.bas L 17 200dbab7007a
 qb/udtrng.bas L 18 97309018a865
 qb/udtrng.bas L 19 dd59e562f22a
 qb/udtrng.bas L 20 5b66c76ca7a6
+qb/varptr_local.bas 0 fb96549631c8
+qb/varptr_local.bas 1 fb96549631c8
+qb/varptr_local.bas 2 fb96549631c8
+qb/varptr_local.bas 3 89a4cf5c3ba5
+qb/varptr_local.bas 4 4c8dc66c1473
+qb/varptr_local.bas 5 fb96549631c8
+qb/varptr_local.bas 6 48b71f4c87e8
+qb/varptr_local.bas 7 eae7a68c8801
+qb/varptr_local.bas 8 783ca558486b
+qb/varptr_local.bas 9 fc5ee9d14674
+qb/varptr_local.bas 10 86ccf91a0bf4
+qb/varptr_local.bas 11 647994ba53e8
+qb/varptr_local.bas L 0 384357c99f96
+qb/varptr_local.bas L 1 4fb206d17588
+qb/varptr_local.bas L 2 c52024211c5c
+qb/varptr_local.bas L 3 a93f1a8eed3b
+qb/varptr_local.bas L 4 d944c611cc29
+qb/varptr_local.bas L 5 2303fe72d577
+qb/varptr_local.bas L 6 ea34b1598caa
+qb/varptr_local.bas L 7 64f3e9a4d864
+qb/varptr_local.bas L 8 eeeb51493857
+qb/varptr_local.bas L 9 558a5b6cd5ad
+qb/varptr_local.bas L 10 c8043a6391e9
+qb/varptr_local.bas L 11 ba9704144144
 qb/wendgo.bas 0 fb96549631c8
 qb/wendgo.bas 1 fb96549631c8
 qb/wendgo.bas 2 8515c022a5f7

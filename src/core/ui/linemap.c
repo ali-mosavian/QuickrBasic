@@ -27,7 +27,7 @@
 
 enum { LMINIT = 4096 * 4 }; /* the map's first bytes */
 
-static uint32_t *map(Session *const S) { return (uint32_t *)at(allo_base(&S->allo, HLMAP)); }
+static Le32 *map(Session *const S) { return (Le32 *)at(allo_base(&S->allo, HLMAP)); }
 
 void lmap_init(Session *const S) { allo_new(&S->allo, LMINIT, nullptr); }
 
@@ -36,9 +36,9 @@ void lmap_build(Session *const S)
     uimn.text.gen++; /* the text made again */
     uint32_t n = 0;
 
-    for (uint32_t rec = PROGBASE; prog_line(&S->prog, rec)->len;
+    for (uint32_t rec = PROGBASE; le_get32(&prog_line(&S->prog, rec)->len);
 
-         rec += prog_line(&S->prog, rec)->len) {
+         rec += le_get32(&prog_line(&S->prog, rec)->len)) {
         if (prog_line(&S->prog, rec)->flags & (LF_INC | LF_TOP))
             continue;
 
@@ -50,7 +50,7 @@ void lmap_build(Session *const S)
                 repl_error(S, E_OM);
         }
 
-        map(S)[n++] = rec;
+        map(S)[n++] = le_mk32(rec);
     }
 
     uimn.text.all = n;
@@ -58,20 +58,20 @@ void lmap_build(Session *const S)
 
 uint32_t lmap_off(Session *const S, const uint32_t line)
 {
-    return line < uimn.text.all ? map(S)[line] : S->prog.end;
+    return line < uimn.text.all ? le_get32(&map(S)[line]) : S->prog.end;
 }
 
 bool lmap_of(Session *const S, const uint32_t of, uint32_t *const line)
 {
-    const uint32_t *const m = map(S);
+    const Le32 *const m = map(S);
     const uint32_t rec = prog_origin(&S->prog, of);
     uint32_t lo = 0, hi = uimn.text.all; /* [lo, hi): the last <= rec in it */
-    if (!hi || rec < m[0])
+    if (!hi || rec < le_get32(&m[0]))
         return false;
     while (lo + 1 < hi) {
         const uint32_t mid = (lo + hi) / 2;
 
-        if (rec < m[mid])
+        if (rec < le_get32(&m[mid]))
             hi = mid;
         else
             lo = mid;

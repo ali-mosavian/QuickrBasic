@@ -27,8 +27,8 @@ TEST(link_compiles_every_line_growing_the_cache)
     link_start(&S->comp);
     CHECK(allo_cap(&S->allo, HCACHE) > 0x10000);
 
-    for (uint32_t l = PROGBASE, len; (len = prog_line(&S->prog, l)->len); l += len)
-        CHECK(prog_line(&S->prog, l)->code);
+    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(&S->prog, l)->len)); l += len)
+        CHECK(le_get32(&prog_line(&S->prog, l)->code));
 
     session_new(S);
 }

@@ -29,12 +29,7 @@ void strg_init(Strg *sg, Allo *al, Fault *f, const Prog *pg);
 /* The length and chars of the Desc at desc; the top temporary is popped. */
 Desc strg_get(Strg *sg, Addr desc);
 /* The Desc at desc, the temporaries untouched. */
-static inline Desc strg_peek(const Addr desc)
-{
-    Desc s;
-    memcpy(&s, at(desc), DSZ);
-    return s;
-}
+static inline Desc strg_peek(const Addr desc) { return desc_get(desc); }
 /* A new temporary for s. String formula too complex (E_ST): NTMP in use. */
 Addr strg_push(Strg *sg, Desc s);
 /* A heap block for len chars, no owner yet; returns its chars. Collects when full. Out of
@@ -70,7 +65,7 @@ uint16_t strg_len(Addr desc);
 Addr strg_cat(Strg *sg, Addr left, Addr right);
 /* A new temporary of the n strings at parts joined, one allocation: parts[n - 1] first (a
    stack's). String too long. */
-Addr strg_join(Strg *sg, const Cell *parts, uint32_t n);
+Addr strg_join(Strg *sg, const DCell *parts, uint32_t n);
 /* left against right, a prefix less: SCMP_*. */
 uint8_t strg_cmp(Strg *sg, Addr left, Addr right);
 /* A new temporary of desc's chars from start (0 the first), most of them. */

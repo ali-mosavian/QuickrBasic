@@ -323,7 +323,7 @@ static void qlink_procs(Comp *const C, const QProg *const p)
         f->proc = C->blok->procs.n - 1;
         const uint32_t name =
             symb_find_name(C->symb, m, (const uint8_t *)f->name->text, (uint8_t)f->name->len);
-        symb_name(C->symb, name)->proc = f->proc;
+        symb_name(C->symb, name)->proc = le_mk32(f->proc);
         *pr = (Proc){
             .name = name,
             .kind = f->result == QY_VOID || (f->byarg && !qb) ? PK_SUB : PK_FUNC,
@@ -399,7 +399,7 @@ static void qlink_record(
         v->id = qlink_symb(sy, p, name, QY_INT, scope);
 
     /* an int's cells; the type is the debugger's (vm/inspect.c) */
-    symb_var(sy, v->id)->type = ET_REC + qast_ty(p, v->type)->td;
+    symb_var(sy, v->id)->type = le_mk32(ET_REC + qast_ty(p, v->type)->td);
     v->cells = true;
 
     for (uint32_t i = 0; i < qlink_nwords(p, v); i++) {
@@ -413,7 +413,7 @@ static void qlink_unplace(Symb *const sy, const QProg *const p)
 {
     for (const QVar *v = p->vars; v; v = v->next)
         for (uint32_t i = 0; v->words && i < qlink_nwords(p, v); i++)
-            *symb_loc(sy, v->words + i) = (Loc){};
+            symb_set_loc(sy, v->words + i, (Loc){});
 }
 
 /* Each inline record's words placed in its cells, at their offsets from its lowest. */
@@ -427,7 +427,7 @@ static void qlink_words(Symb *const sy, const QProg *const p)
                 continue;
 
             const uint32_t w = v->words + y->word[off] - 1;
-            *symb_loc(sy, w) = symb_placed(sy, v->id);
+            symb_set_loc(sy, w, symb_placed(sy, v->id));
             symb_var(sy, w)->word = (uint8_t)off;
         }
     }
@@ -437,9 +437,9 @@ static void qlink_words(Symb *const sy, const QProg *const p)
 static void qlink_typed(Var *const v, const QType t)
 {
     if (t == QY_SHORT)
-        v->type = ET_SH;
+        v->type = le_mk32(ET_SH);
     if (t == QY_BOOL)
-        v->type = ET_I2;
+        v->type = le_mk32(ET_I2);
 }
 
 /* Each variable but a const's in the symbol table; a fn's parameters its ref cells. */
@@ -488,7 +488,7 @@ static void qlink_vars(Comp *const C, const QProg *const p)
                 qlink_typed(symb_var(sy, id), f->params[at].var->type);
 
             symb_varx(sy, id)->par = 1;
-            *symb_loc(sy, id) = loc_ref((uint32_t)(2 * sizeof(Cell) * (n - 1u - k)));
+            symb_set_loc(sy, id, loc_ref((uint32_t)(2 * sizeof(Cell) * (n - 1u - k))));
         }
     }
 }
@@ -497,7 +497,7 @@ static void qlink_vars(Comp *const C, const QProg *const p)
 static void qlink_map(Comp *const C, const uint32_t body, const uint32_t code)
 {
     Stmt *const e = (Stmt *)C->map - (C->nstmt + 1);
-    *e = (Stmt){.body = body, .code = code};
+    *e = (Stmt){.body = le_mk32(body), .code = le_mk32(code)};
 
     C->nstmt++;
 }
@@ -557,7 +557,7 @@ static void qlink_pass(
     QCg g = {.env = &env, .mem = m};
 
     for (uint32_t i = 0; i < p->src.nlines; i++)
-        prog_line(C->prog, p->src.lines[i].at)->code = 0;
+        prog_line(C->prog, p->src.lines[i].at)->code = le_mk32(0);
 
     for (uint32_t i = 0; i < p->src.nlines; i++) {
         const uint32_t at = p->src.lines[i].at;
@@ -604,7 +604,7 @@ static void qlink_onward(const Comp *const C, uint32_t *const line, uint32_t *co
         const uint32_t to = load32(op + 1);
         const uint32_t dest = load32(op + (*op == O_JMP ? 9 : 5));
 
-        if (*op == O_EOL_TO && !prog_line(C->prog, to)->len)
+        if (*op == O_EOL_TO && !le_get32(&prog_line(C->prog, to)->len))
             return;
         if (*op == O_JMP && dest <= TO_NEXT_STMT) /* not found */
             return;
@@ -622,7 +622,7 @@ static void qlink_onward(const Comp *const C, uint32_t *const line, uint32_t *co
 static void qlink_thread(Comp *const C, const QProg *const p)
 {
     for (uint32_t i = 0; i < p->src.nlines; i++) {
-        uint8_t *op = at(C->allo->cache + prog_line(C->prog, p->src.lines[i].at)->code);
+        uint8_t *op = at(C->allo->cache + le_get32(&prog_line(C->prog, p->src.lines[i].at)->code));
 
         for (; *op != O_EOL && *op != O_EOL_TO; op += link_opsize(op)) {
             uint8_t *const j = (uint8_t *)link_jump(op);
@@ -638,7 +638,7 @@ static void qlink_thread(Comp *const C, const QProg *const p)
 
         uint32_t line = load32(op + 1), code = load32(op + 5);
 
-        if (*op != O_EOL_TO || !prog_line(C->prog, line)->len)
+        if (*op != O_EOL_TO || !le_get32(&prog_line(C->prog, line)->len))
             continue;
 
         qlink_onward(C, &line, &code);
@@ -657,10 +657,10 @@ static void qlink_retarget(
     const uint32_t to
 )
 {
-    const uint32_t code = prog_line(C->prog, to)->code;
+    const uint32_t code = le_get32(&prog_line(C->prog, to)->code);
 
     for (uint32_t i = mod->first; i < mod->first + mod->nlines; i++) {
-        uint8_t *op = at(C->allo->cache + prog_line(C->prog, p->src.lines[i].at)->code);
+        uint8_t *op = at(C->allo->cache + le_get32(&prog_line(C->prog, p->src.lines[i].at)->code));
 
         for (; *op != O_EOL && *op != O_EOL_TO; op += link_opsize(op)) {
             uint8_t *const j = (uint8_t *)link_jump(op);
@@ -700,7 +700,7 @@ static void qlink_chain(Comp *const C, const QProg *const p)
 
         if (last) {
             const uint32_t end = p->src.lines[last->first + last->nlines - 1].at;
-            qlink_retarget(C, p, last, end + prog_line(C->prog, end)->len, first);
+            qlink_retarget(C, p, last, end + le_get32(&prog_line(C->prog, end)->len), first);
         }
 
         last = mod;
@@ -772,9 +772,9 @@ static void qlink_foreign(Comp *const C, const QProg *const p)
             continue;
 
         const Jump j = ctrl_jump(C, blok_proc(C->blok, f->proc)->entry);
-        f->entry[0] = j.line;
-        f->entry[1] = j.body;
-        f->entry[2] = j.dest;
+        f->entry[0] = le_get32(&j.line);
+        f->entry[1] = le_get32(&j.body);
+        f->entry[2] = le_get32(&j.dest);
     }
 }
 
@@ -785,7 +785,7 @@ static void qlink_resolve(Comp *const C, const QProg *const p)
 
     for (uint32_t i = 0; i < p->src.nlines; i++) {
         const uint32_t at = p->src.lines[i].at;
-        link_resolve(C, at, prog_line(C->prog, at)->code);
+        link_resolve(C, at, le_get32(&prog_line(C->prog, at)->code));
     }
 }
 
@@ -860,7 +860,7 @@ static void qlink_exports(Comp *const C, const QProg *const p, Arena *const lits
             Proc *const pr = blok_add_proc(C->blok, C->fault);
             *pr = (Proc){.name = n, .kind = PK_SUB, .flags = PF_FOREIGN};
 
-            symb_name(C->symb, n)->proc = C->blok->procs.n - 1;
+            symb_name(C->symb, n)->proc = le_mk32(C->blok->procs.n - 1);
         }
 }
 

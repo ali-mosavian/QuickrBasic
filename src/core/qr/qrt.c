@@ -69,14 +69,14 @@ static uint32_t qrt_count(Session *const S)
 void qrt_shl(Session *const S)
 {
     const uint32_t n = qrt_count(S);
-    S->vm.sp->u <<= n;
+    cell_set_u(S->vm.sp, cell_u(S->vm.sp) << n);
 }
 
 void qrt_shr(Session *const S)
 {
     const uint32_t n = qrt_count(S);
-    Cell *const x = S->vm.sp;
-    x->u = x->i < 0 ? ~(~x->u >> n) : x->u >> n;
+    DCell *const x = S->vm.sp;
+    cell_set_u(x, cell_i(x) < 0 ? ~(~cell_u(x) >> n) : cell_u(x) >> n);
 }
 
 /* ---- values as text */
@@ -265,18 +265,18 @@ static uint32_t qrt_len(const Addr cell, Addr *const data)
 {
     const ArrSlot *const s = (const ArrSlot *)at(cell);
 
-    if (!s->hdr) {
+    if (!le_get32(&s->hdr)) {
         *data = 0;
         return 0;
     }
 
-    const ArrayHdr *const a = (const ArrayHdr *)at(s->hdr);
-    uint32_t n = a->fast;
-    *data = a->data;
+    const ArrayHdr *const a = (const ArrayHdr *)at(le_get32(&s->hdr));
+    uint32_t n = le_get32(&a->fast);
+    *data = le_get32(&a->data);
 
     if (!n && a->dims > 1)
         for (uint8_t i = n = 1; i <= a->dims; i++)
-            n *= a->count[i - 1];
+            n *= le_get32(&a->count[i - 1]);
 
     return n;
 }
@@ -286,14 +286,14 @@ static uint32_t qrt_len(const Addr cell, Addr *const data)
 static void qrt_lengthen(Session *const S, const Addr cell, const uint32_t et)
 {
     ArrSlot *const s = (ArrSlot *)at(cell);
-    ArrayHdr *const a = s->hdr ? (ArrayHdr *)at(s->hdr) : nullptr;
+    ArrayHdr *const a = le_get32(&s->hdr) ? (ArrayHdr *)at(le_get32(&s->hdr)) : nullptr;
 
-    if (a && a->fast < a->count[0]) {
-        a->fast++;
+    if (a && le_get32(&a->fast) < le_get32(&a->count[0])) {
+        a->fast = le_mk32(le_get32(&a->fast) + 1);
         return;
     }
 
-    const uint32_t n = a ? a->fast : 0;
+    const uint32_t n = a ? le_get32(&a->fast) : 0;
     arry_relen(&S->arry, s, et, n ? 2 * n : 4, n + 1);
 }
 
@@ -309,20 +309,21 @@ static void qrt_grow(Session *const S, const Addr cell, const uint32_t et)
 static void qrt_cut(Session *const S, const Addr cell, const uint32_t et)
 {
     ArrSlot *const s = (ArrSlot *)at(cell);
-    ArrayHdr *const a = (ArrayHdr *)at(s->hdr);
+    ArrayHdr *const a = (ArrayHdr *)at(le_get32(&s->hdr));
     const uint32_t size = arry_et_size(&S->decl, et);
 
-    if (a->fast == 1) {
-        arry_kill(&S->arry, s->hdr);
-        s->hdr = 0;
+    if (le_get32(&a->fast) == 1) {
+        arry_kill(&S->arry, le_get32(&s->hdr));
+        s->hdr = le_mk32(0);
         return;
     }
 
-    const Addr e = a->data + --a->fast * size;
+    a->fast = le_mk32(le_get32(&a->fast) - 1);
+        const Addr e = le_get32(&a->data) + le_get32(&a->fast) * size;
     const TypeDef *const td = et >= ET_REC ? decl_type(&S->decl, et - ET_REC) : nullptr;
 
     for (uint32_t i = 0; td && i < td->nslot; i++)
-        arry_kill(&S->arry, ((const ArrSlot *)at(e + td->slots[i]))->hdr);
+        arry_kill(&S->arry, le_get32(&((const ArrSlot *)at(e + td->slots[i]))->hdr));
 
     memset(at(e), 0, size);
 }
@@ -343,10 +344,10 @@ static void qrt_relength(Session *const S, const Addr cell, const uint32_t et, c
     for (uint32_t len = qrt_len(cell, &data); len > n; len--)
         qrt_cut(S, cell, et);
 
-    ArrayHdr *const a = s->hdr ? (ArrayHdr *)at(s->hdr) : nullptr;
+    ArrayHdr *const a = le_get32(&s->hdr) ? (ArrayHdr *)at(le_get32(&s->hdr)) : nullptr;
 
-    if (a && a->count[0] >= n) /* cut ones are emptied */
-        a->fast = n;
+    if (a && le_get32(&a->count[0]) >= n) /* cut ones are emptied */
+        a->fast = le_mk32(n);
     else if (n)
         arry_relen(&S->arry, s, et, n, n);
 }
@@ -372,7 +373,7 @@ static void qrt_resize(Session *const S, const Addr cell, const uint32_t et, con
         elems *= (uint32_t)n;
     }
 
-    if (s->hdr && arry_fixed(s->hdr))
+    if (le_get32(&s->hdr) && arry_fixed(le_get32(&s->hdr)))
         fault_raise(
             &S->fault,
             (Failure){
@@ -384,11 +385,11 @@ static void qrt_resize(Session *const S, const Addr cell, const uint32_t et, con
 
         );
 
-    if (!elems || (k == 1 && (!s->hdr || ((const ArrayHdr *)at(s->hdr))->dims == 1)))
+    if (!elems || (k == 1 && (!le_get32(&s->hdr) || ((const ArrayHdr *)at(le_get32(&s->hdr)))->dims == 1)))
         qrt_relength(S, cell, et, k == 1 ? elems : 0);
     else {
-        arry_redim(ay, s, et, k, s->hdr != 0);
-        ((ArrayHdr *)at(s->hdr))->fast = elems;
+        arry_redim(ay, s, et, k, le_get32(&s->hdr) != 0);
+        ((ArrayHdr *)at(le_get32(&s->hdr)))->fast = le_mk32(elems);
     }
 
     arry_sweep(ay);
@@ -398,7 +399,7 @@ static void qrt_resize(Session *const S, const Addr cell, const uint32_t et, con
    cell's goes with the next allocation. A list's its length. */
 static void qrt_shape(Session *const S, const Addr src, const Addr dst)
 {
-    const Addr h = ((const ArrSlot *)at(src))->hdr;
+    const Addr h = le_get32(&((const ArrSlot *)at(src))->hdr);
     const ArrView v = h ? arry_view(h) : (ArrView){};
 
     const uint8_t dims = h ? v.dims : 1;
@@ -517,7 +518,7 @@ static void qrt_unsort(void **const sorts, const uint32_t depth)
 
     while (b && b->depth >= depth) {
         QrtBuf *const prev = b->prev;
-        pmem_free(b);
+        pmem_priv_free(b);
         b = prev;
     }
 
@@ -629,7 +630,7 @@ static void qrt_sort(Session *const S, const uint32_t word)
     const uint32_t depth = (uint32_t)(vm->ftop - vm->frames);
     QrKeep *const k = &qr_state(S)->keep;
     qrt_unsort(&k->sorts, depth);
-    QrtBuf *const b = pmem_resize(nullptr, sizeof *b + qsort_room(n) * sizeof *b->words);
+    QrtBuf *const b = pmem_priv_resize(nullptr, sizeof *b + qsort_room(n) * sizeof *b->words);
 
     if (!b)
         fault_error(&S->fault, E_OM);
@@ -639,7 +640,7 @@ static void qrt_sort(Session *const S, const uint32_t word)
     k->sorts = b;
     qsort_merge(&q.s, n, b->words);
     k->sorts = b->prev;
-    pmem_free(b);
+    pmem_priv_free(b);
     vm->ip = q.end;
 }
 
@@ -1158,8 +1159,8 @@ static void qrt_mrehash(Session *const S, const Addr map, const uint32_t ket, co
     Addr slots;
     const uint32_t cap = qrt_len(qrt_mcell(map, QM_SLOTS), &slots);
 
-    arry_kill(&S->arry, s->hdr);
-    s->hdr = 0;
+    arry_kill(&S->arry, le_get32(&s->hdr));
+    s->hdr = le_mk32(0);
     arry_relen(&S->arry, s, ET_I4, cap ? 2 * cap : QM_FIRST, cap ? 2 * cap : QM_FIRST);
 
     for (uint32_t i = 0; i < n; i++)
@@ -1642,10 +1643,10 @@ static void qrt_flist(Session *const S)
 
     for (uint16_t e = pfil_first(pattern, 0, &f); !e && len < SMAX; e = pfil_next(&f)) {
         const uint32_t n = (uint32_t)strlen(f.name);
-        uint8_t *const more = pmem_resize(names, len + n + 1);
+        uint8_t *const more = pmem_priv_resize(names, len + n + 1);
 
         if (!more) {
-            pmem_free(names);
+            pmem_priv_free(names);
             fault_error(&S->fault, E_OM);
         }
 
@@ -1656,7 +1657,7 @@ static void qrt_flist(Session *const S)
     }
 
     const Addr s = qrt_string(S, names, len);
-    pmem_free(names);
+    pmem_priv_free(names);
     exec_pusha(&S->vm, s);
 }
 
@@ -1664,9 +1665,9 @@ static void qrt_flist(Session *const S)
 static void qrt_where(Session *const S, const uint32_t at)
 {
     const Line *const l = prog_line(&S->prog, at);
-    cons_puts(&S->cons, modu_path(&S->modu, l->file));
+    cons_puts(&S->cons, modu_path(&S->modu, le_get16(&l->file)));
     cons_putc(&S->cons, ':');
-    cons_uint(&S->cons, l->src);
+    cons_uint(&S->cons, le_get16(&l->src));
 }
 
 /* Line text's assert's condition; null none. */
@@ -1827,7 +1828,7 @@ void qrt_x(Session *const S)
             arry_bad_sub(&S->arry);
 
         const ArrSlot *const s = (const ArrSlot *)at(cell);
-        exec_pusha(vm, data + (n - 1) * arry_et_size(&S->decl, arry_view(s->hdr).et));
+        exec_pusha(vm, data + (n - 1) * arry_et_size(&S->decl, arry_view(le_get32(&s->hdr)).et));
         return;
     }
 
@@ -1957,7 +1958,7 @@ void qrt_x(Session *const S)
     case QX_FNCALL: { /* into its fn's body: past its first line's JMP, and a DBG before it */
         const uint32_t proc = exec_pop(vm).u;
         const uint32_t line = blok_proc(&S->blok, proc)->first;
-        uint8_t *code = at(S->allo.cache + prog_line(&S->prog, line)->code);
+        uint8_t *code = at(S->allo.cache + le_get32(&prog_line(&S->prog, line)->code));
 
         if (*code == O_DBG)
             code += flow_opsize(code);

@@ -12,9 +12,6 @@
 
 enum { HEAD = 48, KEY_MAX = 64, TOPIC_ENT = 8, KEY_ENT = 4, VERSION = 1 };
 
-static uint16_t le16(const uint8_t *const p) { return (uint16_t)(p[0] | p[1] << 8); }
-static uint32_t le32(const uint8_t *const p) { return le16(p) | (uint32_t)le16(p + 2) << 16; }
-
 static bool read_at(const char *const path, const uint32_t at, void *const dst, const uint32_t n)
 {
     PfilHandle h;
@@ -31,8 +28,8 @@ static bool read_at(const char *const path, const uint32_t at, void *const dst, 
 
 void hlf_close(HelpFile *const f)
 {
-    pmem_free(f->tab);
-    pmem_free(f->work);
+    pmem_priv_free(f->tab);
+    pmem_priv_free(f->work);
     *f = (HelpFile){};
 }
 
@@ -47,23 +44,23 @@ bool hlf_open(HelpFile *const f, const char *const path)
 
     memcpy(f->path, path, n + 1);
 
-    if (!read_at(path, 0, head, HEAD) || memcmp(head, "QBHL", 4) || le16(head + 4) != VERSION)
+    if (!read_at(path, 0, head, HEAD) || memcmp(head, "QBHL", 4) || load16(head + 4) != VERSION)
         return false;
 
-    f->ntopics = le16(head + 6);
-    f->nkeys = le16(head + 8);
-    f->dict_len = le16(head + 10);
-    f->contents = le16(head + 12);
-    f->index = le16(head + 14);
-    f->using_help = le16(head + 16);
-    f->status = le16(head + 18);
-    f->survival = le16(head + 20);
-    f->nnav = le16(head + 22);
-    f->off_topics = le32(head + 24);
-    f->off_keys = le32(head + 28);
-    f->off_pool = le32(head + 32);
-    f->off_dict = le32(head + 36);
-    f->off_data = le32(head + 40);
+    f->ntopics = load16(head + 6);
+    f->nkeys = load16(head + 8);
+    f->dict_len = load16(head + 10);
+    f->contents = load16(head + 12);
+    f->index = load16(head + 14);
+    f->using_help = load16(head + 16);
+    f->status = load16(head + 18);
+    f->survival = load16(head + 20);
+    f->nnav = load16(head + 22);
+    f->off_topics = load32(head + 24);
+    f->off_keys = load32(head + 28);
+    f->off_pool = load32(head + 32);
+    f->off_dict = load32(head + 36);
+    f->off_data = load32(head + 40);
     const uint32_t size = f->off_data;
 
     if (f->off_topics != HEAD || f->off_keys != f->off_topics + f->ntopics * TOPIC_ENT ||
@@ -73,7 +70,7 @@ bool hlf_open(HelpFile *const f, const char *const path)
         return false;
     }
 
-    f->tab = pmem_resize(nullptr, size);
+    f->tab = pmem_priv_resize(nullptr, size);
 
     if (!f->tab || !read_at(path, 0, f->tab, size)) {
         hlf_close(f);
@@ -86,7 +83,7 @@ bool hlf_open(HelpFile *const f, const char *const path)
 /* Key number i's bytes: its length, then the characters in *s. */
 static uint32_t key_at(const HelpFile *const f, const uint32_t i, const uint8_t **const s)
 {
-    const uint8_t *const p = f->tab + f->off_pool + le16(f->tab + f->off_keys + i * KEY_ENT);
+    const uint8_t *const p = f->tab + f->off_pool + load16(f->tab + f->off_keys + i * KEY_ENT);
     *s = p + 1;
     return p[0];
 }
@@ -144,7 +141,7 @@ uint16_t hlf_find(const HelpFile *const f, const char *const key, const uint32_t
         const int c = compare(want, n, s, sn);
 
         if (!c)
-            return le16(f->tab + f->off_keys + mid * KEY_ENT + 2);
+            return load16(f->tab + f->off_keys + mid * KEY_ENT + 2);
         if (c < 0)
             hi = mid;
         else
@@ -183,7 +180,7 @@ static bool unpack(
             if (i + 2 > n)
                 return false;
 
-            const uint16_t v = le16(in + i);
+            const uint16_t v = load16(in + i);
             i += 2;
             uint32_t len = (v & 7u) + 3;
 
@@ -213,12 +210,12 @@ const uint8_t *hlf_read(HelpFile *const f, const uint16_t id, uint32_t *const le
         return nullptr;
 
     const uint8_t *const ent = f->tab + f->off_topics + id * TOPIC_ENT;
-    const uint32_t off = le32(ent), clen = le16(ent + 4), rlen = le16(ent + 6);
+    const uint32_t off = load32(ent), clen = load16(ent + 4), rlen = load16(ent + 6);
     const uint32_t need = f->dict_len + rlen + clen;
 
     if (need > f->work_cap) {
-        pmem_free(f->work);
-        f->work = pmem_resize(nullptr, need);
+        pmem_priv_free(f->work);
+        f->work = pmem_priv_resize(nullptr, need);
         f->work_cap = f->work ? need : 0;
 
         if (!f->work)

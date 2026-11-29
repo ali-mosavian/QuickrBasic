@@ -187,7 +187,7 @@ void qb_paint_queue_close(void) { qbrt_lend(nullptr, 0); }
 
 void *dev_try(const unsigned long bytes)
 {
-    void *const p = pmem_resize(nullptr, bytes);
+    void *const p = pmem_priv_resize(nullptr, bytes);
 
     return p ? memset(p, 0, bytes) : nullptr;
 }
@@ -202,7 +202,7 @@ void *dev_take(const unsigned long bytes)
     return p;
 }
 
-void dev_give(void *const block) { pmem_free(block); }
+void dev_give(void *const block) { pmem_priv_free(block); }
 
 void qbrt_idle(void)
 {

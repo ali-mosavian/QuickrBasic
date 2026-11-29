@@ -88,9 +88,14 @@ bool pmem_init(void)
     return heap.n;
 }
 
-void *pmem_resize(void *const p, const size_t size) { return heap_resize(&heap, p, size); }
+void *pmem_dos_resize(void *const p, const size_t size) { return heap_resize(&heap, p, size); }
 
-void pmem_free(void *const p) { heap_free(&heap, p); }
+void pmem_dos_free(void *const p) { heap_free(&heap, p); }
+
+/* One memory: nothing is emulated, the interpreter's buffers are the heap's like the rest. */
+void *pmem_priv_resize(void *const p, const size_t size) { return heap_resize(&heap, p, size); }
+
+void pmem_priv_free(void *const p) { heap_free(&heap, p); }
 
 void *pmem_bottom(const size_t size) { return heap_bottom(&heap, size); }
 

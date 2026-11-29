@@ -65,7 +65,7 @@ void scop_init(Scop *const sc, Fault *const f)
 void scop_look_on(Scop *const sc)
 {
     if (!sc->look)
-        sc->look = pmem_resize(nullptr, NLOOK * sizeof *sc->look);
+        sc->look = pmem_priv_resize(nullptr, NLOOK * sizeof *sc->look);
     if (!sc->look)
         fault_error(sc->fault, E_OM);
 
@@ -75,7 +75,7 @@ void scop_look_on(Scop *const sc)
 
 void scop_look_off(Scop *const sc)
 {
-    pmem_free(sc->look);
+    pmem_priv_free(sc->look);
     sc->look = nullptr;
 }
 

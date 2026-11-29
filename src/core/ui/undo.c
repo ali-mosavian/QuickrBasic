@@ -81,7 +81,7 @@ static Spot spot(void) { return (Spot){uimn.ed.line + uimn.text.first, uimn.edli
 
 static void drop_step(Step *const s)
 {
-    pmem_free(s->data);
+    pmem_priv_free(s->data);
     *s = (Step){};
 }
 
@@ -147,7 +147,7 @@ static Step step_of(
     const uint32_t n
 )
 {
-    uint8_t *const data = pmem_resize(nullptr, n ? n : 1);
+    uint8_t *const data = pmem_priv_resize(nullptr, n ? n : 1);
 
     if (data)
         memcpy(data, p, n);
@@ -397,7 +397,7 @@ bool undo_undo(Session *const S)
         const Step s = pop(&un.done);
         push(&un.undone, line_now());
         line_back(S, &s);
-        pmem_free(s.data);
+        pmem_priv_free(s.data);
         return true;
     }
 
@@ -431,7 +431,7 @@ bool undo_redo(Session *const S)
         const Step s = pop(&un.undone);
         push(&un.done, line_now());
         line_back(S, &s);
-        pmem_free(s.data);
+        pmem_priv_free(s.data);
         return true;
     }
 

@@ -88,11 +88,11 @@ bool pgfx_open(const uint16_t w, const uint16_t h, const uint8_t depth, const bo
         return false;
 
     const size_t bytes = (size_t)w * h * bytes_of(depth);
-    uint8_t *const page = pmem_resize(nullptr, bytes), *const shown = pmem_resize(nullptr, bytes);
+    uint8_t *const page = pmem_priv_resize(nullptr, bytes), *const shown = pmem_priv_resize(nullptr, bytes);
 
     if (!page || !shown) {
-        pmem_free(page);
-        pmem_free(shown);
+        pmem_priv_free(page);
+        pmem_priv_free(shown);
         return false;
     }
 
@@ -119,8 +119,8 @@ void pgfx_close(void)
         screen.playing->close();
 
     screen.playing = nullptr;
-    pmem_free(screen.page);
-    pmem_free(screen.shown);
+    pmem_priv_free(screen.page);
+    pmem_priv_free(screen.shown);
     screen.page = screen.shown = nullptr;
     screen.showing = screen.vsync = screen.hidden = false;
 }

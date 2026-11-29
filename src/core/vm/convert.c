@@ -54,7 +54,7 @@ static void mk(Session *const S, const uint32_t n)
 /* MKI$ ( i -- s ): its low 2 bytes. Overflow outside -32768 to 32767. */
 void mkcv_mki(Session *const S)
 {
-    if (S->vm.sp->i != (int16_t)S->vm.sp->i)
+    if (cell_i(S->vm.sp) != (int16_t)cell_i(S->vm.sp))
         repl_error(S, E_OV);
 
     mk(S, 2);
@@ -81,7 +81,7 @@ static uint32_t sngl_to_mbf(Fault *const f, const uint32_t v)
 
 void mkcv_mksm(Session *const S)
 {
-    S->vm.sp->u = sngl_to_mbf(&S->fault, S->vm.sp->u);
+    cell_set_u(S->vm.sp, sngl_to_mbf(&S->fault, cell_u(S->vm.sp)));
     mk(S, 4);
 }
 
@@ -101,26 +101,26 @@ static uint64_t dubl_to_mbf(Fault *const f, const uint64_t v)
 
 void mkcv_mkdm(Session *const S)
 {
-    S->vm.sp->raw = dubl_to_mbf(&S->fault, S->vm.sp->raw);
+    cell_set_raw(S->vm.sp, dubl_to_mbf(&S->fault, cell_raw(S->vm.sp)));
     mk(S, 8);
 }
 
 /* The string on top, its first n bytes in the cell instead. Illegal function call: shorter. */
 static void cv(Session *const S, const uint32_t n)
 {
-    const Desc s = strg_get(&S->strg, S->vm.sp->a);
+    const Desc s = strg_get(&S->strg, cell_a(S->vm.sp));
 
     if (s.len < n)
         repl_error(S, E_IQ);
 
-    memcpy(&S->vm.sp->raw, at(s.ptr), 8);
+    cell_put(S->vm.sp, load_cell(at(s.ptr)));
 }
 
 /* CVI ( s -- i ); CVL; CVS ( s -- f ); CVD ( s -- d ). */
 void mkcv_cvi(Session *const S)
 {
     cv(S, 2);
-    S->vm.sp->i = (int16_t)S->vm.sp->u;
+    cell_set_i(S->vm.sp, (int16_t)cell_u(S->vm.sp));
 }
 void mkcv_cvl(Session *const S) { cv(S, 4); }
 void mkcv_cvs(Session *const S) { cv(S, 4); }
@@ -141,7 +141,7 @@ static uint32_t mbf_to_sngl(const uint32_t v)
 void mkcv_cvsm(Session *const S)
 {
     cv(S, 4);
-    S->vm.sp->u = mbf_to_sngl(S->vm.sp->u);
+    cell_set_u(S->vm.sp, mbf_to_sngl(cell_u(S->vm.sp)));
 }
 
 /* CVDMBF ( s -- d ): 55 bits rounded to 52. */
@@ -162,5 +162,5 @@ static uint64_t mbf_to_dubl(const uint64_t v)
 void mkcv_cvdm(Session *const S)
 {
     cv(S, 8);
-    S->vm.sp->raw = mbf_to_dubl(S->vm.sp->raw);
+    cell_set_raw(S->vm.sp, mbf_to_dubl(cell_raw(S->vm.sp)));
 }

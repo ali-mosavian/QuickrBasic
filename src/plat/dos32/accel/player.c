@@ -177,7 +177,7 @@ static struct {
 
 static void *zeroed(const size_t bytes)
 {
-    void *const z = pmem_resize(nullptr, bytes);
+    void *const z = pmem_priv_resize(nullptr, bytes);
 
     if (z)
         memset(z, 0, bytes);
@@ -221,7 +221,7 @@ static void walked(void **const page, const uint32_t level, Each *const each, co
             each(page[i]);
 
     if (done)
-        pmem_free(page);
+        pmem_priv_free(page);
 }
 
 /* The first slot of bits' n not taken, taken: 0, none left. */
@@ -248,7 +248,7 @@ static void given_back(uint64_t *const bits, const uint32_t slot)
 static void *scratch(const size_t bytes)
 {
     if (bytes > p.scratch_n) {
-        void *const s = pmem_resize(p.scratch, bytes);
+        void *const s = pmem_priv_resize(p.scratch, bytes);
 
         if (!s)
             return nullptr;
@@ -956,19 +956,19 @@ static void discarded(void *const object)
 {
     Texture *const t = object;
 
-    pmem_free(t->texels);
-    pmem_free(t->chain);
-    pmem_free(t->tiles);
-    pmem_free(t->looked);
-    pmem_free(t);
+    pmem_priv_free(t->texels);
+    pmem_priv_free(t->chain);
+    pmem_priv_free(t->tiles);
+    pmem_priv_free(t->looked);
+    pmem_priv_free(t);
 }
 
 static void buffer_discarded(void *const object)
 {
     Buffer *const b = object;
 
-    pmem_free(b->bytes);
-    pmem_free(b);
+    pmem_priv_free(b->bytes);
+    pmem_priv_free(b);
 }
 
 static void texture_freed(const uint32_t id)
@@ -1237,11 +1237,11 @@ static void op_buffer(const QxListEntry *const e)
     Buffer *b = id_get(&p.buffers, a[0]);
 
     if (!b && (b = zeroed(sizeof *b)) && !id_put(&p.buffers, a[0], b)) {
-        pmem_free(b);
+        pmem_priv_free(b);
         return;
     }
 
-    uint8_t *const bytes = b && b->n < a[1] ? pmem_resize(b->bytes, a[1]) : nullptr;
+    uint8_t *const bytes = b && b->n < a[1] ? pmem_priv_resize(b->bytes, a[1]) : nullptr;
 
     if (bytes) {
         b->bytes = bytes;
@@ -1404,7 +1404,7 @@ static void op_pipeline(const QxListEntry *const e)
         return;
 
     if (!had && (had = zeroed(sizeof *had)) && !id_put(&p.pipelines, a[0], had)) {
-        pmem_free(had);
+        pmem_priv_free(had);
         return;
     }
 
@@ -1737,10 +1737,10 @@ void accel_close(void)
     p.d->close();
     walked(p.textures.root, LEVELS, discarded, true);
     walked(p.buffers.root, LEVELS, buffer_discarded, true);
-    walked(p.pipelines.root, LEVELS, pmem_free, true);
-    pmem_free(p.scratch);
-    pmem_free(p.memo);
-    pmem_free(p.lookups);
+    walked(p.pipelines.root, LEVELS, pmem_priv_free, true);
+    pmem_priv_free(p.scratch);
+    pmem_priv_free(p.memo);
+    pmem_priv_free(p.lookups);
     memset(&p, 0, sizeof p);
 }
 

@@ -89,7 +89,7 @@ static bool offers(Session *const S, const char *const at, const char *const tex
         for (uint16_t i = 0; i < out.n; i++)
             found |= !strcmp((const char *)out.list[i].text, want);
 
-    pmem_free(out.list);
+    pmem_priv_free(out.list);
     return found;
 }
 

@@ -14,7 +14,7 @@
 
 typedef struct {
     uint8_t *ip;
-    Cell *sp;
+    DCell *sp;
     Addr fp; /* the running procedure's frame (vm.fp) */
 } Regs;
 
@@ -61,14 +61,14 @@ static inline Status hot_idiv(
 static inline Status hot_ld(Regs *const r, const bool local)
 {
     const Addr cell = hot_cell(r, local);
-    (--r->sp)->a = rd32(cell);
+    cell_set_a((--r->sp), rd32(cell));
     return ST_OK;
 }
 
 static inline Status hot_st(Regs *const r, const bool local)
 {
     const Addr cell = hot_cell(r, local);
-    wr32(cell, r->sp++->u);
+    wr32(cell, cell_u(r->sp++));
     return ST_OK;
 }
 
@@ -80,7 +80,7 @@ static inline Status hot_i_st_l(Regs *const r) { return hot_st(r, true); }
 static inline Status hot_i_ld_u8(Regs *const r)
 {
     const uint8_t v = hot_u8(r);
-    (--r->sp)->a = v;
+    cell_set_a((--r->sp), v);
     return ST_OK;
 }
 
@@ -88,14 +88,14 @@ static inline Status hot_i_ld_i16(Regs *const r) /* unsigned */
 {
     const uint16_t v = load16(r->ip);
     r->ip += 2;
-    (--r->sp)->a = v;
+    cell_set_a((--r->sp), v);
     return ST_OK;
 }
 
 static inline Status hot_i_ld_i32(Regs *const r)
 {
     const uint32_t v = hot_u32(r);
-    (--r->sp)->a = v;
+    cell_set_a((--r->sp), v);
     return ST_OK;
 }
 
@@ -128,7 +128,7 @@ static inline int32_t hot_operand(Regs *const r, const HotSrc src)
 {
     switch (src) {
     case HOT_POPPED:
-        return r->sp++->i;
+        return cell_i(r->sp++);
 
     case HOT_VAR:
     case HOT_LOC:
@@ -152,26 +152,26 @@ static inline int32_t hot_operand(Regs *const r, const HotSrc src)
 static inline Status hot_int(Regs *const r, const HotSrc src, const HotOp op)
 {
     const int32_t b = hot_operand(r, src);
-    Cell *const top = r->sp;
+    DCell *const top = r->sp;
     int32_t v, rem;
     bool overflow = false;
 
     switch (op) {
     case HOT_ADD:
     case HOT_STEP:
-        overflow = __builtin_add_overflow(top->i, b, &v);
+        overflow = __builtin_add_overflow(cell_i(top), b, &v);
         break;
 
     case HOT_SUB:
-        overflow = __builtin_sub_overflow(top->i, b, &v);
+        overflow = __builtin_sub_overflow(cell_i(top), b, &v);
         break;
 
     case HOT_MUL:
-        overflow = __builtin_mul_overflow(top->i, b, &v);
+        overflow = __builtin_mul_overflow(cell_i(top), b, &v);
         break;
 
     case HOT_DIV: {
-        const Status st = hot_idiv(top->i, b, &v, &rem);
+        const Status st = hot_idiv(cell_i(top), b, &v, &rem);
 
         if (st != ST_OK)
             return st;
@@ -180,18 +180,18 @@ static inline Status hot_int(Regs *const r, const HotSrc src, const HotOp op)
     }
 
     case HOT_AND:
-        v = top->i & b;
+        v = cell_i(top) & b;
         break;
 
     case HOT_OR:
-        v = top->i | b;
+        v = cell_i(top) | b;
         break;
 
     case HOT_MOD: { /* the remainder takes the left operand's sign; by -1, 0 */
         rem = 0;
 
         if (b != -1) {
-            const Status st = hot_idiv(top->i, b, &v, &rem);
+            const Status st = hot_idiv(cell_i(top), b, &v, &rem);
 
             if (st != ST_OK)
                 return st;
@@ -202,22 +202,22 @@ static inline Status hot_int(Regs *const r, const HotSrc src, const HotOp op)
     }
 
     case HOT_XOR:
-        v = top->i ^ b;
+        v = cell_i(top) ^ b;
         break;
 
     case HOT_EQV:
-        v = ~(top->i ^ b);
+        v = ~(cell_i(top) ^ b);
         break;
 
     case HOT_IMP:
-        v = ~top->i | b;
+        v = ~cell_i(top) | b;
         break;
     }
 
     if (overflow)
         return op == HOT_STEP ? E_IQ : E_OV;
 
-    top->i = v;
+    cell_set_i(top, v);
     return ST_OK;
 }
 
@@ -260,7 +260,7 @@ HOT_XINTS(X)
 static inline uint8_t hot_rel(Regs *const r, const HotSrc src)
 {
     const int32_t b = hot_operand(r, src);
-    const int32_t a = r->sp++->i;
+    const int32_t a = cell_i(r->sp++);
     return a > b ? OPER_GT : a == b ? OPER_EQ : OPER_LT;
 }
 
@@ -269,7 +269,7 @@ static inline Status hot_cmp(Regs *const r, const HotSrc src)
 {
     const uint8_t got = hot_rel(r, src); /* its operand, then its mask */
     const bool yes = got & hot_u8(r);
-    (--r->sp)->i = yes ? -1 : 0;
+    cell_set_i((--r->sp), yes ? -1 : 0);
     return ST_OK;
 }
 
@@ -295,7 +295,7 @@ static inline Sngl hot_foperand(Regs *const r, const HotFsrc src)
 {
     switch (src) {
     case HF_POPPED:
-        return r->sp++->u;
+        return cell_u(r->sp++);
 
     case HF_VAR:
     case HF_LOC:
@@ -319,26 +319,26 @@ static inline Sngl hot_foperand(Regs *const r, const HotFsrc src)
 static inline Status hot_flt(Regs *const r, const HotFsrc src, const HotFop op)
 {
     const Sngl b = hot_foperand(r, src);
-    Cell *const top = r->sp;
+    DCell *const top = r->sp;
 
     switch (op) {
     case HF_ADD:
-        top->u = fmth_add(top->u, b);
+        cell_set_u(top, fmth_add(cell_u(top), b));
         break;
 
     case HF_SUB:
-        top->u = fmth_sub(top->u, b);
+        cell_set_u(top, fmth_sub(cell_u(top), b));
         break;
 
     case HF_MUL:
-        top->u = fmth_mul(top->u, b);
+        cell_set_u(top, fmth_mul(cell_u(top), b));
         break;
 
     case HF_DIV:
         if (!(b & ~SNGL_SIGN))
             return E_DZ;
 
-        top->u = sngl_bits(sngl_val(top->u) / sngl_val(b));
+        cell_set_u(top, sngl_bits(sngl_val(cell_u(top)) / sngl_val(b)));
         break;
     }
 
@@ -374,7 +374,7 @@ HOT_FLTS(X)
 static inline uint8_t hot_frel(Regs *const r, const HotFsrc src)
 {
     const Sngl b = hot_foperand(r, src);
-    const int c = sngl_cmp(r->sp++->u, b);
+    const int c = sngl_cmp(cell_u(r->sp++), b);
     return c > 0 ? OPER_GT : c == 0 ? OPER_EQ : OPER_LT;
 }
 
@@ -383,7 +383,7 @@ static inline uint8_t hot_frel(Regs *const r, const HotFsrc src)
     {                                                                                              \
         const uint8_t got = hot_frel(r, src);                                                      \
         const bool yes = got & hot_u8(r);                                                          \
-        (--r->sp)->i = yes ? -1 : 0;                                                               \
+        cell_set_i((--r->sp), yes ? -1 : 0);                                                       \
         return ST_OK;                                                                              \
     }
 HOT_FCMPS(X)
@@ -408,36 +408,36 @@ HOT_FCMPS(X)
 static inline Status hot_f_ld_u8(Regs *const r)
 {
     const Sngl v = hot_foperand(r, HF_U8);
-    (--r->sp)->a = v;
+    cell_set_a((--r->sp), v);
     return ST_OK;
 }
 
 static inline Status hot_f_ld_vi(Regs *const r)
 {
     const Sngl v = hot_foperand(r, HF_VARI);
-    (--r->sp)->a = v;
+    cell_set_a((--r->sp), v);
     return ST_OK;
 }
 
 static inline Status hot_f_ld_li(Regs *const r)
 {
     const Sngl v = hot_foperand(r, HF_LOCI);
-    (--r->sp)->a = v;
+    cell_set_a((--r->sp), v);
     return ST_OK;
 }
 
 /* -0 stays 0. */
 static inline Status hot_f_neg(Regs *const r)
 {
-    if (r->sp->u & ~SNGL_SIGN)
-        r->sp->u ^= SNGL_SIGN;
+    if (cell_u(r->sp) & ~SNGL_SIGN)
+        cell_set_u(r->sp, cell_u(r->sp) ^ SNGL_SIGN);
 
     return ST_OK;
 }
 
 static inline Status hot_i_not(Regs *const r)
 {
-    r->sp->i = ~r->sp->i;
+    cell_set_i(r->sp, ~cell_i(r->sp));
     return ST_OK;
 }
 
@@ -449,63 +449,63 @@ static inline Status hot_drop(Regs *const r)
 
 static inline Status hot_i_tof(Regs *const r)
 {
-    r->sp->u = fmth_from_i32(r->sp->i);
+    cell_set_u(r->sp, fmth_from_i32(cell_i(r->sp)));
     return ST_OK;
 }
 
 /* Overflow at -2^31. */
 static inline Status hot_i_neg(Regs *const r)
 {
-    if (r->sp->i == INT32_MIN)
+    if (cell_i(r->sp) == INT32_MIN)
         return E_OV;
 
-    r->sp->i = -r->sp->i;
+    cell_set_i(r->sp, -cell_i(r->sp));
     return ST_OK;
 }
 
 /* Illegal function call past a LONG. */
 static inline Status hot_f_toi(Regs *const r)
 {
-    const int32_t v = fmth_rint32(r->sp->u);
+    const int32_t v = fmth_rint32(cell_u(r->sp));
 
-    if (v == INT32_MIN && r->sp->u != SNGL_MIN_I32) /* -2^31 itself is one */
+    if (v == INT32_MIN && cell_u(r->sp) != SNGL_MIN_I32) /* -2^31 itself is one */
         return E_IQ;
 
-    r->sp->a = (uint32_t)v;
+    cell_set_a(r->sp, (uint32_t)v);
     return ST_OK;
 }
 
 /* A byte, 0..255: Illegal function call. */
 static inline Status hot_f_tob(Regs *const r)
 {
-    const int32_t v = fmth_rint32(r->sp->u);
+    const int32_t v = fmth_rint32(cell_u(r->sp));
 
     if (v != (int16_t)v || (uint32_t)v > 255)
         return E_IQ;
 
-    r->sp->a = (uint32_t)v;
+    cell_set_a(r->sp, (uint32_t)v);
     return ST_OK;
 }
 
 /* An address, 0..65535. */
 static inline Status hot_f_toa(Regs *const r)
 {
-    const int32_t v = fmth_rint32(r->sp->u);
+    const int32_t v = fmth_rint32(cell_u(r->sp));
 
     if ((uint32_t)v > UINT16_MAX)
         return E_IQ;
 
-    r->sp->a = (uint32_t)v;
+    cell_set_a(r->sp, (uint32_t)v);
     return ST_OK;
 }
 
-static inline Status hot_i_tob(Regs *const r) { return r->sp->u > 255 ? E_IQ : ST_OK; }
-static inline Status hot_i_toa(Regs *const r) { return r->sp->u > 65535 ? E_IQ : ST_OK; }
+static inline Status hot_i_tob(Regs *const r) { return cell_u(r->sp) > 255 ? E_IQ : ST_OK; }
+static inline Status hot_i_toa(Regs *const r) { return cell_u(r->sp) > 65535 ? E_IQ : ST_OK; }
 static inline Status hot_i_chk16(Regs *const r)
 {
-    return r->sp->i != (int16_t)r->sp->i ? E_OV : ST_OK;
+    return cell_i(r->sp) != (int16_t)cell_i(r->sp) ? E_OV : ST_OK;
 }
-static inline Status hot_i_chk8(Regs *const r) { return r->sp->u > 255 ? E_OV : ST_OK; }
+static inline Status hot_i_chk8(Regs *const r) { return cell_u(r->sp) > 255 ? E_OV : ST_OK; }
 
 /* The one-byte ops that may fail: name; the rest (HOT_OPS) cannot. */
 #define HOT_FAILS(X)                                                                               \
@@ -624,7 +624,7 @@ static inline void narrow_wr(const Addr a, const uint8_t type, const Cell x)
 static inline Status hot_n_ld(Regs *const r, const bool local)
 {
     const Addr cell = hot_cell(r, local);
-    (--r->sp)->i = narrow_ld(cell, hot_u8(r));
+    cell_set_i((--r->sp), narrow_ld(cell, hot_u8(r)));
     return ST_OK;
 }
 
@@ -633,10 +633,10 @@ static inline Status hot_n_st(Regs *const r, const bool local)
     const Addr cell = hot_cell(r, local);
     const uint8_t type = hot_u8(r);
 
-    if (!narrow_fits(type, *r->sp))
+    if (!narrow_fits(type, cell_get(r->sp)))
         return E_OV;
 
-    narrow_wr(cell, type, *r->sp++);
+    narrow_wr(cell, type, cell_get(r->sp++));
     return ST_OK;
 }
 
@@ -663,9 +663,9 @@ static inline Status hot_p_fl_ld(Regs *const r)
     const Addr a = hot_pfield(r, &type);
 
     if (type == ET_R8)
-        *--r->sp = load_cell(at(a));
+        cell_put(--r->sp, load_cell(at(a)));
     else
-        (--r->sp)->i = et_narrow(type) ? narrow_ld(a, type) : (int32_t)rd32(a);
+        cell_set_i((--r->sp), et_narrow(type) ? narrow_ld(a, type) : (int32_t)rd32(a));
 
     return ST_OK;
 }
@@ -674,7 +674,7 @@ static inline Status hot_p_fl_st(Regs *const r)
 {
     uint8_t type;
     const Addr a = hot_pfield(r, &type);
-    const Cell x = *r->sp;
+    const Cell x = cell_get(r->sp);
 
     if (type == ET_R8)
         store_cell(at(a), x);
@@ -696,25 +696,25 @@ static bool hot_e_other(const uint8_t *const op, const Addr fp, const uint32_t s
 {
     const Addr i = loc_at((Loc){(int32_t)load32(op + 1)}, fp);
 
-    const Addr a = ((const ArrSlot *)at(loc_at((Loc){(int32_t)load32(op + 1 + VCELL)}, fp)))->hdr;
+    const Addr a = le_get32(&((const ArrSlot *)at(loc_at((Loc){(int32_t)load32(op + 1 + VCELL)}, fp)))->hdr);
 
     const uint32_t n = rd32(i) + 1;
     wr32(i, n);
 
-    if (!a || n >= ((const ArrayHdr *)at(a))->fast)
+    if (!a || n >= le_get32(&((const ArrayHdr *)at(a))->fast))
         return false;
 
     const ArrayHdr *const h = (const ArrayHdr *)at(a);
     const Addr x = loc_at((Loc){(int32_t)load32(op + 1 + 2 * VCELL)}, fp);
 
-    const Addr e = h->data + n * size;
+    const Addr e = le_get32(&h->data) + n * size;
 
     if (size == 8)
         store_cell(at(x), load_cell(at(e)));
     else if (size == 4)
         wr32(x, rd32(e));
-    else if (et_narrow(h->et))
-        wr32(x, narrow_ld(e, (uint8_t)h->et));
+    else if (et_narrow(le_get32(&h->et)))
+        wr32(x, narrow_ld(e, (uint8_t)le_get32(&h->et)));
     else
         memcpy(at(x), at(e), size);
 
@@ -734,21 +734,21 @@ static inline bool hot_e_next(const uint8_t *const op, const Addr fp)
 
     const int32_t iw = (int32_t)load32(op + 1);
     const Addr base = iw < 0 ? fp : 0;
-    const Addr a = ((const ArrSlot *)at(loc_at((Loc){(int32_t)load32(op + 1 + VCELL)}, fp)))->hdr;
+    const Addr a = le_get32(&((const ArrSlot *)at(loc_at((Loc){(int32_t)load32(op + 1 + VCELL)}, fp)))->hdr);
 
     const uint32_t n = rd32(base + (uint32_t)iw) + 1;
     wr32(base + (uint32_t)iw, n);
 
-    if (!a || n >= ((const ArrayHdr *)at(a))->fast)
+    if (!a || n >= le_get32(&((const ArrayHdr *)at(a))->fast))
         return false;
 
     const ArrayHdr *const h = (const ArrayHdr *)at(a);
     const Addr x = base + load32(op + 1 + 2 * VCELL);
 
-    if (h->et == ET_R8)
-        store_cell(at(x), load_cell(at(h->data + n * sizeof(Cell))));
+    if (le_get32(&h->et) == ET_R8)
+        store_cell(at(x), load_cell(at(le_get32(&h->data) + n * sizeof(Cell))));
     else
-        wr32(x, rd32(h->data + n * 4));
+        wr32(x, rd32(le_get32(&h->data) + n * 4));
 
     return true;
 }
@@ -773,23 +773,23 @@ static inline bool hot_jfc(Regs *const r, const HotSrc src)
 enum : uint64_t { HOT_DSIGN = 1ull << 63 };
 
 /* A DOUBLE's high dword: its sign, exponent and top of its significand. */
-static inline uint32_t hot_dhi(const Cell *const c) { return (uint32_t)(c->raw >> 32); }
+static inline uint32_t hot_dhi(const DCell *const c) { return (uint32_t)(cell_raw(c) >> 32); }
 
 /* +0 or -0, by the cell's bits. A result's tests are the x87's own: its bits would go through an
    8-aligned stack temporary, and the frame realigned for it takes the loop's seventh register. */
-static inline bool hot_dzero(const Cell *const c) { return !(c->u | hot_dhi(c) << 1); }
+static inline bool hot_dzero(const DCell *const c) { return !(cell_u(c) | hot_dhi(c) << 1); }
 
 static inline Status hot_dld(Regs *const r, const bool local)
 {
     const Addr cell = hot_cell(r, local);
-    *--r->sp = load_cell(at(cell));
+    cell_put(--r->sp, load_cell(at(cell)));
     return ST_OK;
 }
 
 static inline Status hot_dst(Regs *const r, const bool local)
 {
     const Addr cell = hot_cell(r, local);
-    store_cell(at(cell), *r->sp++);
+    store_cell(at(cell), cell_get(r->sp++));
     return ST_OK;
 }
 
@@ -800,7 +800,7 @@ static inline Status hot_d_st_l(Regs *const r) { return hot_dst(r, true); }
 
 static inline Status hot_d_ld_k(Regs *const r)
 {
-    *--r->sp = load_cell(r->ip);
+    cell_put(--r->sp, load_cell(r->ip));
     r->ip += sizeof(Cell);
     return ST_OK;
 }
@@ -810,31 +810,31 @@ typedef enum { HD_ADD, HD_SUB, HD_MUL, HD_DIV } HotDop;
 /* The top two DOUBLEs: the left op the right. Overflow; Division by zero, the divisor 0. */
 static inline Status hot_dbl(Regs *const r, const HotDop op)
 {
-    if (op == HD_DIV && r->sp->d == 0) /* +0 and -0 */
+    if (op == HD_DIV && cell_d(r->sp) == 0) /* +0 and -0 */
         return E_DZ;
 
-    const double b = r->sp++->d;
-    Cell *const top = r->sp;
+    const double b = cell_d(r->sp++);
+    DCell *const top = r->sp;
 
     switch (op) {
     case HD_ADD:
-        top->d += b;
+        cell_set_d(top, cell_d(top) + b);
         break;
 
     case HD_SUB:
-        top->d -= b;
+        cell_set_d(top, cell_d(top) - b);
         break;
 
     case HD_MUL:
-        top->d *= b;
+        cell_set_d(top, cell_d(top) * b);
         break;
 
     case HD_DIV:
-        top->d /= b;
+        cell_set_d(top, cell_d(top) / b);
         break;
     }
 
-    return __builtin_fabs(top->d) <= __DBL_MAX__ ? ST_OK : E_OV; /* not NaN, not infinite */
+    return __builtin_fabs(cell_d(top)) <= __DBL_MAX__ ? ST_OK : E_OV; /* not NaN, not infinite */
 }
 
 static inline Status hot_d_add(Regs *const r) { return hot_dbl(r, HD_ADD); }
@@ -846,7 +846,7 @@ static inline Status hot_d_div(Regs *const r) { return hot_dbl(r, HD_DIV); }
 static inline Status hot_d_neg(Regs *const r)
 {
     if (!hot_dzero(r->sp))
-        r->sp->raw ^= HOT_DSIGN;
+        cell_set_raw(r->sp, cell_raw(r->sp) ^ HOT_DSIGN);
 
     return ST_OK;
 }
@@ -854,34 +854,34 @@ static inline Status hot_d_neg(Regs *const r)
 /* The relation of the top two against the op's mask: -1 or 0, the low dword's. */
 static inline Status hot_d_cmp(Regs *const r)
 {
-    const double b = r->sp++->d;
-    const double a = r->sp->d;
+    const double b = cell_d(r->sp++);
+    const double a = cell_d(r->sp);
     const uint8_t rel = a > b ? OPER_GT : a < b ? OPER_LT : OPER_EQ;
-    r->sp->u = rel & hot_u8(r) ? UINT32_MAX : 0;
+    cell_set_u(r->sp, rel & hot_u8(r) ? UINT32_MAX : 0);
     return ST_OK;
 }
 
 static inline Status hot_d_nz(Regs *const r)
 {
-    r->sp->u = hot_dzero(r->sp) ? 0 : UINT32_MAX;
+    cell_set_u(r->sp, hot_dzero(r->sp) ? 0 : UINT32_MAX);
     return ST_OK;
 }
 
 static inline Status hot_i_tod(Regs *const r)
 {
-    r->sp->d = r->sp->i;
+    cell_set_d(r->sp, cell_i(r->sp));
     return ST_OK;
 }
 
 static inline Status hot_f_tod(Regs *const r)
 {
-    r->sp->d = r->sp->f;
+    cell_set_d(r->sp, cell_f(r->sp));
     return ST_OK;
 }
 
 static inline Status hot_d_tof(Regs *const r)
 {
-    r->sp->u = sngl_bits((float)r->sp->d);
+    cell_set_u(r->sp, sngl_bits((float)cell_d(r->sp)));
     return ST_OK;
 }
 
@@ -920,7 +920,7 @@ static inline uint64_t hot_loperand(Regs *const r, const HotLsrc src)
 {
     switch (src) {
     case HL_POPPED:
-        return r->sp++->raw;
+        return cell_raw(r->sp++);
 
     case HL_VAR:
     case HL_LOC:
@@ -937,8 +937,8 @@ static inline uint64_t hot_loperand(Regs *const r, const HotLsrc src)
 static inline Status hot_long(Regs *const r, const HotLsrc src, const HotLop op)
 {
     const uint64_t b = hot_loperand(r, src);
-    Cell *const top = r->sp;
-    const uint64_t a = top->raw;
+    DCell *const top = r->sp;
+    const uint64_t a = cell_raw(top);
     const int64_t sa = (int64_t)a, sb = (int64_t)b;
     int64_t s = 0;
     uint64_t v = 0;
@@ -1021,7 +1021,7 @@ static inline Status hot_long(Regs *const r, const HotLsrc src, const HotLop op)
     if (over)
         return E_OV;
 
-    top->raw = v;
+    cell_set_raw(top, v);
     return ST_OK;
 }
 
@@ -1030,7 +1030,7 @@ static inline Status hot_lto(Regs *const r, const bool local)
 {
     const Addr x = hot_cell(r, local);
     const uint8_t k = hot_u8(r);
-    const Cell b = *r->sp++;
+    const Cell b = cell_get(r->sp++);
     const int64_t right = k & LTO_INT ? b.i : b.l, left = load_cell(at(x)).l;
     int64_t v;
     bool over;
@@ -1110,7 +1110,7 @@ HOT_XLONGS8(X)
 static inline uint8_t hot_lrel(Regs *const r, const HotLsrc src, const bool uns)
 {
     const uint64_t b = hot_loperand(r, src);
-    const uint64_t a = r->sp++->raw;
+    const uint64_t a = cell_raw(r->sp++);
     const bool lt = uns ? a < b : (int64_t)a < (int64_t)b;
     return a == b ? OPER_EQ : lt ? OPER_LT : OPER_GT;
 }
@@ -1119,7 +1119,7 @@ static inline Status hot_lcmp(Regs *const r, const bool uns)
 {
     const uint8_t got = hot_lrel(r, HL_POPPED, uns);
     const bool yes = got & hot_u8(r);
-    (--r->sp)->i = yes ? -1 : 0;
+    cell_set_i((--r->sp), yes ? -1 : 0);
     return ST_OK;
 }
 
@@ -1142,29 +1142,29 @@ static inline bool hot_ljfc(Regs *const r, const HotLsrc src)
 /* Overflow at -2^63. */
 static inline Status hot_l_neg(Regs *const r)
 {
-    if (r->sp->l == INT64_MIN)
+    if (cell_l(r->sp) == INT64_MIN)
         return E_OV;
 
-    r->sp->l = -r->sp->l;
+    cell_set_l(r->sp, -cell_l(r->sp));
     return ST_OK;
 }
 
 static inline Status hot_lw_neg(Regs *const r)
 {
-    r->sp->raw = 0 - r->sp->raw;
+    cell_set_raw(r->sp, 0 - cell_raw(r->sp));
     return ST_OK;
 }
 
 static inline Status hot_l_not(Regs *const r)
 {
-    r->sp->raw = ~r->sp->raw;
+    cell_set_raw(r->sp, ~cell_raw(r->sp));
     return ST_OK;
 }
 
 /* A shift's count popped: past bits, Illegal function call. */
 static inline Status hot_count(Regs *const r, const uint32_t bits, uint32_t *const n)
 {
-    *n = r->sp++->u;
+    *n = cell_u(r->sp++);
     return *n < bits ? ST_OK : E_IQ;
 }
 
@@ -1174,7 +1174,7 @@ static inline Status hot_l_shl(Regs *const r)
     const Status st = hot_count(r, 64, &n);
 
     if (st == ST_OK)
-        r->sp->raw <<= n;
+        cell_set_raw(r->sp, cell_raw(r->sp) << n);
 
     return st;
 }
@@ -1184,10 +1184,10 @@ static inline Status hot_l_shr(Regs *const r)
 {
     uint32_t n;
     const Status st = hot_count(r, 64, &n);
-    const int64_t x = r->sp->l;
+    const int64_t x = cell_l(r->sp);
 
     if (st == ST_OK)
-        r->sp->l = x < 0 ? ~(~x >> n) : x >> n;
+        cell_set_l(r->sp, x < 0 ? ~(~x >> n) : x >> n);
 
     return st;
 }
@@ -1198,7 +1198,7 @@ static inline Status hot_ul_shr(Regs *const r)
     const Status st = hot_count(r, 64, &n);
 
     if (st == ST_OK)
-        r->sp->raw >>= n;
+        cell_set_raw(r->sp, cell_raw(r->sp) >> n);
 
     return st;
 }
@@ -1209,50 +1209,50 @@ static inline Status hot_u_shr(Regs *const r)
     const Status st = hot_count(r, 32, &n);
 
     if (st == ST_OK)
-        r->sp->u >>= n;
+        cell_set_u(r->sp, cell_u(r->sp) >> n);
 
     return st;
 }
 
 static inline Status hot_i_tol(Regs *const r)
 {
-    r->sp->l = r->sp->i;
+    cell_set_l(r->sp, cell_i(r->sp));
     return ST_OK;
 }
 
 static inline Status hot_u_tol(Regs *const r)
 {
-    r->sp->raw = r->sp->u;
+    cell_set_raw(r->sp, cell_u(r->sp));
     return ST_OK;
 }
 
 /* Overflow past an INT. */
 static inline Status hot_l_toi(Regs *const r)
 {
-    const int64_t x = r->sp->l;
+    const int64_t x = cell_l(r->sp);
 
     if (x != (int32_t)x)
         return E_OV;
 
-    r->sp->raw = (uint32_t)x;
+    cell_set_raw(r->sp, (uint32_t)x);
     return ST_OK;
 }
 
 static inline Status hot_l_tod(Regs *const r)
 {
-    r->sp->d = (double)r->sp->l;
+    cell_set_d(r->sp, (double)cell_l(r->sp));
     return ST_OK;
 }
 
 /* Toward 0; Overflow past a LONG, and NaN. */
 static inline Status hot_d_tol(Regs *const r)
 {
-    const double d = r->sp->d, top = 9223372036854775808.0;
+    const double d = cell_d(r->sp), top = 9223372036854775808.0;
 
     if (!(d >= -top && d < top))
         return E_OV;
 
-    r->sp->l = (int64_t)d;
+    cell_set_l(r->sp, (int64_t)d);
     return ST_OK;
 }
 
@@ -1262,9 +1262,9 @@ typedef enum { HU_ADD, HU_SUB, HU_MUL, HU_DIV, HU_MOD, HU_WADD, HU_WSUB, HU_WMUL
 /* The top cell op the popped one. Overflow; Division by zero. */
 static inline Status hot_uint(Regs *const r, const HotUop op)
 {
-    const uint32_t b = r->sp++->u;
-    Cell *const top = r->sp;
-    const uint32_t a = top->u;
+    const uint32_t b = cell_u(r->sp++);
+    DCell *const top = r->sp;
+    const uint32_t a = cell_u(top);
     uint32_t v = 0;
     bool over = false;
 
@@ -1305,7 +1305,7 @@ static inline Status hot_uint(Regs *const r, const HotUop op)
     if (over)
         return E_OV;
 
-    top->u = v;
+    cell_set_u(top, v);
     return ST_OK;
 }
 
@@ -1327,16 +1327,16 @@ HOT_XUINTS(X)
 
 static inline Status hot_u_cmp(Regs *const r)
 {
-    const uint32_t b = r->sp++->u;
-    const uint32_t a = r->sp++->u;
+    const uint32_t b = cell_u(r->sp++);
+    const uint32_t a = cell_u(r->sp++);
     const uint8_t got = a == b ? OPER_EQ : a < b ? OPER_LT : OPER_GT;
-    (--r->sp)->i = got & hot_u8(r) ? -1 : 0;
+    cell_set_i((--r->sp), got & hot_u8(r) ? -1 : 0);
     return ST_OK;
 }
 
 static inline Status hot_iw_neg(Regs *const r)
 {
-    r->sp->u = 0 - r->sp->u;
+    cell_set_u(r->sp, 0 - cell_u(r->sp));
     return ST_OK;
 }
 
@@ -1346,7 +1346,8 @@ static inline Status hot_iw_neg(Regs *const r)
 static inline Status hot_int_st(Regs *const r, const HotSrc src, const HotOp op)
 {
     const Addr x = hot_u32(r);
-    Cell top = {.a = rd32(hot_u32(r))};
+    DCell top;
+    cell_set_a(&top, rd32(hot_u32(r)));
 
     Regs t = {r->ip, &top, r->fp};
 
@@ -1356,7 +1357,7 @@ static inline Status hot_int_st(Regs *const r, const HotSrc src, const HotOp op)
     if (st != ST_OK)
         return st;
 
-    wr32(x, top.u);
+    wr32(x, cell_u(&top));
     return ST_OK;
 }
 

@@ -11,9 +11,11 @@ typedef struct {
     ArenaBlock *cur;   /* the one allocations come from */
     uint8_t *top;      /* the next free byte in cur */
     size_t chunk;      /* a new block's least size */
+    bool dos;          /* its blocks DOS memory (pmem_dos_*): its bytes have Addrs */
 } Arena;
 
-void arena_init(Arena *a, size_t chunk);  /* empty: no block taken yet */
+void arena_init(Arena *a, size_t chunk);     /* empty: no block taken yet; the interpreter's own */
+void arena_init_dos(Arena *a, size_t chunk); /* empty, its blocks in DOS memory */
 void *arena_alloc(Arena *a, size_t size); /* zeroed, aligned for any object; null: no memory left */
 /* old's size bytes as newsize (larger), the new ones zeroed: in place when old is the last
    allocation and there is room, else a copy. Null: no memory left, old kept. */

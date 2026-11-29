@@ -95,7 +95,7 @@ typedef struct {
 /* Is line ln the word's module's, QBasic's? */
 static bool sugg_ours(const SuggSrc *const src, const Line *const ln)
 {
-    return !(ln->flags & LF_TEXT) && modu_of(src->modu, ln->file) == src->module;
+    return !(ln->flags & LF_TEXT) && modu_of(src->modu, le_get16(&ln->file)) == src->module;
 }
 
 static struct {
@@ -935,7 +935,8 @@ static void sugg_files(
     uint16_t nums[16];
     uint32_t n = 0;
 
-    for (uint32_t rec = PROGBASE; prog_line(pg, rec)->len; rec += prog_line(pg, rec)->len) {
+    for (uint32_t rec = PROGBASE; le_get32(&prog_line(pg, rec)->len);
+         rec += le_get32(&prog_line(pg, rec)->len)) {
         if (prog_line(pg, rec)->flags & LF_ASIS)
             continue;
 
@@ -984,7 +985,8 @@ static void sugg_where(const SuggSrc *const src, SuggAt *const w)
     sg.nopen = sg.nblocks = 0;
     uint32_t ord = 0;
 
-    for (uint32_t rec = PROGBASE; prog_line(pg, rec)->len; rec += prog_line(pg, rec)->len, ord++) {
+    for (uint32_t rec = PROGBASE; le_get32(&prog_line(pg, rec)->len);
+         rec += le_get32(&prog_line(pg, rec)->len), ord++) {
         const Line *const ln = prog_line(pg, rec);
         const uint8_t *const body = at(prog_addr(pg, rec + HDR));
         const uint8_t *name;
@@ -1003,7 +1005,7 @@ static void sugg_where(const SuggSrc *const src, SuggAt *const w)
         }
 
         if (ours)
-            sugg_events(body, body + ln->len - HDR, true);
+            sugg_events(body, body + le_get32(&ln->len) - HDR, true);
         if (kind == PK_END) {
             scope = 0;
             sg.nopen = sg.nblocks = 0;
@@ -1048,7 +1050,8 @@ static int32_t sugg_params(const SuggSrc *const src, const uint8_t *const name, 
 {
     const Prog *const pg = src->prog;
 
-    for (uint32_t rec = PROGBASE; prog_line(pg, rec)->len; rec += prog_line(pg, rec)->len) {
+    for (uint32_t rec = PROGBASE; le_get32(&prog_line(pg, rec)->len);
+         rec += le_get32(&prog_line(pg, rec)->len)) {
         const uint8_t *const body = at(prog_addr(pg, rec + HDR));
         const uint8_t *nm, *p;
         SuggName sn;
@@ -1355,7 +1358,7 @@ static bool sugg_exports(
     bind_each_export(
         src->scop,
         src->symb,
-        *symb_alias(src->symb, name),
+        le_get32(symb_alias(src->symb, name)),
         UINT8_MAX,
         sugg_export,
         &q
@@ -1388,7 +1391,8 @@ static void sugg_program(
     uint8_t prior = 0;
     bool intype = false;
 
-    for (uint32_t rec = PROGBASE; prog_line(pg, rec)->len; rec += prog_line(pg, rec)->len, ord++) {
+    for (uint32_t rec = PROGBASE; le_get32(&prog_line(pg, rec)->len);
+         rec += le_get32(&prog_line(pg, rec)->len), ord++) {
         const Line *const ln = prog_line(pg, rec);
 
         if (ln->flags & LF_ASIS || !sugg_ours(src, ln))
@@ -1424,10 +1428,10 @@ static void sugg_program(
             }
         }
 
-        if (ln->num != NONUM && scope == w->scope &&
+        if (le_get16(&ln->num) != NONUM && scope == w->scope &&
             (sg.jump || (sg.either && (!n || is_digit(*word))))) {
             uint8_t digits[8];
-            const uint16_t len = sugg_decimal(ln->num, digits);
+            const uint16_t len = sugg_decimal(le_get16(&ln->num), digits);
             const uint8_t m = sugg_match(word, n, digits, (uint16_t)len);
             const bool start =
                 prior == TK_RET || prior == TK_END || prior == TK_STOP || prior == TK_GOTO;
@@ -1450,7 +1454,7 @@ static void sugg_program(
         intype = (intype || *body == TK_TYPE) && !(*body == TK_END && body[1] == TK_TYPE);
 
         if (!intype && !(*body == TK_END && body[1] == TK_TYPE)) /* a TYPE's fields: no variables */
-            sugg_names(body, ln->len - HDR, scope, dist);
+            sugg_names(body, le_get32(&ln->len) - HDR, scope, dist);
         if (kind == PK_END)
             scope = 0;
 
@@ -1599,7 +1603,7 @@ bool sugg_find(
     if (!sugg_word(text, n, col, &start) || start >= TEXT_MAX)
         return false;
     if (!sg.verdict) {
-        sg.verdict = pmem_resize(nullptr, NVERDICT * sizeof *sg.verdict);
+        sg.verdict = pmem_priv_resize(nullptr, NVERDICT * sizeof *sg.verdict);
 
         if (!sg.verdict)
             return false;
@@ -1637,7 +1641,7 @@ bool sugg_find(
     if (decl_tail(&tail))
         return false;
 
-    const uint32_t module = modu_of(&S->modu, prog_line(&S->prog, rec)->file);
+    const uint32_t module = modu_of(&S->modu, le_get16(&prog_line(&S->prog, rec)->file));
     const SuggSrc src = {
         &S->comp,
         &S->lexr,

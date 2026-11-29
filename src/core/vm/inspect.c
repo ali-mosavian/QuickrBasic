@@ -29,11 +29,11 @@ static const char sfx_of[] = {0, '%', '&', 0, '#', '$'};               /* by ET_
 static InspVar var_of(const Session *const S, const uint32_t id)
 {
     const Var *const v = symb_var(&S->symb, id);
-    const uint32_t scope = symb_varx(&S->symb, id)->scope;
+    const uint32_t scope = le_get32(&symb_varx(&S->symb, id)->scope);
     return (InspVar){
         .id = id,
-        .name = v->name,
-        .sfx = v->type <= ET_SD ? sfx_of[v->type] : 0,
+        .name = le_get32(&v->name),
+        .sfx = le_get32(&v->type) <= ET_SD ? sfx_of[le_get32(&v->type)] : 0,
         .local = scope & ~SC_MOD,
     };
 }
@@ -43,9 +43,10 @@ static InspVar var_of(const Session *const S, const uint32_t id)
 static bool record_name(const Session *const S, const uint32_t id)
 {
     const Var *const v = symb_var(&S->symb, id);
-    const uint32_t scope = symb_varx(&S->symb, id)->scope;
+    const uint32_t scope = le_get32(&symb_varx(&S->symb, id)->scope);
     const uint32_t own = sc_is_proc(scope) ? blok_proc(&S->blok, scope)->name : scope;
-    const Binding *const b = v->type < ET_REC ? scop_get(&S->scop, own, v->name) : nullptr;
+    const Binding *const b =
+        le_get32(&v->type) < ET_REC ? scop_get(&S->scop, own, le_get32(&v->name)) : nullptr;
     return b && b->rec[!!(v->info & VI_ARR)];
 }
 
@@ -54,7 +55,7 @@ static bool record_name(const Session *const S, const uint32_t id)
 static bool hidden(const Session *const S, const uint32_t id)
 {
     const Var *const v = symb_var(&S->symb, id);
-    const uint8_t first = symb_text(&S->symb, v->name)[1];
+    const uint8_t first = symb_text(&S->symb, le_get32(&v->name))[1];
     return (v->info & (VI_ARR | VK_MASK)) == VK_FN || first == LOOP_NAME || first == '~' ||
            record_name(S, id);
 }
@@ -159,7 +160,8 @@ uint32_t insp_vars(const Session *const S, const uint32_t f, InspVar *const out,
     uint32_t n = insp_params(S, f, out, max);
 
     for (uint32_t id = 1; id < S->symb.nvars && n < max; id++)
-        if (symb_varx(&S->symb, id)->scope == proc && !hidden(S, id) && !is_param(S, proc, id))
+        if (le_get32(&symb_varx(&S->symb, id)->scope) == proc && !hidden(S, id) &&
+            !is_param(S, proc, id))
             out[n++] = var_of(S, id);
 
     return n;
@@ -168,7 +170,7 @@ uint32_t insp_vars(const Session *const S, const uint32_t f, InspVar *const out,
 /* Module variable id is seen in procedure proc: DIM SHARED, or SHARED there. */
 static bool seen(const Session *const S, const uint32_t proc, const uint32_t id)
 {
-    const uint32_t name = symb_var(&S->symb, id)->name;
+    const uint32_t name = le_get32(&symb_var(&S->symb, id)->name);
     const Binding *b = scop_get(&S->scop, 0, name);
 
     if (b && b->flags & BF_SHR)
@@ -189,7 +191,7 @@ uint32_t insp_shared(
     uint32_t n = 0;
 
     for (uint32_t id = 1; proc && id < S->symb.nvars && n < max; id++)
-        if (!symb_varx(&S->symb, id)->scope && !hidden(S, id) && seen(S, proc, id))
+        if (!le_get32(&symb_varx(&S->symb, id)->scope) && !hidden(S, id) && seen(S, proc, id))
             out[n++] = var_of(S, id);
 
     return n;
@@ -214,7 +216,7 @@ static uint32_t cell_type(const Var *const v)
 }
 
 /* The header an array's or a record variable's cell holds. */
-static Addr header(const Addr cell) { return ((const ArrSlot *)at(cell))->hdr; }
+static Addr header(const Addr cell) { return le_get32(&((const ArrSlot *)at(cell))->hdr); }
 
 InspValue insp_var(const Session *const S, const uint32_t f, const InspVar *const var)
 {
@@ -227,13 +229,13 @@ InspValue insp_var(const Session *const S, const uint32_t f, const InspVar *cons
         const Addr h = ref ? 0 : header(cell);
         const Addr bytes = ref ? cell : h ? arry_view(h).data : 0;
 
-        return bytes ? (InspValue){.kind = IV_RECORD, .type = v->type, .at = bytes}
+        return bytes ? (InspValue){.kind = IV_RECORD, .type = le_get32(&v->type), .at = bytes}
 
                      : (InspValue){.kind = IV_NONE};
     }
 
-    if (v->type >= ET_REC && !(v->info & VI_ARR)) /* Quickr's inline record: from its cell on */
-        return (InspValue){.kind = IV_RECORD, .type = v->type, .at = cell};
+    if (le_get32(&v->type) >= ET_REC && !(v->info & VI_ARR)) /* Quickr's inline record: from its cell on */
+        return (InspValue){.kind = IV_RECORD, .type = le_get32(&v->type), .at = cell};
 
     if (v->info & VI_ARR)
         return (InspValue){.kind = IV_ARRAY,
@@ -260,10 +262,10 @@ bool insp_is(
 {
     const Var *const v = symb_var(&S->symb, var->id);
 
-    if (sfx && sfx_type[strchr(sfx_char, sfx) - sfx_char] != v->type)
+    if (sfx && sfx_type[strchr(sfx_char, sfx) - sfx_char] != le_get32(&v->type))
         return false;
 
-    const uint8_t *const t = symb_text(&S->symb, v->name);
+    const uint8_t *const t = symb_text(&S->symb, le_get32(&v->name));
 
     if ((uint8_t)n != t[0])
         return false;
@@ -281,9 +283,9 @@ uint32_t insp_chars(
     const uint32_t room
 )
 {
-    const Desc *const s = (const Desc *)at(v->at);
-    const uint8_t *const p = v->fix ? at(v->at) : at(s->ptr);
-    const uint32_t len = v->fix ? v->fix : s->len;
+    const Desc s = v->fix ? (Desc){0} : desc_get(v->at);
+    const uint8_t *const p = v->fix ? at(v->at) : at(s.ptr);
+    const uint32_t len = v->fix ? v->fix : s.len;
 
     for (uint32_t i = 0; i < len && i < room; i++)
         d[i] = p[i] ? (char)p[i] : ' ';
@@ -298,9 +300,7 @@ char *insp_text(const Session *const S, const InspValue *const v, char *d, const
 
     switch (v->type) {
     case ET_R8: {
-        double x;
-        memcpy(&x, at(v->at), sizeof x);
-        n = dubl_fmt(x, buf);
+        n = dubl_fmt(load_cell(at(v->at)).d, buf);
         break;
     }
 
@@ -382,7 +382,9 @@ InspValue insp_field(
         };
 
     if (f->dyn)
-        return (InspValue){.kind = IV_ARRAY, .type = type, .at = ((const ArrSlot *)at(place))->hdr};
+        return (InspValue){.kind = IV_ARRAY,
+                           .type = type,
+                           .at = le_get32(&((const ArrSlot *)at(place))->hdr)};
 
     if (f->sub)
         return (InspValue){.kind = IV_RECORD, .type = type, .at = place};

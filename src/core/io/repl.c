@@ -183,8 +183,8 @@ static uint16_t source_line(Session *const S, uint16_t *const file)
     }
 
     const Line *const l = prog_line(&S->prog, S->vm.line);
-    *file = l->file;
-    return l->src;
+    *file = le_get16(&l->file);
+    return le_get16(&l->src);
 }
 
 /* "FILE:n" */
@@ -274,7 +274,7 @@ static void diagnose_run(Session *const S, const uint16_t file, const uint16_t s
     uint32_t left;
     const Stmt *const st = flow_stmtof(&S->prog, &S->allo, S->vm.line, S->vm.opip, &left);
     const uint8_t *const body = at(prog_addr(&S->prog, S->vm.line) + HDR);
-    uint32_t col = list_text(&S->comp, body, st->body == BOFF ? 0 : st->body);
+    uint32_t col = list_text(&S->comp, body, le_get32(&st->body) == BOFF ? 0 : le_get32(&st->body));
 
     while (S->cons.sbuf[col] == ' ') /* the statement's text starts after the blanks past ':' */
         col++;
@@ -324,10 +324,10 @@ static void report_qbasic(Session *const S, const uint8_t code)
             const uint32_t off = (uint32_t)(S->vm.opip - at(S->allo.cache));
             cons_hex4(&S->cons, (uint16_t)(off >> 16));
             cons_hex4(&S->cons, (uint16_t)off);
-        } else if (prog_line(&S->prog, line)->num !=
+        } else if (le_get16(&prog_line(&S->prog, line)->num) !=
                    NONUM) { /* typed lines: in line n, if numbered */
             cons_puts(&S->cons, " in line ");
-            cons_uint(&S->cons, prog_line(&S->prog, line)->num);
+            cons_uint(&S->cons, le_get16(&prog_line(&S->prog, line)->num));
         }
     }
 
@@ -361,9 +361,9 @@ static void report(Session *const S, const uint8_t code)
 
     if (code == E_BRK) {
         cons_msg(&S->cons, E_BRK); /* BREAK [IN n] */
-        if (line != DLINE && prog_line(&S->prog, line)->num != NONUM) {
+        if (line != DLINE && le_get16(&prog_line(&S->prog, line)->num) != NONUM) {
             cons_msg(&S->cons, MSG_IN);
-            cons_uint(&S->cons, prog_line(&S->prog, line)->num);
+            cons_uint(&S->cons, le_get16(&prog_line(&S->prog, line)->num));
         }
 
         return;
@@ -548,13 +548,13 @@ static void repl_warn(
 static void warn_empty(void *const ctx, const LinkEmpty *const e)
 {
     Session *const S = ctx;
-    const uint8_t *const t = symb_text(&S->symb, symb_var(&S->symb, e->var)->name);
+    const uint8_t *const t = symb_text(&S->symb, le_get32(&symb_var(&S->symb, e->var)->name));
     char name[UINT8_MAX + 3];
     memcpy(name, t + 1 + t[0], t[0]); /* as first written */
     memcpy(name + t[0], "()", 3);
     const char *const text[] = {"nothing REDIMs, assigns or passes ", name};
 
-    repl_warn(S, prog_line(&S->prog, e->line)->src, text, 2);
+    repl_warn(S, le_get16(&prog_line(&S->prog, e->line)->src), text, 2);
 }
 
 /* Is the command line at *s the option opt, a word: *s then past it and its spaces. */
@@ -1212,7 +1212,7 @@ static void read_file(
 static const uint8_t *restore(Session *const S, const uint32_t line)
 {
     S->vm.line = line;
-    const uint32_t num = prog_line(&S->prog, line)->num;
+    const uint32_t num = le_get16(&prog_line(&S->prog, line)->num);
     const uint32_t at = num != NONUM ? INT_TOKEN_SIZE : 0;
     comp_body(&S->comp, line, at);
 
@@ -1263,10 +1263,10 @@ static uint32_t guests_top(Session *const S)
 {
     const Prog *const pg = &S->prog;
 
-    for (uint32_t line = PROGBASE; prog_line(pg, line)->len; line += prog_line(pg, line)->len) {
+    for (uint32_t line = PROGBASE; le_get32(&prog_line(pg, line)->len); line += le_get32(&prog_line(pg, line)->len)) {
         const Line *const l = prog_line(pg, line);
 
-        if (l->flags & LF_TOP && guest_of(S, modu_of(&S->modu, l->file)))
+        if (l->flags & LF_TOP && guest_of(S, modu_of(&S->modu, le_get16(&l->file))))
             return line;
     }
 
@@ -1389,7 +1389,7 @@ void repl_runs(
 
     r.each = each;
     r.ctx = ctx;
-    strcpy(r.im.from, source_name(S, prog_line(&S->prog, line)->file));
+    strcpy(r.im.from, source_name(S, le_get16(&prog_line(&S->prog, line)->file)));
     bool ok;
     impt_scan(stmt, runs_name, &r, &ok);
 }
@@ -1406,7 +1406,7 @@ static void bind_imports(Session *const S, const uint32_t line, const uint8_t *c
         .where = {S->repl.file, syst_env(&S->syst, "BASICLIB"), im.from, nullptr}
     };
 
-    strcpy(im.from, source_name(S, prog_line(&S->prog, line)->file));
+    strcpy(im.from, source_name(S, le_get16(&prog_line(&S->prog, line)->file)));
     impt_line(body, bound, &im);
 }
 
@@ -1423,19 +1423,19 @@ static void redeclare(Session *const S, const uint32_t line)
 /* Past line's module: the program's end, or an LF_TOP, the next module's top. */
 static bool past_module(const Prog *const pg, const uint32_t line)
 {
-    return !prog_line(pg, line)->len || prog_line(pg, line)->flags & LF_TOP;
+    return !le_get32(&prog_line(pg, line)->len) || prog_line(pg, line)->flags & LF_TOP;
 }
 
 static uint32_t next_line(const Prog *const pg, const uint32_t line)
 {
-    return line + prog_line(pg, line)->len;
+    return line + le_get32(&prog_line(pg, line)->len);
 }
 
 /* QBasic module m's lines declared, its file's DEFtypes and OPTIONs from its first line. */
 static void declare_module(Session *const S, const uint32_t m)
 {
     const uint32_t top = modu_top_of(&S->modu, m);
-    const uint32_t from = m ? top + prog_line(&S->prog, top)->len : PROGBASE;
+    const uint32_t from = m ? top + le_get32(&prog_line(&S->prog, top)->len) : PROGBASE;
     decl_module(&S->decl, &S->scop, &S->symb, sc_module(m), top);
     S->decl.native = modu_mod(&S->modu, m)->native;
 
@@ -1539,10 +1539,10 @@ static uint32_t end_top(const Prog *const pg)
 {
     uint32_t last = 0;
 
-    for (uint32_t line = PROGBASE; prog_line(pg, line)->len; line = next_line(pg, line))
+    for (uint32_t line = PROGBASE; le_get32(&prog_line(pg, line)->len); line = next_line(pg, line))
         last = line;
 
-    return last && prog_line(pg, last)->flags & LF_TOP && !prog_line(pg, last)->file ? last : 0;
+    return last && prog_line(pg, last)->flags & LF_TOP && !le_get16(&prog_line(pg, last)->file) ? last : 0;
 }
 
 void repl_guests(Session *const S, const uint32_t from)
@@ -1590,16 +1590,16 @@ static uint32_t guests_walk(Session *const S)
     S->repl.fline = 0;
     S->repl.module = 0;
 
-    for (uint32_t line = PROGBASE; prog_line(pg, line)->len; line = next_line(pg, line)) {
+    for (uint32_t line = PROGBASE; le_get32(&prog_line(pg, line)->len); line = next_line(pg, line)) {
         const Line *const l = prog_line(pg, line);
 
         if (l->flags & LF_TOP) {
             last = line;
-            S->repl.module = l->file;
+            S->repl.module = le_get16(&l->file);
             S->repl.inproc = false;
 
-            if (l->file)
-                modu_top(&S->modu, l->file, line);
+            if (le_get16(&l->file))
+                modu_top(&S->modu, le_get16(&l->file), line);
 
             continue;
         }
@@ -1650,12 +1650,12 @@ static void cut_module(Session *const S, const uint32_t m, const bool last)
 {
     Prog *const pg = &S->prog;
     const uint32_t top = modu_top_of(&S->modu, m);
-    uint32_t end = top + prog_line(pg, top)->len;
+    uint32_t end = top + le_get32(&prog_line(pg, top)->len);
 
     while (!(prog_line(pg, end)->flags & LF_TOP)) /* one is past the last module's lines */
-        end += prog_line(pg, end)->len;
+        end += le_get32(&prog_line(pg, end)->len);
     if (last)
-        end += prog_line(pg, end)->len;
+        end += le_get32(&prog_line(pg, end)->len);
 
     prog_cut_to(pg, top, end);
 }
@@ -1673,9 +1673,9 @@ void repl_cut_module(Session *const S, const uint32_t m)
     const Prog *const pg = &S->prog;
     bool others = false; /* another QBasic module's lines after an LF_TOP */
 
-    for (uint32_t line = PROGBASE; prog_line(pg, line)->len; line += prog_line(pg, line)->len) {
+    for (uint32_t line = PROGBASE; le_get32(&prog_line(pg, line)->len); line += le_get32(&prog_line(pg, line)->len)) {
         const Line *const l = prog_line(pg, line);
-        others |= l->flags & LF_TOP && l->file && l->file != m;
+        others |= l->flags & LF_TOP && le_get16(&l->file) && le_get16(&l->file) != m;
     }
 
     cut_module(S, m, !others);
@@ -1684,11 +1684,11 @@ void repl_cut_module(Session *const S, const uint32_t m)
 /* Each LF_TOP's file its module's number, as modu_relink numbers the modules' own files. */
 static void tops_numbered(Prog *const pg, const Modu *const mu)
 {
-    for (uint32_t line = PROGBASE; prog_line(pg, line)->len; line = next_line(pg, line)) {
+    for (uint32_t line = PROGBASE; le_get32(&prog_line(pg, line)->len); line = next_line(pg, line)) {
         Line *const l = prog_line(pg, line);
 
         if (l->flags & LF_TOP)
-            l->file = (uint16_t)modu_of(mu, l->file);
+            l->file = le_mk16((uint16_t)modu_of(mu, le_get16(&l->file)));
     }
 }
 
@@ -1697,11 +1697,12 @@ static void tops_numbered(Prog *const pg, const Modu *const mu)
    A module no import reaches is dropped (modu_unreached), then the lines entered again. */
 static void walk(Session *const S, const bool lenient)
 {
-    for (uint32_t line = PROGBASE; prog_line(&S->prog, line)->len;) /* the includes' out */
+    for (uint32_t line = PROGBASE;
+         le_get32(&prog_line(&S->prog, line)->len);) /* the includes' out */
         if (prog_line(&S->prog, line)->flags & LF_INC)
             prog_cut(&S->prog, line);
         else
-            line += prog_line(&S->prog, line)->len;
+            line += le_get32(&prog_line(&S->prog, line)->len);
 
     tops_numbered(&S->prog, &S->modu);
     S->repl.lenient = lenient;
@@ -1712,13 +1713,13 @@ static void walk(Session *const S, const bool lenient)
     S->repl.inproc = false;
     uint32_t last = 0; /* the LF_TOP past the last module's lines */
 
-    for (uint32_t line = PROGBASE; prog_line(&S->prog, line)->len;) {
+    for (uint32_t line = PROGBASE; le_get32(&prog_line(&S->prog, line)->len);) {
         Line *const l = prog_line(&S->prog, line);
 
         if (l->flags & LF_TOP) {
             last = line;
-            line += l->len;
-            S->repl.module = l->file;
+            line += le_get32(&l->len);
+            S->repl.module = le_get16(&l->file);
 
             if (S->repl.module)
                 modu_top(&S->modu, S->repl.module, last);
@@ -1733,17 +1734,17 @@ static void walk(Session *const S, const bool lenient)
         }
 
         if (l->flags & LF_TEXT) { /* a text dialect's module's: its own */
-            line += l->len;
+            line += le_get32(&l->len);
             continue;
         }
 
-        l->file = (uint16_t)S->repl.module;
+        l->file = le_mk16((uint16_t)S->repl.module);
         const ModuMod *const mod = modu_mod(&S->modu, S->repl.module);
         memcpy(S->lexr.off, mod->off, sizeof S->lexr.off); /* an include's */
         const uint8_t *body = restore(S, line);
         find_imports(S, modu_module_path(&S->modu, S->repl.module));
         const uint8_t tok = comp_peek(&body);
-        line += prog_line(&S->prog, line)->len;
+        line += le_get32(&prog_line(&S->prog, line)->len);
 
         if (tok != TK_REM)
             continue;

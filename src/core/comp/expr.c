@@ -513,10 +513,11 @@ static Node *var_leaf(Comp *const C)
     const Name *const nm = symb_name(C->symb, comp_nameof(C->p));
 
     if (nm->flags & (NM_FUNC | NM_FN)) { /* in FUNCTION f, f alone is its result */
-        if (!nm->proc)
+        if (!le_get32(&nm->proc))
             return ref_undef(C);
-        if ((*comp_skipname(C->p) == '(' || nm->proc != C->proc) &&
-            !(blok_proc(C->blok, nm->proc)->flags & PF_RESARG)) { /* a record's: ref_record's */
+        if ((*comp_skipname(C->p) == '(' || le_get32(&nm->proc) != C->proc) &&
+            !(blok_proc(C->blok, le_get32(&nm->proc))->flags &
+              PF_RESARG)) { /* a record's: ref_record's */
             const uint8_t *const name = C->p;
             uint32_t idx;
             const Proc *const pr = ref_proc(C, &idx);
@@ -550,7 +551,7 @@ static Node *var_leaf(Comp *const C)
             C,
             kop,
             symb_kval(C->symb, id),
-            symb_var(C->symb, id)->type == ET_SH ? SH_SHORT : SH_NONE
+            le_get32(&symb_var(C->symb, id)->type) == ET_SH ? SH_SHORT : SH_NONE
         );
 
     Node *const i = ast_new(C->ast, N_VAR);

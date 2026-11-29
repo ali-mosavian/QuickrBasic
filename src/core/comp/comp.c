@@ -485,7 +485,7 @@ bool comp_param(Comp *const C, const uint32_t name, const uint8_t array, uint32_
         const uint32_t v = p->params[i].var;
         const Var *const var = symb_var(C->symb, v);
 
-        if (var->name == name && !((var->info ^ array) & VI_ARR)) {
+        if (le_get32(&var->name) == name && !((var->info ^ array) & VI_ARR)) {
             *id = v;
             return true;
         }
@@ -502,8 +502,8 @@ static uint32_t comp_module_var(Comp *const C, const uint32_t name, const Bindin
     if (!b || !(b->flags & BF_IMP))
         return name;
 
-    const uint32_t to = *symb_alias(C->symb, name) & ~BIND_STAR;
-    C->scope = sc_module(symb_name(C->symb, to)->module);
+    const uint32_t to = le_get32(symb_alias(C->symb, name)) & ~BIND_STAR;
+    C->scope = (sc_module(le_get16(&symb_name(C->symb, to)->module)));
     return to;
 }
 
@@ -534,8 +534,8 @@ uint32_t comp_scope(Comp *const C, const uint32_t name)
 
 uint16_t comp_fix(const Comp *const C, const uint32_t id, const bool array)
 {
-    const uint32_t name = symb_var(C->symb, id)->name;
-    const uint32_t module = sc_module(symb_name(C->symb, name)->module);
+    const uint32_t name = le_get32(&symb_var(C->symb, id)->name);
+    const uint32_t module = sc_module(le_get16(&symb_name(C->symb, name)->module));
 
     if (module == C->module)
         return scop_fix(C->scop, name, array);
@@ -651,8 +651,9 @@ static void mapstmt(Comp *const C, const uint32_t bodyoff)
         return;
     }
 
-    *(Stmt *)e = (Stmt){.body = bodyoff,
-                        .code = (uint32_t)(C->code->out - C->code->buf)}; /* packed: any address */
+    *(Stmt *)e =
+        (Stmt){.body = le_mk32(bodyoff),
+               .code = le_mk32((uint32_t)(C->code->out - C->code->buf))}; /* packed: any address */
     C->code->lim = e - COMP_TAIL;
     C->nstmt++;
 }
@@ -883,8 +884,8 @@ static void ended(Comp *const C)
     comp_flush(C);
 
     if (C->code->full) { /* cm_om: the code is full, its last op cut short: from its statement */
-        C->code->out =
-            C->code->buf + (C->nstmt ? ((const Stmt *)C->map)[-(int32_t)C->nstmt].code : 0);
+        C->code->out = C->code->buf +
+                       (C->nstmt ? le_get32(&((const Stmt *)C->map)[-(int32_t)C->nstmt].code) : 0);
         fault_throw(C->fault, E_OM);
     }
 
@@ -977,7 +978,7 @@ Status comp_text(Comp *const C, const uint8_t *const body)
 void comp_memo_on(Comp *const C)
 {
     if (!C->memo)
-        C->memo = pmem_resize(nullptr, NMEMO * sizeof *C->memo);
+        C->memo = pmem_priv_resize(nullptr, NMEMO * sizeof *C->memo);
     if (!C->memo)
         fault_error(C->fault, E_OM);
 
@@ -986,7 +987,7 @@ void comp_memo_on(Comp *const C)
 
 void comp_memo_off(Comp *const C)
 {
-    pmem_free(C->memo);
+    pmem_priv_free(C->memo);
     C->memo = nullptr;
 }
 
@@ -1003,7 +1004,8 @@ void comp_proc(Comp *const C, const uint32_t proc)
 
 uint32_t comp_module(const Comp *const C, const uint32_t line)
 {
-    return line == DLINE ? 0 : sc_module(modu_of(C->modu, prog_line(C->prog, line)->file));
+    return line == DLINE ? 0
+                         : sc_module(modu_of(C->modu, le_get16(&prog_line(C->prog, line)->file)));
 }
 
 Status comp_line(Comp *const C)
@@ -1181,15 +1183,16 @@ static void frame_shape(Comp *const C, const uint32_t id, const uint32_t dims, c
 {
     FrameArr *const fa = symb_farr(C->symb, id);
 
-    if (!symb_is_local(C->symb, id) || fa->shape == FARR_NEVER)
+    if (!symb_is_local(C->symb, id) || le_get32(&fa->shape) == FARR_NEVER)
         return;
 
-    const uint32_t old = fa->shape & 0xFFFFFF;
+    const uint32_t old = le_get32(&fa->shape) & 0xFFFFFF;
 
-    if (C->redim || !elems || dims > 0xFF || (fa->shape && fa->shape >> 24 != dims))
-        fa->shape = FARR_NEVER;
+    if (C->redim || !elems || dims > 0xFF ||
+        (le_get32(&fa->shape) && le_get32(&fa->shape) >> 24 != dims))
+        fa->shape = le_mk32(FARR_NEVER);
     else
-        fa->shape = dims << 24 | (elems > old ? elems : old);
+        fa->shape = le_mk32(dims << 24 | (elems > old ? elems : old));
 }
 
 /* DIM's array id: ( subscripts ), the mask as 2 INTs, its id, the count, CALL DIM. A STATIC's
@@ -1218,7 +1221,7 @@ void comp_astype(Comp *const C)
     C->p = p + 1;
 
     if (p[1] == M_VAR) { /* AS a TYPE; the line checked alone: one declared */
-        if (C->check && !symb_name(C->symb, comp_nameof(p + 1))->rec)
+        if (C->check && !le_get32(&symb_name(C->symb, comp_nameof(p + 1))->rec))
             synerr(C);
 
         C->p = decl_item(p + 1);

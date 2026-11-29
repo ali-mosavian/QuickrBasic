@@ -15,37 +15,38 @@ void frame_layout(Symb *const sy, const Decl *const d, Proc *const p, const uint
 {
     uint32_t cells = 0;
 
-    for (uint32_t id = symb_first_local(sy, proc); id; id = symb_varx(sy, id)->nloc)
+    for (uint32_t id = symb_first_local(sy, proc); id; id = le_get32(&symb_varx(sy, id)->nloc))
         cells += symb_is_local(sy, id);
 
     uint32_t k = cells; /* the list is newest first: the newest has the deepest cell */
 
-    for (uint32_t id = symb_first_local(sy, proc); id; id = symb_varx(sy, id)->nloc) {
+    for (uint32_t id = symb_first_local(sy, proc); id; id = le_get32(&symb_varx(sy, id)->nloc)) {
         if (!symb_is_local(sy, id))
             continue;
 
-        *symb_loc(sy, id) = loc_frame(-(int32_t)(sizeof(Cell) * k--));
+        symb_set_loc(sy, id, loc_frame(-(int32_t)(sizeof(Cell) * k--)));
     }
 
     uint32_t bytes = 0;
 
-    for (uint32_t id = symb_first_local(sy, proc); id; id = symb_varx(sy, id)->nloc) {
+    for (uint32_t id = symb_first_local(sy, proc); id; id = le_get32(&symb_varx(sy, id)->nloc)) {
         FrameArr *const fa = symb_farr(sy, id);
-        fa->at = 0;
+        fa->at = le_mk32((uint32_t)(0));
 
-        if (!fa->shape || fa->shape == FARR_NEVER || !symb_is_local(sy, id))
+        if (!le_get32(&fa->shape) || le_get32(&fa->shape) == FARR_NEVER || !symb_is_local(sy, id))
             continue;
 
-        const uint64_t data = (uint64_t)(fa->shape & 0xFFFFFF) * arry_elem_size(sy, d, id);
+        const uint64_t data =
+            (uint64_t)(le_get32(&fa->shape) & 0xFFFFFF) * arry_elem_size(sy, d, id);
         const uint32_t size =
-            arry_frame_hdr((uint8_t)(fa->shape >> 24)) + (uint32_t)((data + 7) & ~7ull);
+            arry_frame_hdr((uint8_t)(le_get32(&fa->shape) >> 24)) + (uint32_t)((data + 7) & ~7ull);
 
         if (data > FRAME_ARRAYS || bytes + size > FRAME_ARRAYS)
             continue;
 
         bytes += size;
         cells += size / sizeof(Cell);
-        fa->at = -(int32_t)(cells * sizeof(Cell));
+        fa->at = le_mk32((uint32_t)(-(int32_t)(cells * sizeof(Cell))));
     }
 
     p->nframe = cells;

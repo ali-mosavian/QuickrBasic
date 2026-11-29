@@ -42,7 +42,7 @@ void prog_copy(Prog *const pg, const uint32_t dst, const uint32_t src, const uin
     memmove(at(pg->base + dst), at(pg->base + src), len);
 }
 
-void prog_terminate(Prog *const pg) { prog_line(pg, pg->end)->len = 0; }
+void prog_terminate(Prog *const pg) { prog_line(pg, pg->end)->len = le_mk32(0); }
 
 /* The first line numbered num from l on, before the first numbered more when sorted; else that
    place. */
@@ -54,8 +54,10 @@ static bool prog_find_from(
     uint32_t *const line
 )
 {
-    for (const Line *p; (p = prog_line(pg, l))->len && (!sorted || num >= p->num); l += p->len)
-        if (p->num == num) {
+    for (const Line *p;
+         le_get32(&(p = prog_line(pg, l))->len) && (!sorted || num >= le_get16(&p->num));
+         l += le_get32(&p->len))
+        if (le_get16(&p->num) == num) {
             *line = l;
             return true;
         }
@@ -79,7 +81,7 @@ bool prog_find(
     if (prog_find_from(pg, PROGBASE, num, false, line))
         return true;
 
-    const bool from_cursor = cursor && num >= prog_line(pg, cursor)->num;
+    const bool from_cursor = cursor && num >= le_get16(&prog_line(pg, cursor)->num);
     return prog_find_from(pg, from_cursor ? cursor : PROGBASE, num, true, line);
 }
 
@@ -95,12 +97,12 @@ static void prog_fill(
 )
 {
     *prog_line(pg, line) = (Line){
-        .len = size,
-        .num = num,
+        .len = le_mk32(size),
+        .num = le_mk16(num),
         .flags = pg->add_flags,
-        .pre = pg->pre_len,
-        .src = pg->add_src,
-        .file = pg->add_file,
+        .pre = le_mk32(pg->pre_len),
+        .src = le_mk16(pg->add_src),
+        .file = le_mk16(pg->add_file),
     };
 
     uint8_t *const d = at(prog_addr(pg, line + HDR));
@@ -131,7 +133,8 @@ uint32_t prog_modules(const Prog *const pg)
 {
     uint32_t tops = 0;
 
-    for (uint32_t line = PROGBASE; prog_line(pg, line)->len; line += prog_line(pg, line)->len)
+    for (uint32_t line = PROGBASE; le_get32(&prog_line(pg, line)->len);
+         line += le_get32(&prog_line(pg, line)->len))
         tops += prog_line(pg, line)->flags & LF_TOP ? 1 : 0;
 
     return tops ? tops : 1;
@@ -146,7 +149,7 @@ void prog_cut_to(Prog *const pg, const uint32_t line, const uint32_t end)
 
 uint32_t prog_cut(Prog *const pg, const uint32_t line)
 {
-    const uint32_t size = prog_line(pg, line)->len;
+    const uint32_t size = le_get32(&prog_line(pg, line)->len);
     prog_cut_to(pg, line, line + size);
     return size;
 }
@@ -243,8 +246,8 @@ uint32_t prog_lineof_from(
 {
     uint32_t line = from;
 
-    while (pos >= line + prog_line(pg, line)->len)
-        line += prog_line(pg, line)->len;
+    while (pos >= line + le_get32(&prog_line(pg, line)->len))
+        line += le_get32(&prog_line(pg, line)->len);
 
     *off = pos - line - HDR;
     return line;
@@ -257,10 +260,10 @@ uint32_t prog_origin(const Prog *const pg, const uint32_t rec)
     if ((copy->flags & (LF_TEXT | LF_INC)) != (LF_TEXT | LF_INC))
         return rec;
 
-    for (uint32_t r = PROGBASE; prog_line(pg, r)->len; r += prog_line(pg, r)->len) {
+    for (uint32_t r = PROGBASE; le_get32(&prog_line(pg, r)->len); r += le_get32(&prog_line(pg, r)->len)) {
         const Line *const l = prog_line(pg, r);
 
-        if (!(l->flags & LF_INC) && l->file == copy->file && l->src == copy->src)
+        if (!(l->flags & LF_INC) && le_get16(&l->file) == le_get16(&copy->file) && le_get16(&l->src) == le_get16(&copy->src))
             return r;
     }
 
@@ -274,10 +277,10 @@ void prog_marks(Prog *const pg, const uint32_t rec)
     if (!(l->flags & LF_TEXT))
         return;
 
-    for (uint32_t r = PROGBASE; prog_line(pg, r)->len; r += prog_line(pg, r)->len) {
+    for (uint32_t r = PROGBASE; le_get32(&prog_line(pg, r)->len); r += le_get32(&prog_line(pg, r)->len)) {
         Line *const copy = prog_line(pg, r);
 
-        if (copy->flags & LF_INC && copy->file == l->file && copy->src == l->src)
+        if (copy->flags & LF_INC && le_get16(&copy->file) == le_get16(&l->file) && le_get16(&copy->src) == le_get16(&l->src))
             copy->flags = (uint8_t)((copy->flags & ~LF_BP) | (l->flags & LF_BP));
     }
 }

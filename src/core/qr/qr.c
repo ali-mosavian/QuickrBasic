@@ -195,7 +195,7 @@ static uint32_t qr_module(Session *const S, QProg *const p, QMem *const m, const
 
 bool qr_text(const Line *const l, const uint32_t file)
 {
-    return (l->flags & (LF_TEXT | LF_INC)) == LF_TEXT && l->file == file;
+    return (l->flags & (LF_TEXT | LF_INC)) == LF_TEXT && le_get16(&l->file) == file;
 }
 
 /* The store's lines of file file before record upto, a new module of p at path: each's text
@@ -213,9 +213,9 @@ static uint32_t qr_copy_lines(
     const uint32_t k = qr_newmod(p, m, path);
     uint32_t cap = p->src.nlines, src = 1;
 
-    for (uint32_t rec = PROGBASE; rec < upto && prog_line(pg, rec)->len;
+    for (uint32_t rec = PROGBASE; rec < upto && le_get32(&prog_line(pg, rec)->len);
 
-         rec += prog_line(pg, rec)->len) {
+         rec += le_get32(&prog_line(pg, rec)->len)) {
         Line *const l = prog_line(pg, rec);
 
         if (!qr_text(l, file))
@@ -225,7 +225,7 @@ static uint32_t qr_copy_lines(
         const uint32_t n = (uint32_t)strlen(body);
         char *const text = qast_alloc(m, n + 1);
         memcpy(text, body, n);
-        l->src = (uint16_t)src;
+        l->src = le_mk16((uint16_t)src);
         qr_addline(
             p,
             m,
@@ -350,7 +350,7 @@ uint16_t qr_read(Session *const S, const char *const path, const uint16_t file)
 /* The store's first LF_TOP: its QBasic modules' lines from there, after the Quickr ones; 0 none. */
 static uint32_t qr_first_top(const Prog *const pg)
 {
-    for (uint32_t rec = PROGBASE; prog_line(pg, rec)->len; rec += prog_line(pg, rec)->len)
+    for (uint32_t rec = PROGBASE; le_get32(&prog_line(pg, rec)->len); rec += le_get32(&prog_line(pg, rec)->len))
         if (prog_line(pg, rec)->flags & LF_TOP)
             return rec;
 
@@ -396,7 +396,7 @@ static uint32_t qr_guest_qbmod(const QrLoad *const L, const char *const path)
     const ModuMod *const mod = modu_mod(mu, mm);
     const uint32_t k = qr_qbmod(L->p, L->m, path);
     L->p->mods[k].modu = mm;
-    L->p->mods[k].start = mod->top + prog_line(&L->S->prog, mod->top)->len;
+    L->p->mods[k].start = mod->top + le_get32(&prog_line(&L->S->prog, mod->top)->len);
     return k;
 }
 
@@ -651,7 +651,7 @@ static void qr_starts(Session *const S, QProg *const p)
             continue;
 
         const uint32_t top = modu_top_of(&S->modu, mod->modu);
-        mod->start = top + prog_line(&S->prog, top)->len;
+        mod->start = top + le_get32(&prog_line(&S->prog, top)->len);
     }
 }
 
@@ -751,7 +751,7 @@ static uint32_t qr_copy(Session *const S, QProg *const p, QMem *const m, uint32_
     const Line *const from = ln.at ? prog_line(&S->prog, ln.at) : nullptr;
     S->prog.add_flags = LF_TEXT | LF_INC | (from ? from->flags & LF_BP : 0);
     S->prog.add_src = ln.src;
-    S->prog.add_file = from ? from->file : ln.mod; /* prog_origin finds its line by these */
+    S->prog.add_file = from ? le_get16(&from->file) : ln.mod; /* prog_origin finds its line by these */
     ln.at = prog_at(&S->prog);
     prog_add(&S->prog, NONUM, (const uint8_t *)ln.text, ln.len + 1);
     S->prog.add_flags = 0;
@@ -893,9 +893,9 @@ void qr_report(Session *const S, const uint8_t code)
     Cons *const co = &S->cons;
     const Line *const l = prog_line(&S->prog, S->vm.line);
     const char *const text = (const char *)at(prog_addr(&S->prog, S->vm.line) + HDR);
-    cons_puts(co, modu_path(&S->modu, l->file));
+    cons_puts(co, modu_path(&S->modu, le_get16(&l->file)));
     cons_putc(co, ':');
-    cons_uint(co, l->src);
+    cons_uint(co, le_get16(&l->src));
     cons_puts(co, ": ");
     cons_puts(co, qr_message(S, code));
     cons_nl(co);
@@ -909,11 +909,11 @@ void qr_report(Session *const S, const uint8_t code)
 /* The run's own lines out of the store: a build's. */
 static void qr_unrun(Prog *const pg)
 {
-    for (uint32_t rec = PROGBASE; prog_line(pg, rec)->len;)
+    for (uint32_t rec = PROGBASE; le_get32(&prog_line(pg, rec)->len);)
         if ((prog_line(pg, rec)->flags & (LF_TEXT | LF_INC)) == (LF_TEXT | LF_INC))
             prog_cut(pg, rec);
         else
-            rec += prog_line(pg, rec)->len;
+            rec += le_get32(&prog_line(pg, rec)->len);
 }
 
 /* Module d's lines out of the store, those of the files after it a number down, a QBasic
@@ -925,18 +925,18 @@ static void qr_drop(Session *const S, const uint32_t d, const bool qbasic)
     if (qbasic)
         repl_cut_module(S, d);
 
-    for (uint32_t rec = PROGBASE; prog_line(pg, rec)->len;) {
+    for (uint32_t rec = PROGBASE; le_get32(&prog_line(pg, rec)->len);) {
         Line *const l = prog_line(pg, rec);
 
-        if (l->flags & LF_TEXT && l->file == d) {
+        if (l->flags & LF_TEXT && le_get16(&l->file) == d) {
             prog_cut(pg, rec);
             continue;
         }
 
-        if (l->file > d)
-            l->file--;
+        if (le_get16(&l->file) > d)
+            l->file = le_mk16(le_get16(&l->file) - 1);
 
-        rec += l->len;
+        rec += le_get32(&l->len);
     }
 
     modu_drop(&S->modu, d);
@@ -953,13 +953,13 @@ static uint8_t *qr_stored(Session *const S, QMem *const m)
     const uint32_t n = modu_count(&S->modu);
     uint8_t *const held = qast_alloc(m, n);
 
-    for (uint32_t rec = PROGBASE; prog_line(pg, rec)->len; rec += prog_line(pg, rec)->len) {
+    for (uint32_t rec = PROGBASE; le_get32(&prog_line(pg, rec)->len); rec += le_get32(&prog_line(pg, rec)->len)) {
         const Line *const l = prog_line(pg, rec);
 
-        if (l->flags & LF_TOP && l->file && l->file < n)
-            held[l->file] = QR_TOP;
-        else if (qr_text(l, l->file) && l->file < n)
-            held[l->file] = QR_LINES;
+        if (l->flags & LF_TOP && le_get16(&l->file) && le_get16(&l->file) < n)
+            held[le_get16(&l->file)] = QR_TOP;
+        else if (qr_text(l, le_get16(&l->file)) && le_get16(&l->file) < n)
+            held[le_get16(&l->file)] = QR_LINES;
     }
 
     return held;
@@ -1438,7 +1438,7 @@ static void qr_guest_start(Session *const S, QrGuests *const G)
         const uint32_t k = p->nmods;
         qr_gather(S, p, m, mod->file, modu_module_path(&S->modu, mm));
         p->mods[k].modu = mm;
-        p->mods[k].start = mod->top + prog_line(&S->prog, mod->top)->len;
+        p->mods[k].start = mod->top + le_get32(&prog_line(&S->prog, mod->top)->len);
     }
 
     const QrLoad L = {S, p, m, .guest = true};
@@ -1545,7 +1545,7 @@ QrState *qr_state(Session *const S)
         fault_error(&S->fault, E_OM);
     if (!q->guests.emit) { /* new */
         qr_guest_init(&q->guests, &S->dbug.emit);
-        arena_init(&q->lits, QR_LITS_CHUNK);
+        arena_init_dos(&q->lits, QR_LITS_CHUNK); /* S.LD.TXT has their Addrs */
     }
 
     return q;
@@ -1742,7 +1742,7 @@ bool qr_syntax(Session *const S, const uint32_t rec, DialErr *const e)
     arena_init(&m.arena, QR_CHUNK);
     QProg p = qr_loose(&m);
 
-    qr_lines(S, &p, &m, prog_line(&S->prog, rec)->file);
+    qr_lines(S, &p, &m, le_get16(&prog_line(&S->prog, rec)->file));
     bool found = false;
 
     for (uint32_t i = 0; !found && i < p.errs.n; i++)

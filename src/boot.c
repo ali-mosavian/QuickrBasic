@@ -104,8 +104,8 @@ void boot(Session *const S, const FrontEnd *const fe)
         fe->regions(S); /* the variables, names last: they grow while code holds their cells */
     symb_new(&S->symb, &S->allo, &S->fault);
     S->vm.ftop = S->vm.frames;
-    prog_line(&S->prog, DLINE)->len = 0; /* the direct line: len 0, num FF00h */
-    prog_line(&S->prog, DLINE)->num = 0xFF00;
+    prog_line(&S->prog, DLINE)->len = le_mk32(0); /* the direct line: len 0, num FF00h */
+    prog_line(&S->prog, DLINE)->num = le_mk16(0xFF00);
     S->rndm.seed = RNDM_SEED0; /* QBasic's first seed */
     fmth_init();
     psys_init(&S->vm.stop, SF_BRK);

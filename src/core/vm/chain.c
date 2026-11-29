@@ -47,7 +47,7 @@ static uint8_t kind_of(Symb *const sy, Fault *const f, const uint32_t id)
 {
     const Var *const v = symb_var(sy, id);
 
-    if (v->type >= ET_REC)
+    if (le_get32(&v->type) >= ET_REC)
         fault_error(f, E_TM);
 
     return v->info & KIND_MASK;
@@ -62,7 +62,7 @@ static uint32_t elem_count(const ArrayHdr *const a)
     uint32_t n = 1;
 
     for (uint32_t i = 0; i < a->dims; i++)
-        n *= a->count[i];
+        n *= le_get32(&a->count[i]);
 
     return n;
 }
@@ -89,7 +89,7 @@ static void put_string(Chai *const ch, Fault *const f, const Addr desc)
 
 static void put_array(Session *const S, const uint32_t id)
 {
-    const Addr hdr = arry_slot(&S->arry, id)->hdr;
+    const Addr hdr = le_get32(&arry_slot(&S->arry, id)->hdr);
     const uint8_t dims = hdr ? ((const ArrayHdr *)at(hdr))->dims : 0;
     put(&S->chai, &S->fault, &dims, 1);
 
@@ -105,9 +105,9 @@ static void put_array(Session *const S, const uint32_t id)
 
     if (is_string(kind_of(&S->symb, &S->fault, id)))
         for (uint32_t i = 0; i < n; i++)
-            put_string(&S->chai, &S->fault, a->data + i * DSZ);
+            put_string(&S->chai, &S->fault, le_get32(&a->data) + i * DSZ);
     else
-        put(&S->chai, &S->fault, at(a->data), arry_esize(&S->arry, id) * n);
+        put(&S->chai, &S->fault, at(le_get32(&a->data)), arry_esize(&S->arry, id) * n);
 }
 
 /* COMMON's variables' values to the buffer. Out of memory: more than it holds. */
@@ -156,7 +156,7 @@ static void get_string(Strg *const sg, const uint8_t **const p, const Addr desc)
 
     const Desc s = {.len = len, .ptr = chars};
 
-    memcpy(at(desc), &s, DSZ);
+    desc_put(desc, s);
 }
 
 static void get_array(Session *const S, const uint8_t **const p, const uint32_t id)
@@ -166,7 +166,7 @@ static void get_array(Session *const S, const uint8_t **const p, const uint32_t 
 
     if (!dims)
         return;
-    if (arry_slot(&S->arry, id)->hdr)
+    if (le_get32(&arry_slot(&S->arry, id)->hdr))
         arry_free(&S->arry, arry_slot(&S->arry, id));
 
     get(p, S->arry.counts, dims * sizeof S->arry.counts[0]);
@@ -177,9 +177,9 @@ static void get_array(Session *const S, const uint8_t **const p, const uint32_t 
 
     if (is_string(kind_of(&S->symb, &S->fault, id)))
         for (uint32_t i = 0; i < n; i++)
-            get_string(&S->strg, p, a->data + i * DSZ);
+            get_string(&S->strg, p, le_get32(&a->data) + i * DSZ);
     else
-        get(p, at(a->data), arry_esize(&S->arry, id) * n);
+        get(p, at(le_get32(&a->data)), arry_esize(&S->arry, id) * n);
 }
 
 /* COMMON's variable ( id -- ): named, for a CHAIN; CHAIN's next value, if any, stored in it.
@@ -264,7 +264,7 @@ void chai_chain(Session *const S)
     if (S->repl.batch)
         link_final(&S->comp);
 
-    if (!prog_line(&S->prog, PROGBASE)->len)
+    if (!le_get32(&prog_line(&S->prog, PROGBASE)->len))
         flow_end(S);
 
     stmt_rungo(S, PROGBASE);

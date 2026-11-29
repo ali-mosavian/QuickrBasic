@@ -192,7 +192,7 @@ static void run(void *const ctx, const uint32_t module)
 
     Node *const n = comp_xop(C, X_IMPORT);
     comp_dword(n, module);
-    comp_dword(n, top + prog_line(C->prog, top)->len);
+    comp_dword(n, top + le_get32(&prog_line(C->prog, top)->len));
 }
 
 void impt_compile(Comp *const C)

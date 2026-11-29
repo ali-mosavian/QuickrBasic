@@ -57,7 +57,7 @@ static void scan(HelpDoc *const d, const bool fill, uint16_t *const lines, uint1
 bool hdoc_load(HelpDoc *const d, const uint8_t *const text, const uint32_t len)
 {
     *d = (HelpDoc){};
-    d->text = pmem_resize(nullptr, len + 1);
+    d->text = pmem_priv_resize(nullptr, len + 1);
 
     if (!d->text)
         return false;
@@ -70,8 +70,8 @@ bool hdoc_load(HelpDoc *const d, const uint8_t *const text, const uint32_t len)
 
     uint16_t lines, links;
     scan(d, false, &lines, &links);
-    d->line = pmem_resize(nullptr, (lines + 1u) * sizeof *d->line);
-    d->link = pmem_resize(nullptr, (links + 1u) * sizeof *d->link);
+    d->line = pmem_priv_resize(nullptr, (lines + 1u) * sizeof *d->line);
+    d->link = pmem_priv_resize(nullptr, (links + 1u) * sizeof *d->link);
 
     if (!d->line || !d->link) {
         hdoc_free(d);
@@ -84,9 +84,9 @@ bool hdoc_load(HelpDoc *const d, const uint8_t *const text, const uint32_t len)
 
 void hdoc_free(HelpDoc *const d)
 {
-    pmem_free(d->text);
-    pmem_free(d->line);
-    pmem_free(d->link);
+    pmem_priv_free(d->text);
+    pmem_priv_free(d->line);
+    pmem_priv_free(d->link);
     *d = (HelpDoc){};
 }
 

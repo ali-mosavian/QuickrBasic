@@ -350,7 +350,7 @@ uint32_t dubl_fmtf(const Sngl v, uint8_t *const out)
 /* ---- loads and stores ----------------------------------------------------------------------- */
 
 static Cell cell_at(const Addr a) { return load_cell(at(a)); }
-static void cell_put(const Addr a, const Cell c) { store_cell(at(a), c); }
+static void cell_store(const Addr a, const Cell c) { store_cell(at(a), c); }
 
 void dubl_ldv(Session *const S) { hot_op(S, hot_d_ld_v); }
 void dubl_stv(Session *const S) { hot_op(S, hot_d_st_v); }
@@ -368,7 +368,7 @@ void dubl_sta1(Session *const S)
 {
     const Cell d = exec_pop(&S->vm);
     const int32_t i = exec_popi(&S->vm);
-    cell_put(exec_elem1(S, i, 8, false), d);
+    cell_store(exec_elem1(S, i, 8, false), d);
 }
 
 void dubl_lda1f(Session *const S)
@@ -379,13 +379,13 @@ void dubl_lda1f(Session *const S)
 void dubl_sta1f(Session *const S)
 {
     const Cell d = exec_pop(&S->vm);
-    cell_put(exec_elem1(S, exec_popi(&S->vm), 8, true), d);
+    cell_store(exec_elem1(S, exec_popi(&S->vm), 8, true), d);
 }
 
 void dubl_sta(Session *const S)
 {
     const Cell d = exec_pop(&S->vm);
-    cell_put(exec_elem(&S->arry, &S->vm), d);
+    cell_store(exec_elem(&S->arry, &S->vm), d);
 }
 
 /* ---- arithmetic ----------------------------------------------------------------------------- */
@@ -403,8 +403,8 @@ void dubl_tof(Session *const S) { hot_op(S, hot_d_tof); }
 
 void dubl_toi(Session *const S)
 {
-    const int64_t v = pfpu_rint64(val(S->vm.sp->raw)); /* INT64_MIN past the range */
-    S->vm.sp->raw = (uint64_t)v;
+    const int64_t v = pfpu_rint64(val(cell_raw(S->vm.sp))); /* INT64_MIN past the range */
+    cell_set_raw(S->vm.sp, (uint64_t)v);
 
     if (v != (int32_t)v)
         repl_error(S, E_OV);
@@ -441,39 +441,42 @@ static uint64_t round_whole(uint64_t u, const bool down)
 void dubl_fn(Session *const S)
 {
     const uint8_t k = exec_u8(&S->vm);
-    Cell *const c = S->vm.sp;
+    DCell *const top = S->vm.sp;
+    Cell c = cell_get(top);
 
     switch (k) {
     case DF_ABS:
-        c->raw &= ~DBL_SIGN;
+        c.raw &= ~DBL_SIGN;
         break;
 
     case DF_SGN:
-        c->i = c->d > 0 ? 1 : c->d < 0 ? -1 : 0;
+        cell_set_i(top, c.d > 0 ? 1 : c.d < 0 ? -1 : 0);
         return; /* NaN 0 */
     case DF_INT:
-        c->raw = round_whole(c->raw, true);
+        c.raw = round_whole(c.raw, true);
         break;
 
     case DF_FIX:
-        c->raw = round_whole(c->raw, false);
+        c.raw = round_whole(c.raw, false);
         break;
 
     case DF_SQR:
-        dubl_status(&S->fault, pfpu_dfn(PF_SQR, c->d, &c->d));
+        dubl_status(&S->fault, pfpu_dfn(PF_SQR, c.d, &c.d));
+        cell_put(top, c);
         return;
 
     case DF_EXP:
-        dubl_status(&S->fault, pfpu_dfn(PF_EXP, c->d, &c->d));
+        dubl_status(&S->fault, pfpu_dfn(PF_EXP, c.d, &c.d));
+        cell_put(top, c);
         return;
 
     case DF_CEIL:
-        c->raw = negated(round_whole(negated(c->raw), true));
+        c.raw = negated(round_whole(negated(c.raw), true));
         break;
 
     case DF_ROUND:
-        c->d += 0.5;
-        c->raw = round_whole(c->raw, true);
+        c.d += 0.5;
+        c.raw = round_whole(c.raw, true);
         break;
 
     default: {
@@ -485,11 +488,12 @@ void dubl_fn(Session *const S)
             [DF_LOG] = PF_LOG
         };
 
-        dubl_status(&S->fault, pfpu_dfn(pf[k], c->d, &c->d));
+        dubl_status(&S->fault, pfpu_dfn(pf[k], c.d, &c.d));
     }
     }
 
-    dubl_check(&S->fault, c);
+    cell_put(top, c);
+    dubl_check(&S->fault, &c);
 }
 
 /* a op'd as D.ADD .. D.DIV: Overflow when not finite. */
@@ -503,7 +507,7 @@ static double checked(Fault *const f, const double d)
 
 void dubl_atan2(Session *const S)
 {
-    const double x = exec_popd(&S->vm), y = S->vm.sp->d, pi = 3.141592653589793;
+    const double x = exec_popd(&S->vm), y = cell_d(S->vm.sp), pi = 3.141592653589793;
     double r = 0;
 
     if (x > 0 || x < 0) { /* not NaN */
@@ -516,20 +520,22 @@ void dubl_atan2(Session *const S)
     else if (y < 0)
         r = -pi / 2;
 
-    S->vm.sp->d = r;
+    cell_set_d(S->vm.sp, r);
 }
 
 void dubl_lerp(Session *const S)
 {
-    const double t = exec_popd(&S->vm), b = exec_popd(&S->vm), a = S->vm.sp->d;
+    const double t = exec_popd(&S->vm), b = exec_popd(&S->vm), a = cell_d(S->vm.sp);
     Fault *const f = &S->fault;
-    S->vm.sp->d = checked(f, a + checked(f, checked(f, b - a) * t));
+    cell_set_d(S->vm.sp, checked(f, a + checked(f, checked(f, b - a) * t)));
 }
 
 void dubl_pow(Session *const S)
 {
     const double b = exec_popd(&S->vm);
-    dubl_status(&S->fault, pfpu_dpow(S->vm.sp->d, b, &S->vm.sp->d));
+    double r = cell_d(S->vm.sp);
+    dubl_status(&S->fault, pfpu_dpow(cell_d(S->vm.sp), b, &r));
+    cell_set_d(S->vm.sp, r);
 }
 
 void dubl_print(Session *const S)

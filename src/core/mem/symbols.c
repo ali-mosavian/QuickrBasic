@@ -56,7 +56,7 @@ enum {
 #define U64(c) U16(c), U16(c + 16), U16(c + 32), U16(c + 48)
 static const uint8_t up[256] = {U64(0), U64(64), U64(128), U64(192)};
 
-static uint32_t *symb_name_next(const Symb *const sy) { return (uint32_t *)at(sy->names.at[1]); }
+static Le32 *symb_name_next(const Symb *const sy) { return (Le32 *)at(sy->names.at[1]); }
 
 /* The variables' block moved or grew: vt by the cells' move. */
 static void symb_vars_moved(Table *const t, const Addr old)
@@ -69,8 +69,8 @@ static void symb_vars_moved(Table *const t, const Addr old)
     for (uint32_t id = 1; id < sy->nvars; id++) {
         Var *const v = symb_var(sy, id);
 
-        if (v->vt)
-            v->vt += delta;
+        if (le_get32(&v->vt))
+            v->vt = le_mk32(le_get32(&v->vt) + delta);
     }
 }
 
@@ -110,7 +110,7 @@ void symb_clear(Symb *const sy)
     memset(at(sy->vars.at[0]), 0, sy->vars.cap * sizeof(Cell));
 
     for (uint32_t id = 0; id < sy->nvars; id++) {
-        symb_var(sy, id)->vt = symb_cell(sy, id);
+        symb_var(sy, id)->vt = le_mk32(symb_cell(sy, id));
     }
 }
 
@@ -161,8 +161,9 @@ uint32_t symb_look_name(
 {
     for (uint32_t id = sy->nhead[symb_name_hash(module, text, len)]; id;
 
-         id = symb_name_next(sy)[id])
-        if (symb_name(sy, id)->module == module && symb_spells(symb_text(sy, id), text, len))
+         id = le_get32(&symb_name_next(sy)[id]))
+        if (le_get16(&symb_name(sy, id)->module) == module &&
+            symb_spells(symb_text(sy, id), text, len))
             return id;
 
     return 0;
@@ -187,9 +188,9 @@ uint32_t symb_find_name(
         fault_error(sy->fault, E_OM);
 
     Name *const n = symb_name(sy, id);
-    *n = (Name){.text = sy->text_free, .module = (uint16_t)module};
+    *n = (Name){.text = le_mk32(sy->text_free), .module = le_mk16((uint16_t)module)};
 
-    *symb_alias(sy, id) = 0;
+    *symb_alias(sy, id) = le_mk32(0);
 
     uint8_t *const d = at(sy->text.at[0] + sy->text_free);
     d[0] = len;
@@ -200,7 +201,7 @@ uint32_t symb_find_name(
     }
 
     sy->text_free += 2u * len + 1u;
-    symb_name_next(sy)[id] = sy->nhead[h];
+    symb_name_next(sy)[id] = le_mk32(sy->nhead[h]);
     sy->nhead[h] = id;
 
     if (len > 2 && d[1] == 'F' && d[2] == 'N')
@@ -230,7 +231,7 @@ static void symb_locals_room(Symb *const sy, const uint32_t proc)
     if (!tabl_room(&sy->locals, proc + 1u))
         fault_error(sy->fault, E_OM);
 
-    memset((uint32_t *)at(sy->locals.at[0]) + had, 0, (sy->locals.cap - had) * sizeof(uint32_t));
+    memset((Le32 *)at(sy->locals.at[0]) + had, 0, (sy->locals.cap - had) * sizeof(Le32));
 }
 
 uint32_t symb_find_var(
@@ -244,11 +245,12 @@ uint32_t symb_find_var(
 {
     const uint32_t h = (name * 5u + type * 2u + (kind >> 7) + scope * 8u) & (HSIZE - 1);
 
-    for (uint32_t id = sy->vhead[h]; id; id = symb_varx(sy, id)->next) {
+    for (uint32_t id = sy->vhead[h]; id; id = le_get32(&symb_varx(sy, id)->next)) {
         const Var *const v = symb_var(sy, id);
 
-        if (v->name == name && v->type == type && (v->info & (VI_ARR | SK_DBL | VK_MASK)) == kind &&
-            symb_varx(sy, id)->scope == scope)
+        if (le_get32(&v->name) == name && le_get32(&v->type) == type &&
+            (v->info & (VI_ARR | SK_DBL | VK_MASK)) == kind &&
+            le_get32(&symb_varx(sy, id)->scope) == scope)
             return id;
     }
 
@@ -259,27 +261,27 @@ uint32_t symb_find_var(
 
     Var *const v = symb_var(sy, id);
     VarX *const x = symb_varx(sy, id);
-    *v = (Var){.name = name, .type = type, .info = kind};
+    *v = (Var){.name = le_mk32(name), .type = le_mk32(type), .info = kind};
 
-    *x = (VarX){.next = sy->vhead[h], .scope = scope};
+    *x = (VarX){.next = le_mk32(sy->vhead[h]), .scope = le_mk32(scope)};
 
     sy->vhead[h] = id;
 
-    *symb_loc(sy, id) = (Loc){};
+    symb_set_loc(sy, id, (Loc){});
 
     *symb_farr(sy, id) = (FrameArr){};
 
     if (sc_is_proc(scope) && !stat) { /* a local: on its procedure's list, a cell of its frame */
         symb_locals_room(sy, scope);
 
-        uint32_t *const first = (uint32_t *)at(sy->locals.at[0]) + scope;
+        Le32 *const first = (Le32 *)at(sy->locals.at[0]) + scope;
         x->nloc = *first;
-        *first = id;
-        *symb_loc(sy, id) = loc_local();
+        *first = le_mk32(id);
+        symb_set_loc(sy, id, loc_local());
     }
 
-    v->vt = symb_cell(sy, id);
-    memset(at(v->vt), 0, sizeof(Cell));
+    v->vt = le_mk32(symb_cell(sy, id));
+    memset(at(le_get32(&v->vt)), 0, sizeof(Cell));
 
     sy->nvars++;
     return id;

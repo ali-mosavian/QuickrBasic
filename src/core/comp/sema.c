@@ -29,7 +29,7 @@ static void check(Comp *C, Node *n);
 static void own(Comp *const C, Node *const n)
 {
     const Var *const v = symb_var(C->symb, n->id);
-    n->vtype = v->type;
+    n->vtype = le_get32(&v->type);
     n->vinfo = v->info;
 }
 
@@ -59,7 +59,7 @@ static void resolve(Comp *const C, Node *const n)
             own(C, n);
             n->par = comp_ispar(C, n->id);
         } else if (n->mode == CALL_PROC && blok_proc(C->blok, n->num)->flags & PF_FOREIGN)
-            n->jump = (Jump){.line = blok_proc(C->blok, n->num)->entry, .dest = PAST_JMP};
+            n->jump = (Jump){.line = le_mk32(blok_proc(C->blok, n->num)->entry), .dest = le_mk32(PAST_JMP)};
         else if (n->mode == CALL_PROC)
             n->jump = ctrl_jump(C, blok_proc(C->blok, n->num)->entry);
 

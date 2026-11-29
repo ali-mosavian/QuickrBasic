@@ -50,7 +50,7 @@ enum { CSTAIL = 0x400, ALIGN = 16 };
 
 /* Before each block allo_take gave: the others', 0 none. */
 typedef struct {
-    Addr prev, next;
+    Le32 prev, next;
 } AlloLink;
 
 static AlloLink *allo_link(const Addr a) { return (AlloLink *)at(a - sizeof(AlloLink)); }
@@ -73,7 +73,7 @@ void allo_init(Allo *const al, Fault *const f)
 
 Addr allo_carve(Allo *const al, const uint32_t size)
 {
-    void *const p = pmem_resize(nullptr, size);
+    void *const p = pmem_dos_resize(nullptr, size);
 
     if (!p)
         fault_error(al->fault, E_OM);
@@ -104,10 +104,10 @@ bool allo_grow(Allo *const al, const uint32_t h, const uint32_t size)
 
     const uint32_t half_again = b->cap + b->cap / 2;
     uint32_t cap = allo_align(half_again < size ? size : half_again);
-    uint8_t *p = pmem_resize(at(b->base), cap);
+    uint8_t *p = pmem_dos_resize(at(b->base), cap);
 
     if (!p && cap > allo_align(size)) /* short of memory: what was asked */
-        p = pmem_resize(at(b->base), cap = allo_align(size));
+        p = pmem_dos_resize(at(b->base), cap = allo_align(size));
     if (!p)
         return false;
 
@@ -144,20 +144,20 @@ Addr allo_take(Allo *const al, const uint32_t size)
     if (size > REF_ADDR - sizeof(AlloLink))
         return 0;
 
-    uint8_t *const p = pmem_resize(nullptr, need);
+    uint8_t *const p = pmem_dos_resize(nullptr, need);
 
     if (!p)
         return 0;
     if (addr_of(p) > REF_ADDR - need) { /* a ref's tag bits above REF_ADDR */
-        pmem_free(p);
+        pmem_dos_free(p);
         return 0;
     }
 
     const Addr a = addr_of(p) + sizeof(AlloLink);
-    *allo_link(a) = (AlloLink){.next = al->taken};
+    *allo_link(a) = (AlloLink){.next = le_mk32(al->taken)};
 
     if (al->taken)
-        allo_link(al->taken)->prev = a;
+        allo_link(al->taken)->prev = le_mk32(a);
 
     al->taken = a;
     return a;
@@ -166,15 +166,16 @@ Addr allo_take(Allo *const al, const uint32_t size)
 void allo_give(Allo *const al, const Addr a)
 {
     const AlloLink link = *allo_link(a);
+    const Addr prev = le_get32(&link.prev), next = le_get32(&link.next);
 
-    if (link.prev)
-        allo_link(link.prev)->next = link.next;
+    if (prev)
+        allo_link(prev)->next = link.next;
     else
-        al->taken = link.next;
-    if (link.next)
-        allo_link(link.next)->prev = link.prev;
+        al->taken = next;
+    if (next)
+        allo_link(next)->prev = link.prev;
 
-    pmem_free(allo_link(a));
+    pmem_dos_free(allo_link(a));
 }
 
 uint32_t allo_spare(const Allo *const al)

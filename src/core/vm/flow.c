@@ -147,16 +147,16 @@ void flow_nextln(Session *const S)
     }
 
     drop_temps(&S->strg);
-    const uint32_t next = S->vm.line + prog_line(&S->prog, S->vm.line)->len;
+    const uint32_t next = S->vm.line + le_get32(&prog_line(&S->prog, S->vm.line)->len);
 
-    if (!prog_line(&S->prog, next)->len) {
+    if (!le_get32(&prog_line(&S->prog, next)->len)) {
         S->vm.ip = cache_at(&S->allo, 0); /* CONT ends again */
         stmt_end(S);
     }
 
     S->vm.line = next;
     const Line *const ln = prog_line(&S->prog, next); /* len 0: the direct line, compiled */
-    S->vm.ip = ln->len ? cache_at(&S->allo, ln->code) : direct_compiled(S);
+    S->vm.ip = le_get32(&ln->len) ? cache_at(&S->allo, le_get32(&ln->code)) : direct_compiled(S);
 }
 
 void flow_jump(Session *const S, const uint32_t line)
@@ -169,14 +169,14 @@ void flow_jump(Session *const S, const uint32_t line)
     S->link.cursor = line;
     S->vm.line = line;
     const Line *const ln = prog_line(&S->prog, line); /* len 0: the direct line, compiled */
-    S->vm.ip = ln->len ? cache_at(&S->allo, ln->code) : direct_compiled(S);
+    S->vm.ip = le_get32(&ln->len) ? cache_at(&S->allo, le_get32(&ln->code)) : direct_compiled(S);
 }
 
 uint32_t flow_target(Vm *const vm)
 {
-    const LineRef *const ref = (const LineRef *)vm->ip;
+    const uint32_t line = le_get32(&lref_at(vm->ip)->line);
     vm->ip += sizeof(LineRef);
-    return ref->line;
+    return line;
 }
 
 uint8_t *flow_place(const Allo *const al, const Place p) { return cache_at(al, p.code); }
@@ -326,13 +326,13 @@ void flow_on(Session *const S)
     const uint8_t k = (uint8_t)exec_popi(&S->vm) - 1; /* 0 wraps past any count */
     const uint8_t kind = exec_u8(&S->vm);
     const uint8_t count = kind & ON_COUNT;
-    LineRef *const lines = (LineRef *)S->vm.ip;
+    const uint8_t *const lines = S->vm.ip;
     S->vm.ip += count * sizeof(LineRef);
 
     if (k >= count)
         return;
 
-    const uint32_t line = lines[k].line;
+    const uint32_t line = le_get32(&lref_at(lines + k * sizeof(LineRef))->line);
 
     if (kind & ON_GOSUB)
         flow_push(S, FRAME_GOSUB);
@@ -507,8 +507,8 @@ static void past(Vm *const vm, const bool ints)
 {
     const uint32_t step = exec_pop(vm).u;
     const uint32_t limit = exec_pop(vm).u;
-    Cell *const x = vm->sp;
-    x->i = past_limit(ints, x->u, limit, step) ? -1 : 0;
+    DCell *const x = vm->sp;
+    cell_set_i(x, past_limit(ints, cell_u(x), limit, step) ? -1 : 0);
 }
 void flow_i_past(Session *const S) { past(&S->vm, true); }
 void flow_f_past(Session *const S) { past(&S->vm, false); }
@@ -518,8 +518,8 @@ void flow_d_past(Session *const S)
 {
     const double step = exec_popd(&S->vm);
     const double limit = exec_popd(&S->vm);
-    Cell *const x = S->vm.sp;
-    x->i = (step < 0 ? x->d < limit : x->d > limit) ? -1 : 0;
+    DCell *const x = S->vm.sp;
+    cell_set_i(x, (step < 0 ? cell_d(x) < limit : cell_d(x) > limit) ? -1 : 0);
 }
 
 /* ---- SUB and FUNCTION ----------------------------------------------------------------------- */
@@ -539,7 +539,7 @@ static void call_into(
 )
 {
     Vm *const vm = &S->vm;
-    Cell *back = nullptr;
+    DCell *back = nullptr;
     const uint32_t seg = vm->stak.cur;
 
     if (vm->sp < vm->stklim || (uint32_t)(vm->sp - vm->stklim) < n) { /* a segment of its own */
@@ -611,20 +611,20 @@ static void end_call(Session *const S, const Frame *const f)
     const bool x = f->kind == FRAME_CALL_X;
 
     if (x && c.heap) {
-        for (uint32_t id = symb_first_local(sy, c.proc); id; id = symb_varx(sy, id)->nloc) {
+        for (uint32_t id = symb_first_local(sy, c.proc); id; id = le_get32(&symb_varx(sy, id)->nloc)) {
             const Var *const v = symb_var(sy, id);
 
             if (!symb_is_local(sy, id))
                 continue;
 
-            const Addr cell = loc_frame_at(*symb_loc(sy, id), c.fp);
+            const Addr cell = loc_frame_at(symb_loc(sy, id), c.fp);
 
             if (is_array(v)) {
                 ArrSlot *const s = (ArrSlot *)at(cell);
-                arry_kill(ar, s->hdr); /* a frame's goes with the frame */
-                s->hdr = 0;
+                arry_kill(ar, le_get32(&s->hdr)); /* a frame's goes with the frame */
+                s->hdr = le_mk32(0);
             } else {
-                arry_kill_recs(ar, cell, 1, v->type); /* a record's fields' */
+                arry_kill_recs(ar, cell, 1, le_get32(&v->type)); /* a record's fields' */
             }
         }
 
@@ -632,7 +632,7 @@ static void end_call(Session *const S, const Frame *const f)
     }
 
     pop_to(vm, f);
-    vm->sp = x && c.back ? c.back : (Cell *)at(c.fp) + 2 * c.npar;
+    vm->sp = x && c.back ? c.back : (DCell *)at(c.fp) + 2 * c.npar;
     vm->fp = c.caller;
     drop_temps(&S->strg); /* the callee's */
     S->strg.tmp_floor = c.temp_floor;
@@ -663,7 +663,7 @@ void flow_pret(Session *const S)
         if (text)
             strg_move(&S->strg, cell, S->flow.text);
         else
-            memcpy(&result, at(cell), sizeof(Cell));
+            result = load_cell(at(cell));
     }
 
     const Place back = f->ret;
@@ -696,7 +696,7 @@ void flow_pret_x(Session *const S) { flow_pret(S); }
 /* ON [LOCAL] ERROR GOTO's line, 0 for GOTO 0. */
 static uint32_t handler_line(Vm *const vm)
 {
-    if (((LineRef *)vm->ip)->num)
+    if (le_get16(&lref_at(vm->ip)->num))
         return flow_target(vm);
 
     vm->ip += sizeof(LineRef);
@@ -706,7 +706,8 @@ static uint32_t handler_line(Vm *const vm)
 /* The module line is in: its ON ERROR handler's. */
 static uint32_t *module_handler(Session *const S, const uint32_t line)
 {
-    return &modu_mod(&S->modu, modu_of(&S->modu, prog_line(&S->prog, line)->file))->handler;
+    return &modu_mod(&S->modu, modu_of(&S->modu, le_get16(&prog_line(&S->prog, line)->file)))
+                ->handler;
 }
 
 /* ON ERROR GOTO: the running line's module's handler. GOTO 0 inside the handler raises the error
@@ -789,7 +790,7 @@ uint32_t flow_handler(Session *const S)
 }
 
 /* The data stack as the running procedure's body started, or the module's. */
-Cell *flow_stack_base(Vm *const vm)
+DCell *flow_stack_base(Vm *const vm)
 {
     const Frame *const f = flow_find_call(vm);
     return f ? f->call.stack : vm->rsp;
@@ -802,10 +803,11 @@ void flow_trap(Session *const S, const uint8_t code, const uint32_t handler)
     S->vm.err.line = flow_erl(&S->prog, S->vm.line);
     uint32_t left;
     const Stmt *const s = flow_stmtof(&S->prog, &S->allo, S->vm.line, S->vm.opip, &left);
-    const uint32_t base = prog_line(&S->prog, S->vm.line)->code; /* the map's offsets are from it */
-    S->vm.err.failed = (Place){S->vm.line, base + s->code};
+    const uint32_t base =
+        le_get32(&prog_line(&S->prog, S->vm.line)->code); /* the map's offsets are from it */
+    S->vm.err.failed = (Place){S->vm.line, base + le_get32(&s->code)};
 
-    S->vm.err.next = (Place){S->vm.line, left > 1 ? base + s[1].code : LINE_END};
+    S->vm.err.next = (Place){S->vm.line, left > 1 ? base + le_get32(&s[1].code) : LINE_END};
 
     chnl_clear(&S->chnl);
     S->vm.sp = flow_stack_base(&S->vm);
@@ -822,11 +824,11 @@ uint16_t flow_erl(Prog *const pg, const uint32_t line)
 {
     uint16_t erl = 0;
 
-    for (uint32_t l = PROGBASE; l <= line && prog_line(pg, l)->len;
+    for (uint32_t l = PROGBASE; l <= line && le_get32(&prog_line(pg, l)->len);
 
-         l += prog_line(pg, l)->len)
-        if (prog_line(pg, l)->num != NONUM)
-            erl = prog_line(pg, l)->num;
+         l += le_get32(&prog_line(pg, l)->len))
+        if (le_get16(&prog_line(pg, l)->num) != NONUM)
+            erl = le_get16(&prog_line(pg, l)->num);
     return erl;
 }
 
@@ -838,11 +840,11 @@ Stmt *flow_stmtof(
     uint32_t *const left
 )
 {
-    uint8_t *const base = cache_at(al, prog_line(pg, line)->code);
+    uint8_t *const base = cache_at(al, le_get32(&prog_line(pg, line)->code));
     const uint32_t off = (uint32_t)(code - base);
     Stmt *s = stmt_map(base, left);
 
-    for (; *left > 1 && s[1].code <= off; s++)
+    for (; *left > 1 && le_get32(&s[1].code) <= off; s++)
         (*left)--;
 
     return s;

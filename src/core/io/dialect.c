@@ -43,16 +43,16 @@ const Dialect *dial_of_file(const char *const path)
    statement to each (Dialect.blank), the mark one's; the first text dialect when none. */
 static const Dialect *marked(const Prog *const pg, const uint32_t rec)
 {
-    const uint16_t file = prog_line(pg, rec)->file;
+    const uint16_t file = le_get16(&prog_line(pg, rec)->file);
     const Dialect *first = nullptr;
 
     for (uint32_t i = 0; i < countof(dialects) && !first; i++)
         first = dialects[i]->text ? dialects[i] : nullptr;
 
-    for (uint32_t r = rec; prog_line(pg, r)->len; r += prog_line(pg, r)->len) {
+    for (uint32_t r = rec; le_get32(&prog_line(pg, r)->len); r += le_get32(&prog_line(pg, r)->len)) {
         const Line *const l = prog_line(pg, r);
 
-        if ((l->flags & (LF_TEXT | LF_INC)) != LF_TEXT || l->file != file)
+        if ((l->flags & (LF_TEXT | LF_INC)) != LF_TEXT || le_get16(&l->file) != file)
             continue;
 
         const char *const text = (const char *)at(prog_addr(pg, r) + HDR);
@@ -84,15 +84,15 @@ const Dialect *dial_line(const Prog *const pg, const uint32_t rec)
 {
     const Line *const l = prog_line(pg, rec);
 
-    if (!l->len) /* the end: a line typed there the program's */
+    if (!le_get32(&l->len)) /* the end: a line typed there the program's */
         return dial_program(pg);
     if (!(l->flags & LF_TEXT))
         return &dialect_qbasic;
 
-    for (uint32_t r = PROGBASE; prog_line(pg, r)->len; r += prog_line(pg, r)->len) {
+    for (uint32_t r = PROGBASE; le_get32(&prog_line(pg, r)->len); r += le_get32(&prog_line(pg, r)->len)) {
         const Line *const f = prog_line(pg, r);
 
-        if ((f->flags & (LF_TEXT | LF_INC)) == LF_TEXT && f->file == l->file)
+        if ((f->flags & (LF_TEXT | LF_INC)) == LF_TEXT && le_get16(&f->file) == le_get16(&l->file))
             return marked(pg, r);
     }
 
@@ -101,10 +101,10 @@ const Dialect *dial_line(const Prog *const pg, const uint32_t rec)
 
 const Dialect *dial_file(const Prog *const pg, const uint32_t file)
 {
-    for (uint32_t r = PROGBASE; prog_line(pg, r)->len; r += prog_line(pg, r)->len) {
+    for (uint32_t r = PROGBASE; le_get32(&prog_line(pg, r)->len); r += le_get32(&prog_line(pg, r)->len)) {
         const Line *const l = prog_line(pg, r);
 
-        if (l->file == file && !(l->flags & (LF_INC | LF_TOP)))
+        if (le_get16(&l->file) == file && !(l->flags & (LF_INC | LF_TOP)))
             return l->flags & LF_TEXT ? marked(pg, r) : &dialect_qbasic;
     }
 
@@ -125,7 +125,7 @@ void *dial_state(Dial *const dl, const Dialect *const d)
 {
     void **const s = &dl->of[dial_index(d)];
 
-    if (!*s && (*s = pmem_resize(nullptr, d->size)))
+    if (!*s && (*s = pmem_priv_resize(nullptr, d->size)))
         memset(*s, 0, d->size);
 
     return *s;

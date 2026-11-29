@@ -150,7 +150,7 @@ static uint32_t parts(
     uint16_t part[static 3]
 )
 {
-    const Desc s = strg_get(&S->strg, S->vm.sp->a);
+    const Desc s = strg_get(&S->strg, cell_a(S->vm.sp));
 
     for (uint32_t i = 0; i < 3; i++)
         part[i] = NO_PART;

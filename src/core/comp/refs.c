@@ -59,7 +59,7 @@ static uint32_t nrec(Comp *const C, const uint32_t name, const bool array)
     if (!(symb_name(C->symb, name)->flags & NM_REC))
         return 0;
     if (comp_param(C, name, VI_ARR, &id)) { /* a record parameter, either kind */
-        const uint32_t t = symb_var(C->symb, id)->type;
+        const uint32_t t = le_get32(&symb_var(C->symb, id)->type);
         return t >= ET_REC ? t - ET_REC : 0;
     }
 
@@ -82,7 +82,7 @@ uint32_t ref_recarray(Comp *const C, const uint32_t name, const uint32_t t)
 
 uint32_t ref_arrayof(Comp *const C, const uint32_t id)
 {
-    const uint32_t name = symb_var(C->symb, id)->name;
+    const uint32_t name = le_get32(&symb_var(C->symb, id)->name);
     const uint32_t t = scop_rec(C->scop, name, true); /* a record array: its own variable */
     return t ? ref_recarray(C, name, t) : id;
 }
@@ -541,12 +541,12 @@ static uint32_t vakind(Comp *const C, const uint32_t id)
         return va_pack(VA_RAW, 8);
     switch (v->info & VK_MASK) {
     case VK_INT: /* 2 bytes but a LONG's; a BYTE's its cell's first; a SHORT element's 2 */
-        if (v->type == ET_BY)
+        if (le_get32(&v->type) == ET_BY)
             return va_pack(VA_RAW, 1);
-        if (v->type == ET_SH && v->info & VI_ARR)
+        if (le_get32(&v->type) == ET_SH && v->info & VI_ARR)
             return va_pack(VA_RAW, 2);
 
-        return va_pack(v->type == ET_I4 ? VA_RAW : VA_I2, 4);
+        return va_pack(le_get32(&v->type) == ET_I4 ? VA_RAW : VA_I2, 4);
 
     case VK_STR:
         return va_pack(VA_DESC, comp_fix(C, id, v->info & VI_ARR));
@@ -605,7 +605,7 @@ uint8_t ref_vtype(Comp *const C, const Node *const at)
         const Var *const v = symb_var(C->symb, at->id);
         const uint8_t kind = v->info & VK_MASK;
         et = v->info & SK_DBL ? ET_R8
-             : kind == VK_INT ? (v->type == ET_I4 ? ET_I4 : ET_I2)
+             : kind == VK_INT ? (le_get32(&v->type) == ET_I4 ? ET_I4 : ET_I2)
              : kind == VK_STR ? ET_SD
                               : ET_R4;
     }
@@ -657,12 +657,12 @@ const Proc *ref_proc(Comp *const C, uint32_t *const idx)
 
     const Name *const n = symb_name(C->symb, comp_nameof(p));
 
-    if (!(n->flags & (NM_SUB | NM_FUNC | NM_FN)) || !n->proc)
+    if (!(n->flags & (NM_SUB | NM_FUNC | NM_FN)) || !le_get32(&n->proc))
         return nullptr;
 
     C->p = comp_skipname(p);
-    *idx = n->proc;
-    return blok_proc(C->blok, n->proc);
+    *idx = le_get32(&n->proc);
+    return blok_proc(C->blok, le_get32(&n->proc));
 }
 
 /* ct_aend: c ends an argument. */
@@ -695,7 +695,7 @@ void ref_dropargs(Comp *const C, const bool paren)
 /* ct_ptm: variable id parameter par's type; else Parameter type mismatch, at the argument arg. */
 static void ptm(Comp *const C, const uint32_t id, const uint32_t par, const uint8_t *const arg)
 {
-    if (symb_var(C->symb, id)->type != symb_var(C->symb, par)->type) {
+    if (le_get32(&symb_var(C->symb, id)->type) != le_get32(&symb_var(C->symb, par)->type)) {
         C->p = arg;
         fault_error(C->fault, E_PTM);
     }
@@ -760,7 +760,7 @@ static Node *arrayarg(Comp *const C, const uint32_t par)
     Node *const f = ref_arrayfield(C, &type, WH_FIXED); /* m.a(), ours */
 
     if (f != nullptr) {
-        if (type != symb_var(C->symb, par)->type) {
+        if (type != le_get32(&symb_var(C->symb, par)->type)) {
             C->p = arg;
             fault_error(C->fault, E_PTM);
         }
@@ -794,7 +794,7 @@ static Node *recarg(Comp *const C, const uint32_t par)
 
     if (r == nullptr || !aend(comp_cur(C)))
         synerr(C);
-    if (r->rec.et != symb_var(C->symb, par)->type) {
+    if (r->rec.et != le_get32(&symb_var(C->symb, par)->type)) {
         C->p = arg;
         fault_error(C->fault, E_PTM);
     }
@@ -808,7 +808,7 @@ static Node *recarg(Comp *const C, const uint32_t par)
 static Node *fieldarg(Comp *const C, Node *const r, const uint32_t par, const uint8_t *const arg)
 {
     const RecRef *const rec = &r->rec;
-    const uint32_t ptype = symb_var(C->symb, par)->type;
+    const uint32_t ptype = le_get32(&symb_var(C->symb, par)->type);
     const bool fixed = rec->et == ET_SD && rec->fix;
 
     if (fixed && ptype == ET_SD) {
@@ -838,7 +838,7 @@ static Node *arg(Comp *const C, const uint32_t par, const bool byval)
             !scop_con(C->scop, name)) {
             const uint8_t *const p = C->p;
             const uint8_t *const after = comp_skipname(p);
-            const uint32_t ptype = symb_var(C->symb, par)->type;
+            const uint32_t ptype = le_get32(&symb_var(C->symb, par)->type);
             Node *const r = ref_record(C);
 
             if (r != nullptr) { /* a field */
@@ -848,7 +848,7 @@ static Node *arg(Comp *const C, const uint32_t par, const bool byval)
                 const uint32_t id = comp_var(C, 0, 0);
                 const Var *const v = symb_var(C->symb, id);
 
-                if (v->info & VI_ARR && !comp_fix(C, id, true) && v->type == ptype) {
+                if (v->info & VI_ARR && !comp_fix(C, id, true) && le_get32(&v->type) == ptype) {
                     Node *const e = place(C, O_RA_ADDR, id);
 
                     if (aend(comp_cur(C)))
@@ -867,7 +867,7 @@ static Node *arg(Comp *const C, const uint32_t par, const bool byval)
                 const uint32_t id = comp_var(C, 0, 0);
                 ptm(C, id, par, p);
 
-                if (!scop_fix(C->scop, symb_var(C->symb, id)->name, false))
+                if (!scop_fix(C->scop, le_get32(&symb_var(C->symb, id)->name), false))
                     return argnode(C, PA_VAR, ref_cell(C, id), par);
 
                 C->p = p;
@@ -881,7 +881,7 @@ static Node *arg(Comp *const C, const uint32_t par, const bool byval)
 Node *ref_recplace(Comp *const C, const uint32_t id)
 {
     Node *const r = place(C, O_R_ADDR, id);
-    r->rec = whole(C, symb_var(C->symb, id)->type - ET_REC, 0);
+    r->rec = whole(C, le_get32(&symb_var(C->symb, id)->type) - ET_REC, 0);
     return r;
 }
 
@@ -899,7 +899,7 @@ static Node *resarg(Comp *const C, const Proc *const pr)
     const Var v = *symb_var(C->symb, par);
     const uint32_t name = comp_hidden(C, RES_NAME, 0, C->line + (uint32_t)(C->p - C->body));
     const bool stat = C->proc && blok_proc(C->blok, C->proc)->flags & PF_STAT;
-    const uint32_t id = symb_find_var(C->symb, name, v.type, v.info, C->proc, stat);
+    const uint32_t id = symb_find_var(C->symb, name, le_get32(&v.type), v.info, C->proc, stat);
     return symb_is_record(C->symb, par) ? argnode(C, PA_PREF, resplace(C, id), par)
                                         : argnode(C, PA_ARRAY, resplace(C, id), id);
 }
@@ -948,7 +948,7 @@ Node *ref_result(Comp *const C)
 {
     const uint32_t name = comp_nameof(C->p);
     const Name *const nm = symb_name(C->symb, name);
-    const uint32_t alias = nm->flags & (NM_MOD | NM_BAD) ? 0 : *symb_alias(C->symb, name);
+    const uint32_t alias = nm->flags & (NM_MOD | NM_BAD) ? 0 : le_get32(symb_alias(C->symb, name));
     const uint32_t own = alias ? alias & ~BIND_STAR : name; /* another module's: its exporter's */
     const Binding *const b = scop_get(C->scop, own, own);   /* its own scope's: its result's type */
 
@@ -959,11 +959,11 @@ Node *ref_result(Comp *const C)
 
     if (!arr && !b->rec[0]) /* a number's or a string's */
         return nullptr;
-    if ((nm->proc ? nm->proc == C->proc : scop_own(C->scop) == name) &&
+    if ((le_get32(&nm->proc) ? le_get32(&nm->proc) == C->proc : scop_own(C->scop) == name) &&
         (*comp_skipname(C->p) != '(' || arr))
         return nullptr; /* in it: its result, or an element of an array result */
-    if (nm->proc)
-        return resultcall(C, blok_proc(C->blok, nm->proc));
+    if (le_get32(&nm->proc))
+        return resultcall(C, blok_proc(C->blok, le_get32(&nm->proc)));
 
     return C->check ? resunlinked(C, b, arr) : nullptr;
 }

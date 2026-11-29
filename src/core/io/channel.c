@@ -213,7 +213,7 @@ Status chnl_open(
     if (reclen - 1 >= RECMAX)
         return st_qb(QB_BAD_RECORD_LENGTH);
 
-    uint8_t *const buf = c->buf ? c->buf : pmem_resize(nullptr, CBSZ); /* kept for the slot */
+    uint8_t *const buf = c->buf ? c->buf : pmem_dos_resize(nullptr, CBSZ); /* kept for the slot */
 
     if (!buf)
         return E_OM;

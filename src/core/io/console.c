@@ -76,7 +76,7 @@ void cons_init(Cons *const co, Fault *const f, Chnl *const cl, Vm *const vm)
 
 uint8_t *cons_inroom(Cons *const co, const uint32_t n)
 {
-    if (!GROW(co->inbuf, co->incap, n))
+    if (!GROW_DOS(co->inbuf, co->incap, n))
         fault_error(co->fault, E_OM);
 
     return co->inbuf;

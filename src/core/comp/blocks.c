@@ -511,7 +511,8 @@ static void blok_procstmt(BlokScan *const sc, const uint8_t *const s, const uint
         const uint8_t *const after = decl_item(q + 1);
         const bool arr = after[0] == '(' && after[1] == ')';
 
-        if (q[1] == M_VAR && !symb_name(sc->sy, comp_nameof(q + 1))->rec) /* no such TYPE */
+        if (q[1] == M_VAR &&
+            !le_get32(&symb_name(sc->sy, comp_nameof(q + 1))->rec)) /* no such TYPE */
             blok_fail(sc, E_SN, 0, defoff + (uint32_t)(q + 1 - s), sc->line, nullptr, 0);
         if (q[1] == M_VAR || arr) { /* its body past the JMP: the result emptied there */
             blok_resultarg(sc, p);
@@ -807,7 +808,7 @@ static void blok_scanline(BlokScan *const sc, const uint8_t *const b)
 
     const bool label = *s == M_VAR && *comp_skipname(s) == ':';
 
-    if (sc->selcase && (label || prog_line(sc->pg, sc->line)->num != NONUM)) {
+    if (sc->selcase && (label || le_get16(&prog_line(sc->pg, sc->line)->num) != NONUM)) {
         sc->off = 0;
         blok_failw(sc, E_SLC, 0, nullptr);
     }
@@ -883,7 +884,7 @@ void blok_pair(Blok *const b, const Prog *const pg, const Symb *const sy, Fault 
 
     btab_init(&sc.open, sizeof(BlokOpen));
 
-    for (uint32_t ln = PROGBASE; prog_line(pg, ln)->len; ln += prog_line(pg, ln)->len) {
+    for (uint32_t ln = PROGBASE; le_get32(&prog_line(pg, ln)->len); ln += le_get32(&prog_line(pg, ln)->len)) {
         if (prog_line(pg, ln)->flags & LF_TEXT) /* a text dialect's line: its own */
             continue;
 

@@ -149,7 +149,7 @@ dos-zip: $(DOS_EXE) $(DOS_GAMES) $(DOS_MODULES)
 
 # ---- The tests ----
 
-TOOLS_TEST := tools/cfmt_test.py tools/basic_src_test.py tools/libcalls_test.py tools/gas2coff_test.py tools/conformance_test.py tools/mkhelp_test.py tools/golden_test.py tools/qbx_test.py tools/fillers_test.py tools/reciprocal_test.py tools/mac_test_test.py tools/gfx_test_test.py tools/qr_test_test.py tools/dosship_test.py tools/fcompare_test.py tools/fround_test.py
+TOOLS_TEST := tools/cfmt_test.py tools/basic_src_test.py tools/libcalls_test.py tools/gas2coff_test.py tools/conformance_test.py tools/mkhelp_test.py tools/golden_test.py tools/qbx_test.py tools/fillers_test.py tools/reciprocal_test.py tools/mac_test_test.py tools/gfx_test_test.py tools/qr_test_test.py tools/dosship_test.py tools/fcompare_test.py tools/fround_test.py tools/dosmem_test.py tools/hostcc_test.py tools/perfbuild_test.py
 test: $(DOS_EXE) | $(DOSBOX_BIN)
 	sh tests/gen/dfa.sh
 	sh tests/gen/messages.sh
@@ -209,7 +209,7 @@ build/host/gfx/gfx_qx.o: build/ext/gfx_qx.c
 	$(HOST_CC) $(QX_CFLAGS) -g $(DEPFLAGS) -c $< -o $@
 build/host/gfx/test/%.o: stdlib/gfx/tests/%.c | build/ext/gfx_qx.c
 	@mkdir -p $(@D)
-	$(HOST_CC) $(HOST_CFLAGS) -Isrc/qx -Ibuild/ext $(GFX_INC) -Itests/unit $(DEPFLAGS) -c $< -o $@
+	$(HOST_CC) $(HOST_TEST_CFLAGS) -Isrc/qx -Ibuild/ext $(GFX_INC) -Itests/unit $(DEPFLAGS) -c $< -o $@
 
 # gfx.qbx for this machine, in lib/ beside basic: its slice the core, its glue and its own font; it
 # needs the host's minor 1
@@ -308,6 +308,8 @@ SDK := $(shell xcrun --show-sdk-path 2>/dev/null)
 HOST_CC ?= $(CLANG)$(if $(SDK), -isysroot $(SDK))
 HOST_CFLAGS := -std=c23 -D_DEFAULT_SOURCE -O1 -g -Wall -Wextra -Wno-unused-parameter -Werror=undef -DARENA_AT_ZERO=0 -DPFIL_PATH=4096 -DEXEC_COUNT \
 	-Isrc/plat/host/include -Isrc -Isrc/core
+# the test build (build/host): addr_of traps on an interpreter's own pointer; not in the perf or GUI builds
+HOST_TEST_CFLAGS := $(HOST_CFLAGS) -DMEM_CHECK
 HOST_C := $(shell find src/core -name '*.c' -not -path 'src/core/ui/*') src/core/ui/tree.c src/core/ui/indent.c \
 	src/core/ui/helpfile.c src/core/ui/helpdoc.c \
 	$(wildcard src/plat/host/*.c) src/plat/synth/synth.c src/plat/audio/paud.c src/boot.c
@@ -333,7 +335,7 @@ $1/qbrt/%.o: $$(QBRT)/%.c
 $1_OBJ := $$(HOST_C:src/%.c=$1/obj/%.o) $$(QBRT_HOST_C:%.c=$1/qbrt/%.o) $1/obj/qbrt/qbrt.o $1/obj/qbrt/qbrt_host.o
 -include $$(shell find $1 -name '*.d' 2>/dev/null)
 endef
-$(eval $(call host_rules,build/host,$(HOST_CFLAGS)))
+$(eval $(call host_rules,build/host,$(HOST_TEST_CFLAGS)))
 # tools/bench.py's: optimized, no op count; QB_INSNS reports the instructions it ran
 $(eval $(call host_rules,build/hostperf,$(filter-out -O1 -g -DEXEC_COUNT,$(HOST_CFLAGS)) -O2))
 
@@ -456,7 +458,7 @@ UNIT_UI_OBJ := $(patsubst src/%.c,build/host/obj/%.o,$(filter-out $(HOST_C),$(wi
 $(UNIT_UI_OBJ): APP_FLAGS := -DAC=$(AC)
 build/host/unit/%.o: tests/unit/%.c
 	@mkdir -p $(@D)
-	$(HOST_CC) $(HOST_CFLAGS) $(DEPFLAGS) -c $< -o $@
+	$(HOST_CC) $(HOST_TEST_CFLAGS) $(DEPFLAGS) -c $< -o $@
 build/host/test.hlp: tools/mkhelp.py $(wildcard tests/help/*)
 	$(PY) tools/mkhelp.py tests/help -o $@
 build/host/unit_tests: $(build/host_OBJ) $(UNIT_UI_OBJ) $(UNIT_OBJ) $(GFX_UNIT_OBJ) build/host/obj/lib/div64.o build/host/obj/plat/dos32/vbe.o \
@@ -471,7 +473,7 @@ build/host/unit_tests: $(build/host_OBJ) $(UNIT_UI_OBJ) $(UNIT_OBJ) $(GFX_UNIT_O
 	$(HOST_CC) $(filter-out %.hlp,$^) -lm $(HOST_DL) -o $@
 build/host/golden/dump.o: tests/golden/dump.c
 	@mkdir -p $(@D)
-	$(HOST_CC) $(HOST_CFLAGS) $(DEPFLAGS) -c $< -o $@
+	$(HOST_CC) $(HOST_TEST_CFLAGS) $(DEPFLAGS) -c $< -o $@
 build/host/golden_dump: $(build/host_OBJ) build/host/golden/dump.o
 	$(HOST_CC) $^ -lm $(HOST_DL) -o $@
 

@@ -6,8 +6,18 @@
  * matches a real one.
  */
 #include "plat/pfpu.h"
+#include <float.h>
 
-#if !defined(__wasm__)      /* none there: rounding is rndint's */
+#if !defined(__wasm__)
+#include <fenv.h>
+#endif
+/* PFPU_EMULATED_ROUNDING: rndint rounds as the control word says; the C library's rounding modes
+   go unused. The default where <fenv.h> names none: wasm, and m68k without an FPU, whose soft-float
+   ignores them. -D forces it, so a test runs the branch those hosts run. */
+#if !defined(PFPU_EMULATED_ROUNDING) && !defined(FE_DOWNWARD)
+#define PFPU_EMULATED_ROUNDING
+#endif
+#ifndef PFPU_EMULATED_ROUNDING
 #pragma STDC FENV_ACCESS ON /* no FP operation moves across control() */
 #endif
 
@@ -26,7 +36,8 @@ enum : uint16_t {
 
 static constexpr float BIG = 2147483648.0f;  /* 2^31 */
 static constexpr float EXP_LIMIT = 32767.5f; /* in powers of 2 */
-static constexpr double DMAX = 1.7976931348623157E308;
+static constexpr double DMAX =
+    DBL_MAX; /* a literal is long double where FLT_EVAL_METHOD is 2 (68881) */
 static const double p10[23] = {1e0,  1e1,  1e2,  1e3,  1e4,  1e5,  1e6,  1e7,
                                1e8,  1e9,  1e10, 1e11, 1e12, 1e13, 1e14, 1e15,
                                1e16, 1e17, 1e18, 1e19, 1e20, 1e21, 1e22};
@@ -118,8 +129,13 @@ static X root(X x)
 #else /* another CPU: C's long double, the control word's rounding only */
 #include <math.h>
 
-#if defined(__wasm__) /* double, and no rounding modes: rndint rounds as the control word says */
+#if defined(__wasm__) /* double */
 #define LD(f) f
+#else
+#define LD(f) f##l
+#endif
+
+#ifdef PFPU_EMULATED_ROUNDING
 static uint16_t rounding;
 
 static void control(const uint16_t cw) { rounding = cw >> 10 & 3; }
@@ -128,22 +144,19 @@ static X rndint(const X x)
 {
     switch (rounding) {
     case 1:
-        return floor(x);
+        return LD(floor)(x);
 
     case 2:
-        return ceil(x);
+        return LD(ceil)(x);
 
     case 3:
-        return trunc(x);
+        return LD(trunc)(x);
 
     default:
-        return rint(x);
+        return LD(rint)(x);
     }
 }
 #else
-#include <fenv.h>
-#define LD(f) f##l
-
 static void control(const uint16_t cw)
 {
     static const int modes[4] = {FE_TONEAREST, FE_DOWNWARD, FE_UPWARD, FE_TOWARDZERO};
@@ -151,7 +164,7 @@ static void control(const uint16_t cw)
     fesetround(modes[cw >> 10 & 3]);
 }
 
-static X rndint(const X x) { return rintl(x); }
+static X rndint(const X x) { return LD(rint)(x); }
 #endif
 
 static X x2m1(const X x) { return LD(exp2)(x) - 1; }

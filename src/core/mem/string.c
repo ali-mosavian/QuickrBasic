@@ -50,13 +50,7 @@ void strg_init(Strg *const sg, Allo *const al, Fault *const f, const Prog *const
     sg->tmp = allo_carve(al, DSZ * NTMP);
 }
 
-static void strg_desc_put(const Addr d, const Desc s) { memcpy(at(d), &s, DSZ); }
-
-/* The tail of the block whose len chars are at chars. */
-static StrTail *strg_tail_of(const Addr chars, const uint16_t len)
-{
-    return (StrTail *)at(chars + len);
-}
+static void strg_desc_put(const Addr d, const Desc s) { desc_put(d, s); }
 
 /* Is d one of the temporaries' Descs, in use or not? */
 static bool strg_is_tmp(const Strg *const sg, const Addr d) { return d - sg->tmp < DSZ * NTMP; }
@@ -88,7 +82,7 @@ Addr strg_push(Strg *const sg, const Desc s)
 
 void strg_own(const Addr chars, const uint16_t len, const Addr owner)
 {
-    strg_tail_of(chars, len)->owner = owner;
+    wr32(chars + len + offsetof(StrTail, owner), owner);
 }
 
 Addr strg_new(Strg *const sg, const Addr chars, const uint16_t len)
@@ -105,7 +99,7 @@ Addr strg_alloc(Strg *const sg, const uint16_t len)
 
     const Addr c = sg->allo->strings - len - BHDR;
     sg->allo->strings = c;
-    *strg_tail_of(c, len) = (StrTail){.len = len, .owner = 0};
+    tail_put(c + len, (StrTail){.len = len, .owner = 0});
 
     return c;
 }
@@ -127,7 +121,7 @@ void strg_gc(Strg *const sg)
     Addr dst = sg->allo->top;
 
     for (Addr end = sg->allo->top; end > sg->allo->strings;) {
-        const StrTail tail = *(const StrTail *)at(end - BHDR);
+        const StrTail tail = tail_get(end - BHDR);
         const Addr chars = end - BHDR - tail.len;
         end = chars; /* the next block's end */
         if (!strg_is_live(sg, chars, tail.owner))
@@ -150,7 +144,7 @@ static void strg_slide(Strg *const sg, const int32_t delta)
     al->top += (uint32_t)delta;
 
     for (Addr end = al->top; end > al->strings;) {
-        const StrTail tail = *(const StrTail *)at(end - BHDR);
+        const StrTail tail = tail_get(end - BHDR);
         end -= BHDR + tail.len;
         wr32(tail.owner + offsetof(Desc, ptr), end);
     }
@@ -202,7 +196,7 @@ static bool strg_in_program(const Strg *const sg, const Desc s)
 static bool strg_owned_by_tmp(const Strg *const sg, const Desc s, const Addr value)
 {
     return s.ptr >= sg->allo->strings && s.ptr < sg->allo->top && strg_is_tmp(sg, value) &&
-           strg_tail_of(s.ptr, s.len)->owner == value;
+           tail_get(s.ptr + s.len).owner == value;
 }
 
 void strg_set(Strg *const sg, const Addr value, const Addr desc)
@@ -284,12 +278,12 @@ Addr strg_cat(Strg *const sg, const Addr left, const Addr right)
     return strg_new(sg, c, (uint16_t)n);
 }
 
-Addr strg_join(Strg *const sg, const Cell *const parts, const uint32_t n)
+Addr strg_join(Strg *const sg, const DCell *const parts, const uint32_t n)
 {
     uint32_t len = 0;
 
     for (uint32_t k = 0; k < n; k++)
-        len += strg_len(parts[k].a);
+        len += strg_len(cell_a(&parts[k]));
 
     if (len > SMAX)
         fault_error(sg->fault, E_LS);
@@ -298,7 +292,7 @@ Addr strg_join(Strg *const sg, const Cell *const parts, const uint32_t n)
     uint32_t off = 0;
 
     for (uint32_t k = n; k-- > 0;) {
-        const Desc d = strg_get(sg, parts[k].a);
+        const Desc d = strg_get(sg, cell_a(&parts[k]));
         copy_mem(c + off, d.ptr, d.len);
         off += d.len;
     }
@@ -340,7 +334,8 @@ Addr strg_tods(Strg *const sg, const Addr chars, const Addr src, const uint16_t 
 Addr strg_text(Strg *const sg, const uint8_t *const text, const uint16_t len)
 {
     const Addr c = strg_alloc(sg, len);
-    return strg_tods(sg, c, addr_of(text), len);
+    memcpy(at(c), text, len); /* text is the interpreter's: it has no Addr */
+    return strg_new(sg, c, len);
 }
 
 void strg_move(const Strg *const sg, const Addr from, const Addr to)
