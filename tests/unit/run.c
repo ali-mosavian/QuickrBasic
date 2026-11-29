@@ -3,6 +3,7 @@
 #include <stdlib.h>
 #include "boot.h"
 #include "session.h"
+#include "comp/link.h"
 #include "ui/linemap.h"
 #include "unit.h"
 
@@ -27,7 +28,7 @@ void unit_fail(const char *const file, const int line, const char *const what)
 static uint8_t entered(Session *const S, const char *const text)
 {
     const uint32_t n = (uint32_t)strlen(text);
-    memcpy(S->cons.inbuf, text, n);
+    memcpy(cons_inroom(&S->cons, n + 1), text, n);
     return repl_enter(S, n);
 }
 
@@ -106,6 +107,34 @@ int main(const int argc, const char *const *const argv)
     return failures ? 1 : 0;
 }
 
+uint32_t unit_ops(const Session *const S, const uint8_t op)
+{
+    uint32_t n = 0;
+
+    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(&S->prog, l)->len)); l += len) {
+        const uint8_t *b = at(S->allo.cache + le_get32(&prog_line(&S->prog, l)->code));
+
+        for (; *b != O_EOL && *b != O_EOL_TO; b += link_opsize(b))
+            n += *b == op;
+    }
+
+    return n;
+}
+
+uint32_t unit_calls(const Session *const S, const uint8_t k)
+{
+    uint32_t n = 0;
+
+    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(&S->prog, l)->len)); l += len) {
+        const uint8_t *b = at(S->allo.cache + le_get32(&prog_line(&S->prog, l)->code));
+
+        for (; *b != O_EOL && *b != O_EOL_TO; b += link_opsize(b))
+            n += *b == O_CALL && b[1] == k;
+    }
+
+    return n;
+}
+
 Status unit_run_bytes(Session *const S, const char *const src, const size_t n)
 {
     char path[] = "/tmp/qb_unit_XXXXXX";
@@ -115,6 +144,7 @@ Status unit_run_bytes(Session *const S, const char *const src, const size_t n)
     session_new(S);
     snprintf(S->repl.file, sizeof S->repl.file, "%s", path);
     Status st = repl_call(S, repl_load);
+    S->repl.loading = false; /* an error ended the load: the IDE's (ui/uimain.c) */
     remove(path);
 
     if (st != ST_OK)

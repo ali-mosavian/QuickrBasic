@@ -16,6 +16,8 @@ Language
                            [CONTINUE](CONTINUE), [EXIT](EXIT)
     IMPORT gfx             modules and packages, from files and folders
                            [IMPORT](IMPORT)
+    OPTION DISABLE LINE    QB's words for devices as names
+                           [OPTION DISABLE](OPTION DISABLE)
     FUNCTION f () AS Vec   a result's type by AS; records, arrays
                            [FUNCTION](FUNCTION)
     b() = a(), b(:) = a(:) an array moved; copied
@@ -30,8 +32,6 @@ Language
                            [play voices](play voices)
     PEN(n)                 the mouse: left button n, right n + 10
                            [PEN](PEN)
-    Video pages            pages and PCOPY in every SCREEN mode
-                           [video pages](video pages)
     No 64 KB walls         programs, arrays, strings grow
                            [no limits](no limits)
 

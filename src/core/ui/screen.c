@@ -14,14 +14,16 @@
  * | sc_box, sc_sep, sc_attr, sc_shadow | scrn_box, scrn_sep, scrn_attr, scrn_shadow | MIRROR |
  * | sc_cur, sc_shape, sc_flip | scrn_cursor, scrn_shape, scrn_flip | MIRROR |
  * | sc_at | cell | MIRROR |
- * | g_scrb | cells (static) | MIRROR |
+ * | g_scrb | cells, sized to the screen (scrn_size) | MIRROR |
  */
 #include "ui/screen.h"
 #include "ui/theme.h"
 #include "plat/pscr.h"
+#include "util/grow.h"
 
-static PscrCell cells[PSCR_ROWS_MAX * PSCR_COLS_MAX]; /* the screen as drawn, then shown */
-static PscrSize size = PSCR_80X25;                    /* the screen's (scrn_size) */
+static PscrCell *cells; /* the screen as drawn, then shown: ncells, its size's at least */
+static uint32_t ncells;
+static PscrSize size = PSCR_80X25; /* the screen's (scrn_size) */
 
 enum { SHADOW_COLS = 2 }; /* a shadow's columns right of a box */
 enum { LIGHT_GRAY = 0x07, DARK_GRAY = 0x08 };
@@ -30,6 +32,16 @@ static PscrCell *cell(const uint8_t row, const uint8_t col)
 {
     return &cells[row * size.cols + col];
 }
+/* The cells from row, col that n may take: the row's rest at most, none off the screen. */
+static uint16_t room(const uint8_t row, const uint8_t col, const uint16_t n)
+{
+    if (row >= size.rows || col >= size.cols)
+        return 0;
+
+    const uint16_t left = (uint16_t)(size.cols - col);
+    return n < left ? n : left;
+}
+
 static PscrCell make(const uint8_t ch, const uint8_t attr) { return (PscrCell)(attr << 8 | ch); }
 
 uint8_t scrn_fill(
@@ -42,8 +54,9 @@ uint8_t scrn_fill(
 {
     const PscrCell c = make(ch, them_attr(slot));
     PscrCell *const p = cell(row, col);
+    const uint16_t fit = room(row, col, n);
 
-    for (uint16_t i = 0; i < n; i++)
+    for (uint16_t i = 0; i < fit; i++)
         p[i] = c;
 
     return col + n;
@@ -59,12 +72,15 @@ uint8_t scrn_str(
 {
     const uint8_t attr = them_attr(slot), hattr = them_attr(hot);
     PscrCell *const p = cell(row, col);
+    const uint16_t fit = room(row, col, scrn_slen(s));
     uint32_t n = 0;
 
     for (uint32_t i = 0; s[i]; i++, n++) {
         const bool hotkey = s[i] == '&';
         i += hotkey;
-        p[n] = make(s[i], hotkey ? hattr : attr);
+
+        if (n < fit)
+            p[n] = make(s[i], hotkey ? hattr : attr);
     }
 
     return (uint8_t)(col + n);
@@ -80,8 +96,9 @@ uint8_t scrn_strn(
 {
     const uint8_t attr = them_attr(slot);
     PscrCell *const p = cell(row, col);
+    const uint16_t fit = room(row, col, n);
 
-    for (uint16_t i = 0; i < n; i++)
+    for (uint16_t i = 0; i < fit; i++)
         p[i] = make(s[i], attr);
 
     return col + n;
@@ -92,8 +109,9 @@ uint8_t scrn_dim(const uint8_t row, const uint8_t col, const uint8_t *const s, c
     const uint8_t bg = them_attr(SL_ED) & 0xF0;
     const uint8_t attr = bg | (bg == DARK_GRAY << 4 ? LIGHT_GRAY : DARK_GRAY);
     PscrCell *const p = cell(row, col);
+    const uint16_t fit = room(row, col, n);
 
-    for (uint16_t i = 0; i < n; i++)
+    for (uint16_t i = 0; i < fit; i++)
         p[i] = make(s[i], attr);
 
     return col + n;
@@ -170,8 +188,9 @@ void scrn_attr(const uint8_t row, const uint8_t col, const uint16_t n, const uin
 {
     const uint8_t attr = them_attr(slot);
     PscrCell *const p = cell(row, col);
+    const uint16_t fit = room(row, col, n);
 
-    for (uint16_t i = 0; i < n; i++)
+    for (uint16_t i = 0; i < fit; i++)
         p[i] = (PscrCell)((p[i] & 0xFF) | attr << 8);
 }
 
@@ -194,7 +213,14 @@ void scrn_cursor(const uint8_t row, const uint8_t col) { pscr_cursor(0, row, col
 
 void scrn_shape(const uint16_t lines) { pscr_shape(lines); }
 
-void scrn_size(const PscrSize s) { size = s; }
+bool scrn_size(const PscrSize s)
+{
+    if (!GROW(cells, ncells, (uint32_t)s.rows * s.cols))
+        return false;
+
+    size = s;
+    return true;
+}
 
 void scrn_flip(void)
 {

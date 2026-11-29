@@ -1,6 +1,8 @@
 /* The music queues (music.h): a ring for each voice that the clock tick
    empties: the program writes `head` and the tick writes `tail`, so neither
-   needs the other to stop.  SOUND (QB rt B$SOND) queues in the first. */
+   needs the other to stop.  SOUND (QB rt B$SOND) queues in the first.  A
+   voice's queue is taken at its first note and given back when the program
+   ends. */
 #include <string.h>
 
 #include "music.h"
@@ -34,7 +36,7 @@ typedef struct Voice {
     DevVoice now[DEV_LAYERS];
 } Voice;
 
-static Voice voices[DEV_VOICES];
+static Voice *voices[DEV_VOICES]; /* none until its first note */
 static volatile unsigned long music_ticks;
 static byte tick_started;
 static volatile byte fine_live; /* clock ticks the synthesizer's ticking is trusted for */
@@ -108,8 +110,11 @@ static void part_tick(void)
     unsigned i;
 
     music_ticks++;
+
     for (i = 0; i < DEV_VOICES; i++)
-        voice_tick(&voices[i], i);
+        if (voices[i])
+            voice_tick(voices[i], i);
+
     song_tick();
 }
 
@@ -135,7 +140,9 @@ void music_fine_tick(void)
 /* The notes waiting: PLAY(n) and ON PLAY (events.c).  The first voice's, whatever n is: QB's n is a dummy. */
 unsigned music_waiting(void)
 {
-    return (voices[0].head + QUEUE - voices[0].tail) % QUEUE;
+    const Voice *const v = voices[0];
+
+    return v ? (v->head + QUEUE - v->tail) % QUEUE : 0;
 }
 
 /* What a wait for the tick does between looks at the queue: nothing where the tick runs by itself (a timer interrupt, a
@@ -150,8 +157,8 @@ static void wait_for_room(const Voice *v)
         QB_IDLE();
 }
 
-/* In the foreground a note waits for the queue ahead of it and for the note sounding to end, not for the silence that
-   follows it; a rest counts as sound. */
+/* In the foreground a note waits for the queue ahead of it, so it follows the note sounding with no tick lost: waiting
+   for that note to end too, one with no quiet after it (ML) started a tick late. */
 static void wait_for_turn(const Voice *v)
 {
     if (!tick_started) {
@@ -159,9 +166,18 @@ static void wait_for_turn(const Voice *v)
         tick_started = 1;
     }
     if (music_foreground)
-        while (v->tail != v->head || v->sound_left)
+        while (v->tail != v->head)
             QB_IDLE();
     wait_for_room(v);
+}
+
+void music_begun(unsigned voice)
+{
+    const Voice *const v = voices[voice]; /* none: nothing queued */
+
+    if (v && music_foreground)
+        while (v->tail != v->head)
+            QB_IDLE();
 }
 
 static unsigned long queue_end(const Voice *v)
@@ -171,14 +187,14 @@ static unsigned long queue_end(const Voice *v)
 
 unsigned long music_end(unsigned voice)
 {
-    return queue_end(&voices[voice]);
+    return voices[voice] ? queue_end(voices[voice]) : music_ticks;
 }
 
 void music_align(unsigned voice)
 {
-    Voice *const v = &voices[voice];
+    Voice *const v = voices[voice];
 
-    if (v->tail == v->head && !v->sound_left && !v->quiet_left)
+    if (v && v->tail == v->head && !v->sound_left && !v->quiet_left)
         v->owed_sound = v->owed_quiet = 0;
 }
 
@@ -201,9 +217,11 @@ static unsigned parts_of(long thousandths, long *owed)
 
 void music_queue(unsigned voice, byte synth, const DevVoice *v, long sound, long quiet)
 {
-    Voice *const at = &voices[voice];
+    Voice *at = voices[voice];
     Note *n;
 
+    if (!at)
+        at = voices[voice] = dev_take(sizeof *at);
     if (synth)
         dev_synth_open();
     wait_for_turn(at);
@@ -235,7 +253,10 @@ void music_clear(void)
     unsigned i;
 
     for (i = 0; i < DEV_VOICES; i++) {
-        Voice *const v = &voices[i];
+        Voice *const v = voices[i];
+
+        if (!v)
+            continue;
 
         v->tail = v->head;
         v->sound_left = v->quiet_left = 0;
@@ -261,9 +282,9 @@ void music_start(void)
 
 int music_idle(unsigned voice)
 {
-    const Voice *const v = &voices[voice];
+    const Voice *const v = voices[voice];
 
-    return v->tail == v->head && !v->sound_left && !v->quiet_left && !v->gated;
+    return !v || v->tail == v->head && !v->sound_left && !v->quiet_left && !v->gated;
 }
 
 /* B$SOND: SOUND frequency, duration in clock ticks (18.2 a second).  In
@@ -286,14 +307,28 @@ void B_SOND(short hertz, float duration)
     }
     if (hertz < 37)
         qb_error(BE_ILLFUN);
+
     v.hertz = (unsigned)hertz;
+    const Voice *const first = voices[0];
+
+    if (first && music_foreground)
+        while (first->tail != first->head || first->sound_left)
+            QB_IDLE();
     music_queue(0, 0, &v, ticks * 1000, 0);
 }
 
 void music_halt(void)
 {
+    unsigned i;
+
     music_clear();
     dev_synth_close();
     if (tick_started)
         dev_tick_stop();
+    for (i = 0; i < DEV_VOICES; i++) {
+        dev_give(voices[i]);
+        voices[i] = 0;
+    }
+
+    song_give();
 }

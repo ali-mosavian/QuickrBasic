@@ -25,12 +25,20 @@ typedef struct {
 /* Each module's: its path, its LF_TOP line (the END before its lines; 0 the main's), as read and
    again at each link; a native module's (a .qbx's: io/native.c); the editor's: its lines changed
    since saved; its run's state: its code run by an IMPORT, its ON ERROR handler's line (0 none), its
-   READ place. */
+   READ place. off: the words its OPTION DISABLE lines made names so far (comp/lexer.h's
+   Lexr.off). */
 typedef struct {
     uint32_t path; /* an offset in Modu.text */
     uint32_t top;
+    uint64_t off[8];
     bool native;
+    const struct Dialect
+        *dialect;   /* a module of another dialect than QBasic (io/dialect.h); else null */
+    uint16_t file;  /* such a module's lines' file */
+    uint32_t clash; /* a name two of such a module's publics spell, case aside; 0 none */
     bool edited;
+    uint32_t stage; /* the dialect crossings on its imports' paths at most: declared after those
+                       of a lower stage (modu_stages) */
     bool ran;
     uint32_t handler;
     ModuRead read;
@@ -59,7 +67,7 @@ void modu_clear(Modu *mu, const char *main);
 /* The first n modules kept (n at most their count), the main's path main; their run's state kept;
    no imports; no files but each module's own, file m module m's. */
 void modu_relink(Modu *mu, const char *main, uint32_t n);
-/* Module m dropped, those after it a number down; no imports. */
+/* Module m dropped, those after it a number down, their files' too; no imports. */
 void modu_drop(Modu *mu, uint32_t m);
 /* The first module before n that no import reaches from the main's or an edited one's; 0 none. */
 uint32_t modu_unreached(Modu *mu, uint32_t n);
@@ -69,9 +77,15 @@ uint32_t modu_module(Modu *mu, const char *path);
 /* The module at path, modu_count none. */
 uint32_t modu_find(const Modu *mu, const char *path);
 uint32_t modu_count(const Modu *mu);
+/* The files known: the next one's number. */
+uint32_t modu_files(const Modu *mu);
 const char *modu_module_path(const Modu *mu, uint32_t m);
 /* Module from imports module to. */
 void modu_import(Modu *mu, uint32_t from, uint32_t to);
+/* Does a module of another dialect import module m? */
+bool modu_crossed(const Modu *mu, uint32_t m);
+/* Each module's stage, modu_order's order made first: the highest stage. */
+uint32_t modu_stages(Modu *mu);
 /* Module m's lines start past line, its LF_TOP line, as read. */
 void modu_top(Modu *mu, uint32_t m, uint32_t line);
 /* Module m's LF_TOP line as read; the main's 0. */

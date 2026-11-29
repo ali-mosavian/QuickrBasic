@@ -47,11 +47,11 @@ static uint32_t f_usr(Session *const S, const uint32_t)
     repl_error(S, E_IQ);
 } /* no routine is set */
 
-/* FRE: the heap's free bytes. */
+/* FRE(n): the free bytes; FRE(s$) is func_fres. */
 static uint32_t f_fre(Session *const S, const uint32_t)
 {
     strg_gc(&S->strg);
-    return fmth_from_i32((int32_t)(S->allo.strings - S->allo.arrays));
+    return fmth_from_i32((int32_t)allo_free(&S->allo));
 }
 
 static uint32_t f_pos(Session *const S, const uint32_t) { return S->cons.col + 1u; } /* from 1 */
@@ -105,6 +105,13 @@ void func_fn1(Session *const S)
 {
     const uint8_t k = S->vm.ip[-1];
     exec_pusha(&S->vm, fns[k - K_FN](S, exec_pop(&S->vm).u));
+}
+
+void func_fres(Session *const S)
+{
+    strg_get(&S->strg, exec_popa(&S->vm));
+    strg_gc(&S->strg);
+    exec_pusha(&S->vm, fmth_from_i32((int32_t)allo_string_room(&S->allo)));
 }
 
 /* ---- substrings ----------------------------------------------------------------------------- */
@@ -163,9 +170,7 @@ void func_rtrim(Session *const S)
     exec_pusha(&S->vm, strg_sub(&S->strg, exec_popa(&S->vm), 0, len));
 }
 
-/* INSTR ( [n] s t count -- i ): where t is in s from n, 1 the first; 0 none. Illegal function
-   call: n under 1. */
-static int32_t instr(const Desc s, const Desc t, const int32_t from)
+int32_t func_find(const Desc s, const Desc t, const int32_t from)
 {
     if (from > s.len)
         return 0;
@@ -178,6 +183,8 @@ static int32_t instr(const Desc s, const Desc t, const int32_t from)
     return 0;
 }
 
+/* INSTR ( [n] s t count -- i ): where t is in s from n, 1 the first; 0 none. Illegal function
+   call: n under 1. */
 void func_instr(Session *const S)
 {
     const uint32_t count = exec_pop(&S->vm).u;
@@ -188,7 +195,7 @@ void func_instr(Session *const S)
     if (from < 1)
         repl_error(S, E_IQ);
 
-    exec_pushi(&S->vm, instr(s, t, from));
+    exec_pushi(&S->vm, func_find(s, t, from));
 }
 
 /* The MID$ statement's value ( s i n v -- s ): s with v over its chars from i, n at most, its

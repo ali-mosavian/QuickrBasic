@@ -12,6 +12,11 @@
  * order, the first the same. A candidate ranks by how often and how near the word its name is
  * used, a keyword or a name taken lately, and the open FOR's variable after NEXT.
  *
+ * The blocks open at the word are a stack, innermost last (sugg_events). A keyword that ends the
+ * innermost or adds its clause (sugg_closers: NEXT, ELSE, CASE, END IF ..) ranks above any other,
+ * however lately that was taken; one that would close a block not innermost is left out, as is a
+ * statement in a TYPE.
+ *
  * Verdicts are kept while the line before the word stays the same: typing on in a word compiles
  * nothing new.
  *
@@ -30,11 +35,15 @@
  */
 #include "comp/suggest.h"
 #include "session.h"
+#include "comp/bind.h"
 #include "comp/comp.h"
 #include "comp/declare.h"
 #include "comp/dfa.h"
+#include "comp/export.h"
 #include "comp/lexer.h"
+#include "io/dialect.h"
 #include "io/gen.h"
+#include "mem/module.h"
 #include "mem/program.h"
 #include "mem/scope.h"
 #include "vm/flow.h"
@@ -47,6 +56,7 @@ enum {
     NVERDICT = 512, /* the verdicts kept for one line before the word */
     NRECENT = 16,   /* the suggestions taken lately */
     NFOR = 16,      /* open FORs kept */
+    NBLOCK = 32,    /* open blocks kept */
     NPROCS = 128,   /* procedures kept */
     TEXT_MAX = 600, /* a probe's text */
 };
@@ -78,7 +88,15 @@ typedef struct {
     const Scop *scop;
     const Decl *decl; /* the TYPEs */
     Symb *symb;       /* the names, found by their texts */
+    const Modu *modu; /* the lines' modules */
+    uint32_t module;  /* the word's */
 } SuggSrc;
+
+/* Is line ln the word's module's, QBasic's? */
+static bool sugg_ours(const SuggSrc *const src, const Line *const ln)
+{
+    return !(ln->flags & LF_TEXT) && modu_of(src->modu, le_get16(&ln->file)) == src->module;
+}
 
 static struct {
     uint8_t before[TEXT_MAX]; /* the line before the word */
@@ -91,6 +109,8 @@ static struct {
     bool num_ok;  /* a number fits after it */
     bool jump;    /* a line number alone fits: a jump's target */
     uint8_t last; /* its last statement's keyword */
+    bool start;   /* the word starts a statement */
+    bool second;  /* the word follows END alone: END IF's IF */
     uint8_t text[TEXT_MAX];
     uint8_t body[TEXT_MAX];
     Verdict *verdict; /* NVERDICT, made at the first find */
@@ -104,7 +124,8 @@ static struct {
     uint16_t nprocs;
     SuggName open[NFOR]; /* the open FORs' variables, innermost last */
     uint8_t nopen;
-    uint8_t ndo, nwhile, nsel; /* DO, WHILE, SELECT CASE open at the word */
+    uint8_t blocks[NBLOCK]; /* the blocks open at the word by opener (TK_FOR ..), innermost last */
+    uint8_t nblocks;
 } sg;
 
 static uint32_t sugg_hash(const uint8_t *const s, const uint32_t n) { return fnv(FNV_SEED, s, n); }
@@ -121,14 +142,14 @@ static bool sugg_compile(
     uint8_t *const err
 )
 {
-    const uint8_t *const end = lexr_line(lx, sg.text, C->cbuf);
+    const uint8_t *const end = lexr_line(lx, sg.text);
     *len = (uint32_t)(end - C->cbuf - 1);
     C->check = true;
     (void)comp_line(C);
     C->check = false;
 
     for (const uint8_t *op = C->xbuf; *op != O_EOL; op += flow_opsize(op)) {
-        if (*op == O_ERR) {
+        if (exec_is_err(op)) {
             const ErrOp *const e = (const ErrOp *)op;
             *at = e->at;
             *err = e->code;
@@ -191,14 +212,21 @@ static void sugg_tail(const uint8_t *const body, const uint32_t len)
     const uint8_t *p = body;
     const uint8_t *last = nullptr; /* its last item */
     bool on = false;
+    uint32_t items = 0; /* its last statement's */
+    uint8_t first = 0;
     sg.last = 0;
 
     for (uint8_t c; p < body + len && (c = *p);) {
         if (c == ':') {
             on = false;
             sg.last = 0;
-        } else if (!sg.last && c >= TK_END)
-            sg.last = c;
+            items = 0;
+        } else {
+            first = items++ ? first : c;
+
+            if (!sg.last && c >= TK_END)
+                sg.last = c;
+        }
 
         if (c == TK_ON)
             on = true;
@@ -208,6 +236,8 @@ static void sugg_tail(const uint8_t *const body, const uint32_t len)
     }
 
     const uint8_t c = last ? *last : 0;
+    sg.start = !items;
+    sg.second = items == 1 && first == TK_END;
     const bool resume = c == TK_X && last[1] == TK1_RESUME;
     sg.either = c == TK_THEN || c == TK_ELSE;
     sg.as = c == TK_AS;
@@ -239,6 +269,16 @@ static void sugg_before(const SuggSrc *const src, const uint8_t *const text, con
 
 /* ---- matching and ranking */
 
+/* A keyword's score by its place, every dialect's: one starting a statement over one inside it;
+   one closing the block open there over both, however lately the others were taken. */
+enum : int16_t {
+    RANK_OPERAND = 10,
+    RANK_FN = 15,
+    RANK_STATEMENT = 40,
+    RANK_RECENT = 60, /* the latest taken's bonus */
+    RANK_CLOSES = RANK_RECENT + 1,
+};
+
 /* word (n letters, capitals) against s: 2 its start, 1 its letters in order from the first, 0
    neither; s longer than the word. */
 static uint8_t sugg_match(
@@ -269,7 +309,7 @@ static int16_t sugg_recency(const uint8_t *const s)
 {
     for (uint8_t i = 0; i < sg.nrecent; i++)
         if (!strcmp((const char *)sg.recent[i], (const char *)s))
-            return (int16_t)(60 - 3 * i);
+            return (int16_t)(RANK_RECENT - 3 * i);
 
     return 0;
 }
@@ -377,14 +417,68 @@ static uint8_t sugg_lexed(const SuggSrc *const src, const uint8_t *const s, cons
     if (!sugg_compose(s, n))
         return 0;
 
+    const uint8_t *const end = lexr_line(src->lexr, sg.text) - 1;
     const uint8_t *const buf = src->comp->cbuf;
-    const uint8_t *const end = lexr_line(src->lexr, sg.text, src->comp->cbuf) - 1;
     const uint8_t *last = buf;
 
     for (const uint8_t *p = buf; p < end && *p; p = decl_step(p))
         last = p;
 
     return *last;
+}
+
+/* What ends a block or adds its clause: word, then (0 none) after it, in a block opened by open. */
+static const struct {
+    uint8_t open, word, then;
+    bool ends;
+} sugg_closers[] = {
+    {TK_FOR, TK_NEXT, 0, true},
+    {TK_DO, TK_LOOP, 0, true},
+    {TK_WHILE, TK_WEND, 0, true},
+    {TK_SELECT, TK_CASE, 0, false},
+    {TK_SELECT, TK_END, TK_SELECT, true},
+    {TK_IF, TK_ELSE, 0, false},
+    {TK_IF, TK_ELSEIF, 0, false},
+    {TK_IF, TK_ENDIF, 0, true},
+    {TK_IF, TK_END, TK_IF, true},
+    {TK_SUB, TK_END, TK_SUB, true},
+    {TK_FUNCTION, TK_END, TK_FUNCTION, true},
+    {TK_TYPE, TK_END, TK_TYPE, true},
+};
+
+/* The innermost open block's opener, 0 none. */
+static uint8_t sugg_top(void) { return sg.nblocks ? sg.blocks[sg.nblocks - 1] : 0; }
+
+/* Keyword tok where the word is: it closes the innermost block or adds its clause; it closes
+   another's, or the line is a TYPE's field, out of place; else neither. */
+typedef enum : uint8_t { SPOT_ANY, SPOT_CLOSES, SPOT_OUT } Spot;
+
+static Spot sugg_spot(const uint16_t tok)
+{
+    if (!sg.start && !sg.second)
+        return SPOT_ANY;
+
+    const uint8_t top = sugg_top();
+    const uint16_t word = sg.second ? TK_END : tok, then = sg.second ? tok : 0;
+    bool other = top == TK_TYPE && sg.start && tok != TK_END;
+
+    for (uint32_t i = 0; i < countof(sugg_closers); i++) {
+        const uint8_t open = sugg_closers[i].open;
+
+        if (sugg_closers[i].word != word)
+            continue;
+        if (!then && sugg_closers[i].then) { /* END alone, a statement too: never out */
+            if (open == top)
+                return SPOT_CLOSES;
+        } else if (sugg_closers[i].then == then) {
+            if (open == top)
+                return SPOT_CLOSES;
+
+            other = true;
+        }
+    }
+
+    return other ? SPOT_OUT : SPOT_ANY;
 }
 
 /* Keyword w (n characters) of token tok, matched: to the list when it fits. A function, or one
@@ -398,6 +492,11 @@ static void sugg_keyword(
     const uint8_t match
 )
 {
+    const Spot spot = sugg_spot(tok);
+
+    if (spot == SPOT_OUT)
+        return;
+
     const Probe bare = sugg_probe(src, w, n);
 
     if (bare == PROBE_NO || sugg_lexed(src, w, n) == M_VAR) /* there a name, not the keyword */
@@ -416,17 +515,16 @@ static void sugg_keyword(
             return;
     }
 
-    const bool closes = (tok == TK_LOOP && sg.ndo) || (tok == TK_WEND && sg.nwhile) ||
-                        (tok == TK_CASE && sg.nsel) || (tok == TK_NEXT && sg.nopen);
+    const bool closes = spot == SPOT_CLOSES;
     Sugg s = sugg_make(
         w,
         n,
         fn ? SG_FN : SG_KW,
         match,
-        (int16_t)((fn        ? 15
-                   : operand ? 10
-                             : 40) +
-                  (closes ? 30 : 0))
+        (int16_t)((fn        ? RANK_FN
+                   : operand ? RANK_OPERAND
+                             : RANK_STATEMENT) +
+                  (closes ? RANK_CLOSES : 0))
     );
     s.tok = tok;
     sugg_add(out, &s);
@@ -706,34 +804,63 @@ static void sugg_names(
     }
 }
 
-/* ---- FOR and NEXT */
+/* ---- the open blocks */
 
-/* Body p's FORs and NEXTs on sg.open; till end. A NEXT ending it, naming none yet, is the one being
-   written: it closes nothing. */
-static void sugg_events(const uint8_t *const body, const uint8_t *const end)
+/* Is c a block's opener at a statement's start: a closer's (sugg_closers)? A block IF opens by
+   its line's end instead. */
+static bool sugg_opens(const uint8_t c)
+{
+    for (uint32_t i = 0; i < countof(sugg_closers); i++)
+        if (sugg_closers[i].open == c && c != TK_IF)
+            return true;
+
+    return false;
+}
+
+/* The innermost block opened by open closed, those inside it too; none open: nothing. */
+static void sugg_close(const uint8_t open)
+{
+    uint8_t i = sg.nblocks;
+
+    while (i && sg.blocks[i - 1] != open)
+        i--;
+
+    sg.nblocks = i ? i - 1 : sg.nblocks;
+}
+
+/* The block word, then the item c2 after it, ends at a statement's start: its opener, 0 none. */
+static uint8_t sugg_ends(const uint8_t word, const uint8_t c2)
+{
+    for (uint32_t i = 0; i < countof(sugg_closers); i++)
+        if (sugg_closers[i].ends && sugg_closers[i].word == word &&
+            (!sugg_closers[i].then || sugg_closers[i].then == c2))
+            return sugg_closers[i].open;
+
+    return 0;
+}
+
+/* Body p's blocks opened and closed, its FORs' names on sg.open; till end, whole the line's.
+   A closer ending a line not whole, naming none yet, is the one being written: it closes
+   nothing. */
+static void sugg_events(const uint8_t *const body, const uint8_t *const end, const bool whole)
 {
     const uint8_t *p = body;
     bool start = true; /* at a statement's start */
+    bool ifs = false;  /* the statement an IF */
+    uint8_t last = 0;  /* the last item */
 
     for (uint8_t c; p < end && (c = *p) && c != TK_REM && c != TK_DATA;) {
         p = decl_step(p);
         const bool first = start;
         start = c == ':';
+        ifs = first ? c == TK_IF : ifs && !start;
+        last = c;
 
-        if (c == TK_DO)
-            sg.ndo++;
-        else if (c == TK_LOOP && sg.ndo)
-            sg.ndo--;
-        else if (c == TK_WHILE && first)
-            sg.nwhile++;
-        else if (c == TK_WEND && sg.nwhile)
-            sg.nwhile--;
-        else if (c == TK_SELECT)
-            sg.nsel++;
-        else if (c == TK_END && p < end && *p == TK_SELECT) {
-            p = decl_step(p);
-            sg.nsel -= sg.nsel > 0;
-        }
+        if (first && sugg_opens(c) && sg.nblocks < NBLOCK)
+            sg.blocks[sg.nblocks++] = c;
+
+        const uint8_t open = first ? sugg_ends(c, p < end ? *p : 0) : 0;
+        uint8_t times = open && (whole || p < end);
 
         if (c == TK_FOR && *p == M_VAR) {
             SuggName n;
@@ -746,10 +873,16 @@ static void sugg_events(const uint8_t *const body, const uint8_t *const end)
             for (; p < end && (*p == M_VAR || *p == ','); p = decl_step(p))
                 k += *p == M_VAR;
 
-            const uint8_t closed = k ? k : (p < end && *p ? 1 : 0);
-            sg.nopen = closed < sg.nopen ? sg.nopen - closed : 0;
+            times = k ? k : (p < end && *p ? 1 : 0);
+            sg.nopen = times < sg.nopen ? sg.nopen - times : 0;
         }
+
+        for (uint8_t i = 0; i < times; i++)
+            sugg_close(open);
     }
+
+    if (whole && ifs && last == TK_THEN && sg.nblocks < NBLOCK) /* a block IF */
+        sg.blocks[sg.nblocks++] = TK_IF;
 }
 
 /* ---- a scan of the program */
@@ -843,12 +976,13 @@ typedef struct {
     uint8_t prior;  /* the line before's last statement's keyword */
 } SuggAt;
 
-/* Pass one: the word's line and procedure, the open FORs before it. */
-static void sugg_where(const Prog *const pg, SuggAt *const w)
+/* Pass one: the word's line and procedure, the blocks and FORs open before it. */
+static void sugg_where(const SuggSrc *const src, SuggAt *const w)
 {
+    const Prog *const pg = src->prog;
     uint32_t scope = 0;
     uint8_t prior = 0;
-    sg.nopen = sg.ndo = sg.nwhile = sg.nsel = 0;
+    sg.nopen = sg.nblocks = 0;
     uint32_t ord = 0;
 
     for (uint32_t rec = PROGBASE; le_get32(&prog_line(pg, rec)->len);
@@ -856,11 +990,12 @@ static void sugg_where(const Prog *const pg, SuggAt *const w)
         const Line *const ln = prog_line(pg, rec);
         const uint8_t *const body = at(prog_addr(pg, rec + HDR));
         const uint8_t *name;
-        const uint8_t kind = ln->flags & LF_ASIS ? 0 : decl_proc(body, &name);
+        const bool ours = sugg_ours(src, ln) && !(ln->flags & LF_ASIS);
+        const uint8_t kind = ours ? decl_proc(body, &name) : 0;
 
         if (kind == PK_SUB || kind == PK_FUNC) {
             scope = comp_nameof(name);
-            sg.nopen = sg.ndo = sg.nwhile = sg.nsel = 0;
+            sg.nopen = sg.nblocks = 0;
         }
 
         if (rec == w->rec) {
@@ -869,30 +1004,30 @@ static void sugg_where(const Prog *const pg, SuggAt *const w)
             return;
         }
 
-        if (!(ln->flags & LF_ASIS))
-            sugg_events(body, body + le_get32(&ln->len) - HDR);
+        if (ours)
+            sugg_events(body, body + le_get32(&ln->len) - HDR, true);
         if (kind == PK_END) {
             scope = 0;
-            sg.nopen = sg.ndo = sg.nwhile = sg.nsel = 0;
+            sg.nopen = sg.nblocks = 0;
         }
 
         const uint8_t *t = body;
         decl_tail(&t);
-        prior = ln->flags & LF_ASIS ? 0 : *t;
+        prior = !sugg_ours(src, ln) ? prior : ln->flags & LF_ASIS ? 0 : *t;
     }
 
     *w = (SuggAt){w->rec, ord, scope, prior};
 }
 
 /* A name of scope seen from the word's procedure: its own, or the module's SHARED or CONST. */
-static bool sugg_seen(const Scop *const sc, const SuggName *const n, const uint32_t from)
+static bool sugg_seen(const SuggSrc *const src, const SuggName *const n, const uint32_t from)
 {
     if (n->scope == from)
         return true;
     if (n->scope)
         return false;
 
-    const Binding *const b = scop_get(sc, 0, n->name);
+    const Binding *const b = scop_get(src->scop, sc_module(src->module), n->name);
     return b && b->flags & (BF_SHR | BF_CON);
 }
 
@@ -1167,6 +1302,70 @@ static bool sugg_fields(
     return true;
 }
 
+/* sugg_exports': where the word's matches go. */
+typedef struct {
+    const SuggSrc *src;
+    Suggs *out;
+    const uint8_t *word;
+    uint16_t wn;
+} SuggExports;
+
+/* Export t, its kinds k, offered when it matches the word and usable (comp/export.h). */
+static void sugg_export(void *const ctx, const uint32_t t, const uint8_t k)
+{
+    const SuggExports *const q = ctx;
+    const Name *const nm = symb_name(q->src->symb, t);
+    const uint8_t *const text = symb_text(q->src->symb, t);
+    const uint8_t m = sugg_match(q->word, q->wn, text + 1, text[0]);
+
+    if (!m || !expo_usable(q->src->comp, t))
+        return;
+
+    const SuggKind kind = nm->flags & NM_SUB ? SG_SUB : nm->flags & NM_FUNC ? SG_FN : SG_VAR;
+    const Sugg s = sugg_named(q->src, t, text + 1, text[0], kind, m, 50);
+    sugg_add(q->out, &s);
+}
+
+/* After an imported module's name and '.': its exports the word starts; false not after one. */
+static bool sugg_exports(
+    const SuggSrc *const src,
+    Suggs *const out,
+    const uint8_t *const word,
+    const uint16_t wn
+)
+{
+    const uint8_t *const b = sg.before;
+
+    if (!sg.nbefore || b[sg.nbefore - 1] != '.')
+        return false;
+
+    const uint16_t e = sg.nbefore - 1;
+    uint16_t s = e;
+
+    while (s && is_name_char(b[s - 1])) /* a package's module: lib.gfx */
+        s--;
+
+    if (s == e || e - s > UINT8_MAX || !is_letter(b[s]))
+        return false;
+
+    const uint32_t name = symb_look_name(src->symb, src->module, b + s, (uint8_t)(e - s));
+
+    if (!name || !(symb_name(src->symb, name)->flags & NM_MOD))
+        return false;
+
+    SuggExports q = {src, out, word, wn};
+
+    bind_each_export(
+        src->scop,
+        src->symb,
+        le_get32(symb_alias(src->symb, name)),
+        UINT8_MAX,
+        sugg_export,
+        &q
+    );
+    return true;
+}
+
 /* The word starts a statement: the line, ':', THEN or ELSE before it. */
 static bool sugg_starts(void)
 {
@@ -1196,7 +1395,7 @@ static void sugg_program(
          rec += le_get32(&prog_line(pg, rec)->len), ord++) {
         const Line *const ln = prog_line(pg, rec);
 
-        if (ln->flags & LF_ASIS)
+        if (ln->flags & LF_ASIS || !sugg_ours(src, ln))
             continue;
 
         const uint8_t *const body = at(prog_addr(pg, rec + HDR));
@@ -1280,7 +1479,7 @@ static void sugg_vars(
         const SuggName *const e = &sg.names[i];
         const uint8_t m = sugg_match(word, n, e->text, e->len);
 
-        if (!m || !sugg_seen(src->scop, e, w->scope))
+        if (!m || !sugg_seen(src, e, w->scope))
             continue;
 
         bool proc = false; /* a procedure's name: listed as one */
@@ -1337,6 +1536,52 @@ static bool sugg_word(
     return col - s <= SUGG_LEN;
 }
 
+/* ---- a text dialect's */
+
+typedef struct {
+    Suggs *out;
+    const uint8_t *word; /* capitals */
+    uint16_t wn;
+} SuggText;
+
+/* Dialect.suggest's: text, len bytes, a kind, offered when it fits the word; as written. */
+static void sugg_text_one(
+    void *const ctx,
+    const char *const text,
+    const uint32_t len,
+    const DialSuggKind kind,
+    const uint32_t rec
+)
+{
+    const SuggText *const q = ctx;
+    uint8_t up[SUGG_LEN];
+
+    if (len > SUGG_LEN)
+        return;
+
+    for (uint32_t i = 0; i < len; i++)
+        up[i] = upcase((uint8_t)text[i]);
+
+    const uint8_t match = sugg_match(q->word, q->wn, up, (uint16_t)len);
+
+    if (!match)
+        return;
+
+    static const int16_t ranks[] = {
+        [DSG_KW] = RANK_OPERAND,
+        [DSG_STMT] = RANK_STATEMENT,
+        [DSG_CLOSE] = RANK_STATEMENT + RANK_CLOSES,
+        [DSG_FN] = RANK_OPERAND,
+        [DSG_NAME] = RANK_OPERAND,
+    };
+
+    const SuggKind k = kind == DSG_FN ? SG_FN : kind == DSG_NAME ? SG_VAR : SG_KW;
+    Sugg s = sugg_make((const uint8_t *)text, (uint16_t)len, k, match, ranks[kind]);
+    s.asis = s.len;
+    s.rec = kind == DSG_FN ? rec : 0;
+    sugg_add(q->out, &s);
+}
+
 /* One thing alone goes on: it is needed. */
 static void sugg_one(Suggs *const out)
 {
@@ -1376,9 +1621,19 @@ bool sugg_find(
 
     word[wn] = 0;
 
+    const Dialect *const d = dial_line(&S->prog, rec);
+
+    if (d->text) {
+        SuggText q = {out, word, wn};
+
+        d->suggest(S, rec, (const char *)text, start, sugg_text_one, &q);
+        sugg_one(out);
+        return out->n > 0;
+    }
+
     memcpy(sg.body, text, start); /* the line before the word: not in a string, a REM or DATA */
     sg.body[start] = 0;
-    uint8_t *const end = lexr_line(&S->lexr, sg.body, S->comp.cbuf);
+    uint8_t *const end = lexr_line(&S->lexr, sg.body);
     const uint32_t blen = (uint32_t)(end - S->comp.cbuf - 1);
     memcpy(sg.body, S->comp.cbuf, blen + 1);
     const uint8_t *tail = sg.body;
@@ -1386,19 +1641,34 @@ bool sugg_find(
     if (decl_tail(&tail))
         return false;
 
-    const SuggSrc src = {&S->comp, &S->lexr, &S->prog, &S->scop, &S->decl, &S->symb};
+    const uint32_t module = modu_of(&S->modu, le_get16(&prog_line(&S->prog, rec)->file));
+    const SuggSrc src = {
+        &S->comp,
+        &S->lexr,
+        &S->prog,
+        &S->scop,
+        &S->decl,
+        &S->symb,
+        &S->modu,
+        module,
+    };
 
     sugg_tail(sg.body, blen);
     SuggAt w = {.rec = rec};
 
-    sugg_where(src.prog, &w);
-    sugg_events(sg.body, sg.body + blen);
+    sugg_where(&src, &w);
+    sugg_events(sg.body, sg.body + blen, false);
     sugg_before(&src, text, start);
 
     if (sg.either) /* THEN 0: a line number, not an operand */
         sg.str_ok = sg.num_ok = false;
     if (sugg_fields(&src, out, word, wn)) /* r.f: the record's fields alone */
         return out->n > 0;
+    if (sugg_exports(&src, out, word, wn)) { /* m.f: the module's exports alone */
+        sugg_one(out);
+        return out->n > 0;
+    }
+
     if (sg.hash) { /* #n: the program's files */
         sugg_files(&src, out, word, wn);
         sugg_one(out);

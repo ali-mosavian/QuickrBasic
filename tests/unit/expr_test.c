@@ -35,16 +35,16 @@ TEST(numeric_functions_of_folded_arguments)
 TEST(not_a_function_marked_at_itself)
 {
     uint8_t text[] = "x = MKDIR";
-    lexr_line(&S->lexr, text, S->comp.cbuf);
+    lexr_line(&S->lexr, text);
     S->comp.check = true;
     (void)comp_line(&S->comp);
     S->comp.check = false;
     const uint8_t *op = S->comp.xbuf;
 
-    while (*op != O_ERR && *op != O_EOL)
+    while (!exec_is_err(op) && *op != O_EOL)
         op += flow_opsize(op);
 
-    CHECK(*op == O_ERR);
+    CHECK(exec_is_err(op));
     CHECK(((const ErrOp *)op)->at == 8); /* x: 7 bytes, =, then MKDIR */
 }
 
@@ -62,16 +62,16 @@ TEST(parameter_mismatch_marked_at_its_argument)
 
     (void)unit_run(S, lines); /* linked: the call checked against its parameters */
     uint8_t text[] = "x = sum%(a, b)";
-    lexr_line(&S->lexr, text, S->comp.cbuf);
+    lexr_line(&S->lexr, text);
     S->comp.check = true;
     (void)comp_line(&S->comp);
     S->comp.check = false;
     const uint8_t *op = S->comp.xbuf;
 
-    while (*op != O_ERR && *op != O_EOL)
+    while (!exec_is_err(op) && *op != O_EOL)
         op += flow_opsize(op);
 
-    CHECK(*op == O_ERR);
+    CHECK(exec_is_err(op));
     CHECK(((const ErrOp *)op)->at == 19); /* x: 7 bytes, =, sum%: 10, (, then a */
 }
 
@@ -90,14 +90,41 @@ TEST(function_result_passes_the_line_check)
 
     CHECK(unit_run(S, lines) == ST_OK);
     uint8_t text[] = "sum% = a + b";
-    lexr_line(&S->lexr, text, S->comp.cbuf);
+    lexr_line(&S->lexr, text);
     S->comp.check = true;
     (void)comp_line(&S->comp);
     S->comp.check = false;
     const uint8_t *op = S->comp.xbuf;
 
-    while (*op != O_ERR && *op != O_EOL)
+    while (!exec_is_err(op) && *op != O_EOL)
         op += flow_opsize(op);
 
     CHECK(*op == O_EOL);
+}
+
+/* A fixed array field's element at a field's offset past 64K is one FX.IDX, its offset an operand.
+   It took I.LD.I32 and I.ADD besides, +2.7% of HIGHVALE's ops a frame. */
+TEST(fixed_array_field_offset_in_its_index)
+{
+    static const char *const lines[] = {
+        "10 DEFINT A-Z",
+        "20 TYPE P",
+        "30 x AS INTEGER",
+        "40 y AS INTEGER",
+        "50 END TYPE",
+        "60 TYPE G",
+        "70 H(16383) AS LONG",
+        "80 L(3) AS P",
+        "90 END TYPE",
+        "100 DIM g AS G",
+        "110 i = 2",
+        "120 g.L(i).y = 7",
+        "130 PRINT g.L(i).y",
+        nullptr,
+    };
+
+    CHECK(unit_run(S, lines) == ST_OK);
+    CHECK_TEXT(S->cons.sbuf, S->cons.sblen, " 7 \r");
+    CHECK(unit_ops(S, O_FX_IDX) == 2);
+    CHECK(!unit_ops(S, O_I_ADD) && !unit_ops(S, O_I_ADD_I16) && !unit_ops(S, O_I_LD_I32));
 }

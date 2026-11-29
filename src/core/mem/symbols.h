@@ -20,8 +20,9 @@ typedef struct {
     Le32 name;
     uint8_t info; /* VI_ARR, SK_DBL, the kind */
     bool cmn;     /* a COMMON named it this run (vm/chain.c) */
-    uint8_t pad[2];
-} Var; /* TVAR */
+    uint8_t word; /* a field of a record in cells: its bytes past its Loc (qr/qlink.c) */
+    uint8_t pad;
+} Var;            /* TVAR */
 typedef struct {
     Le32 next;      /* its hash chain's next */
     Le32 nloc;      /* the next local of its procedure */
@@ -96,6 +97,17 @@ static inline Loc symb_placed(const Symb *const sy, const uint32_t id)
     const Loc p = symb_loc(sy, id);
     return p.w ? p : loc_cell(symb_cell(sy, id));
 }
+/* A global's cell: its own, or a module record's word (qr/qlink.c). */
+static inline Addr symb_global(const Symb *const sy, const uint32_t id)
+{
+    const Loc p = symb_loc(sy, id);
+    return p.w > 0 ? (Addr)p.w + symb_var(sy, id)->word : symb_cell(sy, id);
+}
+/* An in-frame variable's offset from the frame: its cell's, its ref cell's, a record's word's. */
+static inline int32_t symb_off(const Symb *const sy, const uint32_t id)
+{
+    return loc_off(symb_loc(sy, id)) + symb_var(sy, id)->word;
+}
 /* Variable id's cell, in the frame at fp. */
 static inline Addr symb_at(const Symb *const sy, const Addr fp, const uint32_t id)
 {
@@ -120,6 +132,11 @@ static inline bool symb_is_record(const Symb *const sy, const uint32_t id)
 {
     const Var *const v = symb_var(sy, id);
     return le_get32(&v->type) >= ET_REC && (v->info & (VI_ARR | VK_MASK)) == VI_RECARR;
+}
+/* An array, of records too. */
+static inline bool symb_is_array(const Symb *const sy, const uint32_t id)
+{
+    return symb_var(sy, id)->info & VI_ARR && !symb_is_record(sy, id);
 }
 static inline FrameArr *symb_farr(const Symb *const sy, const uint32_t id)
 {

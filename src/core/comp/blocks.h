@@ -50,11 +50,18 @@ typedef struct {
 /* The program's blocks and procedures, as blok_pair found them; its arena holds them. */
 typedef struct {
     Arena arena;
-    BTab blocks;     /* BlockEnt, by position */
-    BTab procs;      /* Proc, by number: 0 the module */
-    uint32_t nnames; /* the program's M_VAR tokens */
+    BTab blocks;       /* BlockEnt, by position */
+    BTab procs;        /* Proc, by number: 0 the module */
+    uint32_t nnames;   /* the program's M_VAR tokens */
+    uint32_t *bylines; /* the procedures with lines, by their first: proc_before's */
+    uint32_t nbylines; /* its entries */
+    uint32_t indexed;  /* procs.n when bylines was made */
 } Blok;
 
+/* No blocks, no procedures but 0, the module's. Out of memory raises through f. */
+void blok_reset(Blok *b, Fault *f);
+/* A new procedure, zeroed, its number procs.n - 1. Out of memory. */
+Proc *blok_add_proc(Blok *b, Fault *f);
 /* cm_blocks: pair the program's blocks; FOR without NEXT .. raise through f. */
 void blok_pair(Blok *b, const Prog *pg, const Symb *sy, Fault *f);
 /* The entry of line's statement at body offset off; null none. */
@@ -63,7 +70,7 @@ BlockEnt *blok_find(const Blok *b, uint32_t line, uint32_t off);
 extern const Proc blok_noproc;
 static inline const Proc *blok_proc(const Blok *const b, const uint32_t i)
 {
-    return i && i < b->procs.n ? (const Proc *)btab_at(&b->procs, i) : &blok_noproc;
+    return i && i < b->procs.n ? BTAB_AT(const Proc, &b->procs, i) : &blok_noproc;
 }
 /* Procedure p's parameters the program writes: all but a record or array result's. */
 static inline uint16_t blok_nargs(const Proc *const p)
@@ -73,8 +80,8 @@ static inline uint16_t blok_nargs(const Proc *const p)
 /* A FUNCTION's record or array result's parameter, its variable (PF_RESARG). */
 static inline uint32_t blok_resvar(const Proc *const p) { return p->params[p->npar - 1].var; }
 /* bk_proc: the procedure line is in, 0 none. */
-uint32_t blok_procof(const Blok *b, uint32_t line);
+uint32_t blok_procof(Blok *b, uint32_t line);
 /* A line at or before position pos: the first of the last procedure that starts there, else the
    program's. */
-uint32_t blok_line_before(const Blok *b, uint32_t pos);
+uint32_t blok_line_before(Blok *b, uint32_t pos);
 #endif

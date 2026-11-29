@@ -12,6 +12,10 @@
  * found goes on the ledger, whose first error link_check raises before the run starts. A run compiles and
  * resolves nothing but the direct line.
  *
+ * The direct line's literals are copied to link.text (link_texts): its text, in comp.cbuf or
+ * cons.inbuf, is reused (the editor's highlighter, the next line typed) while a stop in a
+ * procedure it called is kept, and CONT runs the rest of it.
+ *
  * # asm structure (retired/asm32/comp/link.asm)
  * | asm | here | |
  * |---|---|---|
@@ -51,6 +55,7 @@
 #include "mem/scope.h"
 #include "mem/symbols.h"
 #include "plat/pmem.h"
+#include "util/grow.h"
 #include "vm/exec.h"
 #include "vm/flow.h"
 
@@ -61,7 +66,10 @@ void link_compile(Comp *const C, const uint32_t line)
 
     /* the line before's procedure, most often: lines compile in order */
     C->module = comp_module(C, line);
-    comp_proc(C, in && line >= in->first && line <= in->last ? C->proc : blok_procof(C->blok, line));
+    comp_proc(
+        C,
+        in && line >= in->first && line <= in->last ? C->proc : blok_procof(C->blok, line)
+    );
     decl_deftype(C->decl, C->symb, line);
     comp_text(C, (const uint8_t *)prog_line(C->prog, line) + HDR);
 }
@@ -118,6 +126,10 @@ static void link_procvars(Comp *const C)
 
     for (uint32_t i = 1; i < C->blok->procs.n; i++) {
         Proc *const p = btab_at(&C->blok->procs, i);
+
+        if (p->flags & PF_FOREIGN)
+            continue;
+
         decl_deftype(C->decl, C->symb, p->first);
         symb_name(C->symb, p->name)->proc = le_mk32(i);
         p->module = comp_module(C, p->first);
@@ -157,11 +169,8 @@ static void uncache(Comp *const C)
         prog_line(C->prog, l)->code = le_mk32(0);
 }
 
-/* Line compiled into the cache at link.end, the cache grown should it not fit. Out of memory. */
-static void link_line(Comp *const C, const uint32_t line)
+void link_place(Comp *const C, const uint32_t line)
 {
-    link_compile(C, line);
-
     for (;;) {
         Addr a = C->link->end;
         C->link->lim = C->allo->cache + allo_cap(C->allo, HCACHE);
@@ -172,11 +181,22 @@ static void link_line(Comp *const C, const uint32_t line)
             return;
         }
 
-        const uint32_t need = C->link->end - C->allo->cache + XLIM + XSLK;
+        /* half as much again, else room for the longest line's code; the cache may move */
+        const uint32_t used = C->link->end - C->allo->cache, need = used + XLIM + XSLK;
 
-        if (!allo_grow(C->allo, HCACHE, need))
+        if (!allo_grow(C->allo, HCACHE, allo_cap(C->allo, HCACHE) + 1) &&
+            !allo_grow(C->allo, HCACHE, need))
             fault_error(C->fault, E_OM);
+
+        C->link->end = C->allo->cache + used;
     }
+}
+
+/* Line compiled into the cache at link.end. */
+static void link_line(Comp *const C, const uint32_t line)
+{
+    link_compile(C, line);
+    link_place(C, line);
 }
 
 /* cx_mapstmt: the map entries of the statements whose code starts at s; a the stream's place. */
@@ -316,6 +336,30 @@ bool link_xlate(Comp *const C, Addr *where)
     return true;
 }
 
+bool link_texts(Comp *const C)
+{
+    uint8_t *const code = at(C->link->code);
+    uint32_t n = 0;
+
+    for (const uint8_t *op = code; *op != O_EOL; op += flow_opsize(op))
+        if (*op == O_S_LD_TXT)
+            n += op[1];
+
+    if (!GROW(C->link->text, C->link->textcap, n + 1)) /* "" too: never null */
+        return false;
+
+    uint32_t used = 0;
+
+    for (uint8_t *op = code; *op != O_EOL; op += flow_opsize(op))
+        if (*op == O_S_LD_TXT) {
+            memcpy(C->link->text + used, at(load32(op + 2)), op[1]);
+            store32(op + 2, addr_of(C->link->text + used));
+            used += op[1];
+        }
+
+    return true;
+}
+
 /* A stream's map: its entries before its code, their count just before the code. */
 static Stmt *map_of(const Addr code, uint32_t *const count)
 {
@@ -362,39 +406,41 @@ static bool line_end(const uint8_t op) { return op == O_EOL || op == O_EOL_TO; }
 /* Jump j's target: its statement's code in its line, by its mode; false not found. */
 static bool jump_dest(const Comp *const C, Jump *const j)
 {
-    if (j->line == NOTARGET)
+    if (le_get32(&j->line) == NOTARGET)
         return false;
 
-    const uint32_t code = code_of(C, j->line);
+    const uint32_t code = code_of(C, le_get32(&j->line));
     uint32_t left;
     const Stmt *s = map_of(C->allo->cache + code, &left);
 
-    for (; left && le_get32(&s->body) != j->body; s++, left--)
+    for (; left && le_get32(&s->body) != le_get32(&j->body); s++, left--)
         ;
-    if (!left || (j->dest == TO_NEXT_STMT && left == 1))
+    if (!left || (le_get32(&j->dest) == TO_NEXT_STMT && left == 1))
         return false;
 
-    uint32_t dest = code + (j->dest == TO_NEXT_STMT ? le_get32(&s[1].code) : le_get32(&s->code));
+    uint32_t dest = code + (le_get32(&j->dest) == TO_NEXT_STMT ? le_get32(&s[1].code) : le_get32(&s->code));
 
-    if (j->dest == PAST_JMP) { /* past the statement's JMP, and the debugger's DBG before it */
+    if (le_get32(&j->dest) == PAST_JMP) { /* past the statement's JMP, and the debugger's DBG before it */
         if (rd8(C->allo->cache + dest) == O_DBG)
             dest += flow_opsize(at(C->allo->cache + dest));
 
         dest += JSIZE;
     }
 
-    j->dest = dest;
+    j->dest = le_mk32(dest);
 
     /* Jump threading: a target that only ends its line is the next line's start. A jump does the
-       line end's STOP check and drops the temporaries itself. */
-    while (j->line != DLINE && line_end(rd8(C->allo->cache + j->dest))) {
-        const uint32_t next = j->line + le_get32(&prog_line(C->prog, j->line)->len);
+       line end's STOP check and drops the temporaries itself. Not into another file's lines: what
+       runs after a module's last is the link's (qr/qlink.c's chain), not the store's order. */
+    while (le_get32(&j->line) != DLINE && line_end(rd8(C->allo->cache + le_get32(&j->dest)))) {
+        const uint32_t next = le_get32(&j->line) + le_get32(&prog_line(C->prog, le_get32(&j->line))->len);
+        const Line *const to = prog_line(C->prog, next);
 
-        if (!le_get32(&prog_line(C->prog, next)->len)) /* the program's end: END's */
+        if (!le_get32(&to->len) || le_get16(&to->file) != le_get16(&prog_line(C->prog, le_get32(&j->line))->file)) /* the end: END's */
             break;
 
-        j->line = next;
-        j->dest = le_get32(&prog_line(C->prog, next)->code);
+        j->line = le_mk32(next);
+        j->dest = le_mk32(le_get32(&prog_line(C->prog, next)->code));
     }
 
     return true;
@@ -476,27 +522,98 @@ static bool ref_line(
     uint32_t *const at
 )
 {
-    uint32_t line = r->line;
+    uint32_t line = le_get32(&r->line);
 
     if (!(line & LREF_AT))
         return true;
 
     *at = line & ~LREF_AT;
 
-    if (!find_line(C, module, r->num, &line))
+    if (!find_line(C, module, le_get16(&r->num), &line))
         return false;
 
-    r->line = line;
+    r->line = le_mk32(line);
     return true;
+}
+
+Jump *link_jump(uint8_t *const op)
+{
+    switch (op[0]) {
+    case O_JMP:
+    case O_I_JF:
+    case O_F_JF:
+    case O_I_JT:
+    case O_F_JT:
+        return (Jump *)(op + 1);
+
+    case O_PCALL:
+        return (Jump *)(op + PCALL_JUMP);
+
+    case O_I_NEXT_UP: /* comp/fuse.c's: three cells (FV3), then the Jump */
+    case O_I_NEXT_DN:
+    case O_I_NEXT_UP_L:
+    case O_I_NEXT_DN_L:
+    case O_I_COUNT_UP:
+    case O_I_COUNT_DN:
+    case O_I_COUNT_UP_L:
+    case O_I_COUNT_DN_L:
+        return (Jump *)(op + 1 + 3 * VCELL);
+
+    case O_E_NEXT:
+        return (Jump *)(op + E_NEXT_SIZE - sizeof(Jump));
+
+    case O_I_JFC_V: /* a cell (FV), a mask, then the Jump */
+    case O_I_JFC_L:
+    case O_I_JFC:
+    case O_I_JFC_U8:
+    case O_I_JFC_I16:
+    case O_L_JFC:
+    case O_L_JFC_V:
+    case O_L_JFC_L: /* the Jump ends the op */
+        return (Jump *)(op + flow_opsize(op) - sizeof(Jump));
+
+    default:
+        return nullptr;
+    }
+}
+
+/* An X op's line, a LineRef; null none. */
+static LineRef *xref(uint8_t *const op)
+{
+    LineRef *const ref = (LineRef *)(op + 2), *const after = (LineRef *)(op + 3);
+
+    switch (op[1]) {
+    case X_RESTORE_L:
+    case X_RUN_L:
+        return ref;
+
+    case X_ONERR:
+    case X_ONLERR:
+        return le_get16(&ref->num) ? ref : nullptr; /* GOTO 0: none */
+
+    case X_ONEV:
+        return le_get16(&after->num) ? after : nullptr;
+
+    case X_RESUME:
+        return op[2] == RESUME_LINE ? after : nullptr;
+
+    default:
+        return nullptr;
+    }
 }
 
 /* The jumps and references of the op at op. */
 static void resolve_op(Comp *const C, const uint32_t line, const Addr base, uint8_t *const op)
 {
     const uint32_t off = (uint32_t)(addr_of(op) - base);
-    uint8_t *refs = nullptr;
+    LineRef *refs = nullptr;
     uint32_t nrefs = 1;
-    uint8_t *jump = nullptr;
+    Jump *j = nullptr;
+
+    if (op[0] == O_PCALL) { /* the procedure, its locals' cells, its parameters, the Jump */
+        store32(op + PCALL_CELLS, blok_proc(C->blok, load32(op + PCALL_PROC))->nframe);
+        store16(op + PCALL_NPAR, blok_proc(C->blok, load32(op + PCALL_PROC))->npar);
+    }
 
     switch (op[0]) {
     case O_JMP:
@@ -504,53 +621,38 @@ static void resolve_op(Comp *const C, const uint32_t line, const Addr base, uint
     case O_F_JF:
     case O_I_JT:
     case O_F_JT:
-        jump = op + 1;
-        break;
-
-    case O_PCALL: /* the procedure, its locals' cells, its parameters, the Jump */
-        store32(op + PCALL_CELLS, blok_proc(C->blok, load32(op + PCALL_PROC))->nframe);
-        store16(op + PCALL_NPAR, blok_proc(C->blok, load32(op + PCALL_PROC))->npar);
-
-        jump = op + PCALL_JUMP;
-        break;
-
-    case O_I_NEXT_UP: /* comp/fuse.c's: three cells (FV3), then the Jump */
+    case O_PCALL:
+    case O_I_NEXT_UP:
     case O_I_NEXT_DN:
     case O_I_NEXT_UP_L:
     case O_I_NEXT_DN_L:
-        jump = op + 1 + 3 * VCELL;
-        break;
-
-    case O_I_JFC_V: /* a cell (FV), a mask, then the Jump */
+    case O_I_COUNT_UP:
+    case O_I_COUNT_DN:
+    case O_I_COUNT_UP_L:
+    case O_I_COUNT_DN_L:
+    case O_E_NEXT:
+    case O_I_JFC_V:
     case O_I_JFC_L:
     case O_I_JFC:
     case O_I_JFC_U8:
-    case O_I_JFC_I16: /* the Jump ends the op */
-        jump = op + flow_opsize(op) - sizeof(Jump);
+    case O_I_JFC_I16:
+    case O_L_JFC:
+    case O_L_JFC_V:
+    case O_L_JFC_L:
+        j = link_jump(op);
         break;
 
     case O_GOTO:
     case O_GOSUB:
-    case O_RESTORE_L:
-    case O_RUN_L:
-        refs = op + 1;
+        refs = (LineRef *)(op + 1);
         break;
 
-    case O_ONERR:
-    case O_ONLERR:
-        refs = lref_get(op + 1).num ? op + 1 : nullptr; /* GOTO 0: none */
-        break;
-
-    case O_ONEV:
-        refs = lref_get(op + 2).num ? op + 2 : nullptr;
-        break;
-
-    case O_RESUME:
-        refs = op[1] == RESUME_LINE ? op + 2 : nullptr;
+    case O_X:
+        refs = xref(op);
         break;
 
     case O_ON:
-        refs = op + 2;
+        refs = (LineRef *)(op + 2);
         nrefs = op[1] & ON_COUNT;
         break;
 
@@ -558,21 +660,13 @@ static void resolve_op(Comp *const C, const uint32_t line, const Addr base, uint
         return;
     }
 
-    if (jump) {
-        Jump j = jump_get(jump);
-        const bool found = jump_dest(C, &j);
-        jump_put(jump, j);
-        if (!found && line != DLINE)
-            miss(C, line, base, off, E_SN);
-    }
+    if (j && !jump_dest(C, j) && line != DLINE)
+        miss(C, line, base, off, E_SN);
 
     for (uint32_t i = 0; refs && i < nrefs; i++) {
         uint32_t at;
-        LineRef r = lref_get(refs + i * sizeof(LineRef));
-        const bool found = ref_line(C, comp_module(C, line), &r, &at);
-        lref_put(refs + i * sizeof(LineRef), r);
 
-        if (!found)
+        if (!ref_line(C, comp_module(C, line), &refs[i], &at))
             note(C, line, at, E_US);
     }
 }
@@ -623,7 +717,7 @@ static uint32_t each_error(const Comp *const C, LinkEach *const each, void *cons
         const uint8_t *op = at(C->allo->cache + le_get32(&prog_line(C->prog, l)->code));
 
         for (; !line_end(*op); op += link_opsize(op))
-            if (*op == O_ERR) {
+            if (exec_is_err(op)) {
                 const ErrOp *const e = (const ErrOp *)op;
                 const Failure f = {
                     .code = e->code,
@@ -679,19 +773,19 @@ void link_walk(const uint8_t *code, void (*each)(uint8_t op, const uint8_t *at))
         each(*code, code);
 }
 
-/* Each module's LF_TOP line again, the k-th the k-th module's (io/repl.c read_modules): lines
-   typed before them moved them. */
-static void link_tops(Comp *const C)
+/* The one past the last module's lines is the main's file: no top. */
+void link_tops(Comp *const C)
 {
-    uint32_t m = 1;
+    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(C->prog, l)->len)); l += len) {
+        const uint32_t m = modu_of(C->modu, le_get16(&prog_line(C->prog, l)->file));
 
-    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(C->prog, l)->len)); l += len)
-        if (prog_line(C->prog, l)->flags & LF_TOP && m < modu_count(C->modu))
-            modu_top(C->modu, m++, l);
+        if (prog_line(C->prog, l)->flags & LF_TOP && m)
+            modu_top(C->modu, m, l);
+    }
 }
 
-/* Every line compiled: each module's after those it imports, the main's last, so a use of another
-   module's CONST loads its literal (comp/fold.c). */
+/* Every QBasic line compiled: each module's after those it imports, the main's last, so a use of
+   another module's CONST loads its literal (comp/fold.c). A Quickr line is qr/qlink.c's. */
 static void link_lines(Comp *const C)
 {
     const uint32_t n = modu_count(C->modu);
@@ -699,7 +793,8 @@ static void link_lines(Comp *const C)
 
     if (n <= 1) {
         for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(C->prog, l)->len)); l += len)
-            link_line(C, l);
+            if (!(prog_line(C->prog, l)->flags & LF_TEXT))
+                link_line(C, l);
 
         return;
     }
@@ -708,7 +803,7 @@ static void link_lines(Comp *const C)
         const uint32_t m = sc_module(modu_ordered(C->modu)[i]);
 
         for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(C->prog, l)->len)); l += len)
-            if (comp_module(C, l) == m)
+            if (!(prog_line(C->prog, l)->flags & LF_TEXT) && comp_module(C, l) == m)
                 link_line(C, l);
     }
 }
@@ -763,18 +858,27 @@ static uint32_t native_kind(
     return 1 + ref;
 }
 
-/* The entry's name: the DECLARE's ALIAS, else the procedure's own; its text to *name. */
-static uint32_t native_name(const Comp *const C, const Proc *const p, const uint8_t **const name)
+/* The entry's name: the DECLARE's ALIAS, as it is (*part ""); else the procedure's own, in its
+   module's part of a package (natv_part); its text to *name. */
+static uint32_t native_name(
+    const Comp *const C,
+    const Proc *const p,
+    const char *const path,
+    const char **const part,
+    const uint8_t **const name
+)
 {
     const uint8_t *q = decl_item(at(C->prog->base + p->at)) + 2; /* past its name and CDECL */
 
     if (q[0] == TK_X && q[1] == TK1_ALIAS && q[2] == '"') {
         const uint8_t *const end = decl_item(q + 2);
+        *part = "";
         *name = q + 3;
         return (uint32_t)(end - q - 3 - (end[-1] == '"'));
     }
 
     const uint8_t *const t = symb_text(C->symb, p->name);
+    *part = natv_part(path);
     *name = t + 1;
     return t[0];
 }
@@ -790,14 +894,16 @@ static void link_natives(Comp *const C)
             continue;
 
         const uint32_t m = modu_of(C->modu, le_get16(&prog_line(C->prog, p->first)->file));
-        const QxModule *const mod = natv_module(C->natv, modu_module_path(C->modu, m));
+        const char *const path = modu_module_path(C->modu, m);
+        const QxModule *const mod = natv_module(C->natv, path);
 
         if (!mod)
             native_fail(C, p, E_USR, QB_NO_ADVANCED, 0);
 
+        const char *part;
         const uint8_t *name;
-        const uint32_t len = native_name(C, p, &name);
-        const QxEntry *const e = natv_entry(mod, (const char *)name, len);
+        const uint32_t len = native_name(C, p, path, &part, &name);
+        const QxEntry *const e = natv_entry(mod, part, (const char *)name, len);
 
         if (!e)
             native_fail(C, p, E_SND, 0, DG_SUBPROGRAM_NOT_DEFINED_NATIVE);
@@ -821,7 +927,7 @@ static void link_natives(Comp *const C)
             if (le_get32(&v->type) >= ET_REC) {
                 const TypeDef *const t = decl_type(C->decl, le_get32(&v->type) - ET_REC);
                 const uint8_t *const tn = symb_text(C->symb, t->name);
-                const uint32_t bytes = natv_type(mod, (const char *)tn + 1, tn[0]);
+                const uint32_t bytes = natv_type(mod, natv_part(path), (const char *)tn + 1, tn[0]);
 
                 if (bytes && bytes != t->size)
                     native_fail(C, p, E_PTM, 0, DG_PARAMETER_TYPE_MISMATCH_NATIVE);
@@ -843,55 +949,98 @@ static void link_natives(Comp *const C)
     }
 }
 
-/* Blocks paired, every line compiled and resolved; the ledger holds what was not found. */
-static void build(Comp *const C)
+void link_paired(Comp *const C)
 {
     fold_clear(C);
     blok_pair(C->blok, C->prog, C->symb, C->fault);
     symb_size(C->symb, C->blok->nnames);
     decl_defevents(C->decl, C->scop, C->symb, C->prog); /* the typed lines' DEFtypes too */
     link_procvars(C);
+}
+
+void link_prepare(Comp *const C)
+{
+    link_paired(C);
     link_natives(C);
-    Addr base;
-    memset(C->memo, 0, sizeof C->memo);
-    C->memo_on = true;
-    C->scop->look_on = true;
-    C->scop->gen++;
 
     /* room for the code first, by the store's size (a large program's code is about 0.9 of it):
        grown as it compiled, the store moved and every line compiled twice. Short, or no room: the
        loop's. A file's load reserved it already (io/repl.c) */
-    const uint32_t guess = CACHE0 + (C->prog->end - PROGBASE) + XLIM + XSLK;
+    const uint32_t guess = CACHE0 + (C->prog->end - PROGBASE) + XSLK;
 
     if (allo_cap(C->allo, HCACHE) < guess)
         allo_grow(C->allo, HCACHE, guess);
+
+    comp_memo_on(C); /* after the cache's room: not in its way */
+    scop_look_on(C->scop);
 
     C->errs = false;
     C->link->nempty = 0;
 
     for (uint32_t id = 1; id < C->symb->nvars; id++)
         symb_varx(C->symb, id)->given = 0;
+}
+
+void link_lines_qb(Comp *const C)
+{
+    C->link->cursor = 0;
+    uncache(C);
+    C->link->end = C->allo->cache + CACHE0;
+    link_lines(C);
+}
+
+void link_resolve_qb(Comp *const C)
+{
+    comp_memo_off(C);
+    scop_look_off(C->scop);
+    index_lines(C);
+
+    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(C->prog, l)->len)); l += len)
+        if (!(prog_line(C->prog, l)->flags & LF_TEXT))
+            link_resolve(C, l, le_get32(&prog_line(C->prog, l)->code));
+}
+
+/* Blocks paired, every line compiled and resolved; the ledger holds what was not found. */
+static void build(Comp *const C)
+{
+    LinkGuest *const g = C->guest;
+    link_prepare(C);
+
+    if (g) {
+        g->made(g, C);
+        bind_procs(C->symb);
+    }
+
+    Addr base;
 
     do { /* the cache grown moves the store: a literal's Addr of its text, compiled again */
         base = C->prog->base;
-        C->link->cursor = 0;
-        uncache(C);
-        C->link->end = C->allo->cache + CACHE0;
+        link_lines_qb(C);
 
-        link_lines(C);
+        if (g)
+            g->lines(g, C);
     } while (C->prog->base != base);
 
-    C->memo_on = false;
-    C->scop->look_on = false;
     C->link->nmiss = 0;
 
     for (uint32_t i = 1; i < C->blok->procs.n; i++) /* every line compiled: every local made */
         frame_layout(C->symb, C->decl, btab_at(&C->blok->procs, i), i);
 
-    index_lines(C);
+    link_resolve_qb(C);
 
-    for (uint32_t l = PROGBASE, len; (len = le_get32(&prog_line(C->prog, l)->len)); l += len)
-        link_resolve(C, l, le_get32(&prog_line(C->prog, l)->code));
+    if (g)
+        g->resolve(g, C);
+}
+
+void link_raise(Comp *const C) { each_error(C, raise_one, C->fault); }
+
+void link_final(Comp *const C)
+{
+    LinkGuest *const g = C->guest;
+    C->guest = nullptr;
+
+    if (g)
+        g->done(g);
 }
 
 void link_start(Comp *const C)

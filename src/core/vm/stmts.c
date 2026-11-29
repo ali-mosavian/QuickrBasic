@@ -541,14 +541,14 @@ void stmt_aempty(Session *const S)
 void stmt_acopy(Session *const S)
 {
     ArrSlot *const d = (ArrSlot *)at(exec_popa(&S->vm));
-    arry_copy(&S->arry, &S->vm, d, (const ArrSlot *)at(exec_popa(&S->vm)));
+    arry_copy(&S->arry, d, (const ArrSlot *)at(exec_popa(&S->vm)));
 }
 
 /* a() = b() or f(..) ( src dst -- ), ours, their cells: as arry_move. */
 void stmt_amove(Session *const S)
 {
     ArrSlot *const d = (ArrSlot *)at(exec_popa(&S->vm));
-    arry_move(&S->arry, &S->vm, d, (ArrSlot *)at(exec_popa(&S->vm)));
+    arry_move(&S->arry, d, (ArrSlot *)at(exec_popa(&S->vm)));
 }
 
 /* A fixed array field's element ( addr s lb count stride -- addr ), ours: s's place in its
@@ -556,7 +556,7 @@ void stmt_amove(Session *const S)
 /* An array result's start ( id -- ), ours: as arry_reset. */
 void stmt_areset(Session *const S)
 {
-    arry_reset(&S->arry, &S->vm, arry_slot(&S->arry, exec_pop(&S->vm).u));
+    arry_reset(&S->arry, arry_slot(&S->arry, exec_pop(&S->vm).u));
 }
 
 /* ERASE ( array -- ), an operand (exec_arrayop): REDIM's array freed, another's elements zeroed. */
@@ -568,11 +568,11 @@ void stmt_erase(Session *const S)
     if (s && !le_get32(&s->hdr))
         return;
     if (s && le_get32(&s->dyn)) {
-        arry_free(&S->arry, &S->vm, s);
+        arry_free(&S->arry, s);
         return;
     }
 
-    arry_clear(&S->arry, &S->vm, &v);
+    arry_clear(&S->arry, &v);
 }
 
 /* FCELL ( place key -- cell ): a fixed array field's cell for an array parameter (arry_field_cell). */
@@ -582,6 +582,42 @@ void stmt_fcell(Session *const S)
     const Addr data = exec_popa(&S->vm);
     exec_pusha(&S->vm, addr_of(arry_field_cell(&S->arry, data, key)));
 }
+
+/* QLIST ( cell -- cell ): an array for a Quickr T[] parameter: none, or from 0 in each
+   dimension, its fast then its elements' count, so one subscript reaches each; else Subscript out
+   of range. */
+void stmt_qlist(Session *const S)
+{
+    const Addr cell = exec_popa(&S->vm);
+    const Addr h = le_get32(&((const ArrSlot *)at(cell))->hdr);
+    exec_pusha(&S->vm, cell);
+
+    if (!h)
+        return;
+
+    const ArrView v = arry_view(h);
+
+    for (uint8_t i = 0; i < v.dims; i++)
+        if (arry_view_lbound(&v, i))
+            fault_raise(
+                &S->fault,
+                (Failure){
+                    .code = E_BS,
+                    .at = FAULT_KEEP,
+                    .line = FAULT_KEEP,
+                    .why = "a Quickr T[] takes an array from 0 in each dimension",
+                }
+
+            );
+
+    ((ArrayHdr *)at(h))->fast = le_mk32(arry_view_elems(&v));
+}
+
+/* HOLD, UNHOLD: around a call that may sweep while addresses into the heap wait on the stack
+   (arry_hold). */
+void stmt_hold(Session *const S) { arry_hold(&S->arry); }
+
+void stmt_unhold(Session *const S) { arry_unhold(&S->arry); }
 
 /* ---- RUN, LIST, CONT, END, STOP ------------------------------------------------------------- */
 
@@ -611,7 +647,7 @@ void stmt_rungo(Session *const S, const uint32_t line)
 /* RUN line. Undefined line number; a label. */
 void stmt_runl(Session *const S)
 {
-    const uint16_t num = lref_get(S->vm.ip).num;
+    const uint16_t num = le_get16(&lref_at(S->vm.ip)->num);
     const uint32_t line = flow_target(&S->vm);
 
     if (num == NONUM)
@@ -637,7 +673,7 @@ void stmt_runfirst(Session *const S)
     if (!le_get32(&prog_line(&S->prog, PROGBASE)->len))
         flow_end(S);
 
-    stmt_rungo(S, PROGBASE);
+    stmt_rungo(S, S->link.start ? S->link.start : PROGBASE);
 }
 
 /* LIST ( from to -- ), then READY. */
@@ -726,6 +762,9 @@ void stmt_out(Session *const S)
 /* SYS ( addr -- ): a call into the POKE memory; nothing poked there: a no-op. */
 void stmt_sys(Session *const S)
 {
+    if (!S->allo.poke)
+        S->allo.poke = allo_carve(&S->allo, POKESZ);
+
     const Addr a = S->allo.poke + (uint16_t)exec_pop(&S->vm).u;
 
     if (rd8(a))

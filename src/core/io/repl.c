@@ -53,6 +53,7 @@
 #include "io/channel.h"
 #include "io/console.h"
 #include "io/diag.h"
+#include "io/dialect.h"
 #include "io/errmsg.h"
 #include "io/locate.h"
 #include "io/native.h"
@@ -73,14 +74,18 @@
 #include "vm/flow.h"
 #include "vm/stmts.h"
 
-void repl_error(Session *const S, uint8_t code)
+/* repl_error's code, why its reason (nullptr none): it outlives the raise. */
+[[noreturn]]
+static void raise_why(Session *const S, const uint8_t code, const char *const why)
 {
+    S->repl.why = why;
     S->lexr.source = nullptr; /* a streamed line's lexing ended */
     fmth_clear();
 
     if (S->fault.catch) /* compiling, folding, a watch's probe: theirs */
         fault_throw(&S->fault, code);
     if (code != E_BRK && code != E_OS && !S->vm.err.active && S->vm.line != DLINE) {
+        S->vm.err.raised = S->vm.line;
         uint32_t handler = flow_handler(S);
 
         if (handler)
@@ -91,6 +96,8 @@ void repl_error(Session *const S, uint8_t code)
     longjmp(*S->repl.top, REPL_ERROR);
 }
 
+void repl_error(Session *const S, const uint8_t code) { raise_why(S, code, nullptr); }
+
 /* An error found off the code (the block pass, a declaration) set as if an ERR op at body offset
    at of line (a program store offset; FAULT_KEEP the current one) raised it. vm.opip is set to an
    ErrOp (vm/exec.h) of its own. */
@@ -98,7 +105,8 @@ static void place(Session *const S, const Failure *const e)
 {
     static ErrOp op;
     op = (ErrOp){
-        .op = O_ERR,
+        .op = O_X,
+        .xop = X_ERR,
         .code = e->code,
         .dg = e->dg,
         .at = e->at,
@@ -118,7 +126,7 @@ static void place(Session *const S, const Failure *const e)
 static void repl_raise_at(Session *const S, const Failure *const e)
 {
     place(S, e);
-    repl_error(S, e->code);
+    raise_why(S, e->code, e->why);
 }
 
 void repl_fault(Fault *const f, const Failure *const e)
@@ -132,7 +140,7 @@ void repl_fault(Fault *const f, const Failure *const e)
     if (e->line != FAULT_KEEP)
         S->vm.line = e->line;
 
-    repl_error(S, e->code);
+    raise_why(S, e->code, e->why);
 }
 
 void repl_ready(Session *const S) { longjmp(*S->repl.top, REPL_READY); }
@@ -194,7 +202,7 @@ static bool load_error(const Session *const S) { return S->repl.loading; }
 static const ErrOp *err_op(const Session *const S)
 {
     const ErrOp *const e = (const ErrOp *)S->vm.opip;
-    return e && e->op == O_ERR ? e : nullptr;
+    return e && exec_is_err(&e->op) ? e : nullptr;
 }
 
 /* An error found before the run: loading the file, or compiling. */
@@ -282,26 +290,13 @@ static void diagnose_run(Session *const S, const uint16_t file, const uint16_t s
     warn_captured(S);
 }
 
-/* repl_error's message. A file run's compile error: "FILE:n: " before it. Its runtime error, as
-   BC's, after it: "in line n|No line number in module NAME at address X", X the op's bytecode
-   offset, then its place on standard error. Else "in line n" if numbered. A compile error's
-   FILE:n on a line of its own, if not before, and the line, marked. Or BREAK [IN n]. The stacks reset first; the editor takes it there. */
-static void report(Session *const S, const uint8_t code)
+/* QBasic's report of error code. A file run's compile error: "FILE:n: " before it. Its runtime
+   error, as BC's, after it: "in line n|No line number in module NAME at address X", X the op's
+   bytecode offset, then its place on standard error. Else "in line n" if numbered. A compile
+   error's FILE:n on a line of its own, if not before, and the line, marked. */
+static void report_qbasic(Session *const S, const uint8_t code)
 {
     const uint32_t line = S->vm.line;
-
-    if (code == E_BRK) {
-        cons_msg(&S->cons, E_BRK); /* BREAK [IN n] */
-        if (line != DLINE && le_get16(&prog_line(&S->prog, line)->num) != NONUM) {
-            cons_msg(&S->cons, MSG_IN);
-            cons_uint(&S->cons, le_get16(&prog_line(&S->prog, line)->num));
-        }
-
-        return;
-    }
-
-    flow_drop_calls(S);
-    S->vm.cont.line = 0;
     uint16_t file;
     const uint16_t src = source_line(S, &file);
     const bool compiled = compile_error(S), lead = S->repl.batch && compiled && src;
@@ -358,6 +353,34 @@ static void report(Session *const S, const uint8_t code)
     }
 }
 
+/* repl_error's message, its line's dialect's (QBasic's for the direct line); or BREAK [IN n]. The
+   stacks reset first; the editor takes it there. */
+static void report(Session *const S, const uint8_t code)
+{
+    const uint32_t line = S->vm.line;
+
+    if (code == E_BRK) {
+        cons_msg(&S->cons, E_BRK); /* BREAK [IN n] */
+        if (line != DLINE && le_get16(&prog_line(&S->prog, line)->num) != NONUM) {
+            cons_msg(&S->cons, MSG_IN);
+            cons_uint(&S->cons, le_get16(&prog_line(&S->prog, line)->num));
+        }
+
+        return;
+    }
+
+    session_drop_stop(S);
+    (line != DLINE ? dial_line(&S->prog, line) : &dialect_qbasic)->report(S, code);
+
+    if (!S->repl.why)
+        return;
+
+    if (S->cons.col)
+        cons_nl(&S->cons);
+
+    cons_puts(&S->cons, S->repl.why);
+}
+
 /* The input's end in a file run, or at READY: files closed, exit. */
 [[noreturn]]
 static void quit(Session *const S)
@@ -368,8 +391,13 @@ static void quit(Session *const S)
 
 void repl_run(Session *const S)
 {
-    S->vm.stop = 0; /* a key the editor or READY kept */
     comp_line(&S->comp);
+    repl_direct(S);
+}
+
+void repl_direct(Session *const S)
+{
+    S->vm.stop = 0; /* a key the editor or READY kept */
     flow_dcode(S);
     const uint32_t eol = S->link.eol - S->allo.cache; /* an older direct line's frames: its EOL */
     for (uint32_t i = 0; i < vm_nframes(&S->vm); i++)
@@ -387,12 +415,16 @@ void repl_cont(Session *const S)
     exec_run(S);
 }
 
-/* An error's end: the stacks reset, the console's channels again. */
+/* An error's end: the stacks reset, the console's channels again. A stop (E_BRK) can continue: its
+   extensions run on till the stop is dropped (session_drop_stop). */
 static void reset(Session *const S)
 {
     S->vm.err.active = false;
     S->vm.running = false; /* its loop's frame is gone */
-    natv_stop(&S->natv);
+
+    if (S->repl.err != E_BRK)
+        natv_stop(&S->natv);
+
     chnl_clear(&S->chnl);
     cons_fresh(&S->cons);
     S->vm.sp = flow_stack_base(&S->vm); /* below a stop's frames, which CONT and probes keep */
@@ -525,23 +557,36 @@ static void warn_empty(void *const ctx, const LinkEmpty *const e)
     repl_warn(S, le_get16(&prog_line(&S->prog, e->line)->src), text, 2);
 }
 
+/* Is the command line at *s the option opt, a word: *s then past it and its spaces. */
+static bool option(const char **const s, const char *const opt)
+{
+    const size_t n = strlen(opt);
+
+    if (strncmp(*s, opt, n) || (uint8_t)(*s)[n] > ' ')
+        return false;
+
+    for (*s += n; **s == ' ';)
+        (*s)++;
+
+    return true;
+}
+
 /* Run the file the command line names, then exit; no name: back. --check FILE: every compile
-   error reported, not run; the exit 1 if any. */
+   error reported, not run; the exit 1 if any. --test FILE, a Quickr one: its tests run instead;
+   --copies FILE, a Quickr one: each copy of a list, a dict or a record holding one listed. Each
+   run by the file's dialect. */
 static void run_file(Session *const S)
 {
     char tail[PFIL_PATH];
     psys_cmdline(tail, sizeof tail);
     const char *s = tail;
-    static const char check[] = "--check";
 
     while (*s == ' ')
         s++;
 
-    S->repl.checking = !strncmp(s, check, sizeof check - 1) && (uint8_t)s[sizeof check - 1] <= ' ';
-
-    if (S->repl.checking)
-        for (s += sizeof check - 1; *s == ' ';)
-            s++;
+    S->repl.checking = option(&s, "--check");
+    S->repl.testing = !S->repl.checking && option(&s, "--test");
+    S->repl.copying = !S->repl.checking && !S->repl.testing && option(&s, "--copies");
 
     size_t n = 0;
 
@@ -550,9 +595,14 @@ static void run_file(Session *const S)
 
     S->repl.file[n] = 0;
 
-    if (!n)
-        return;
+    if (n)
+        dial_of_file(S->repl.file)->run(S);
+}
 
+/* QBasic's run of repl.file: loaded, then linked and run; --check: its compile errors reported,
+   the exit 1 if any. */
+static void run_qbasic(Session *const S)
+{
     repl_load(S);
     session_drop(S);
 
@@ -565,6 +615,7 @@ static void run_file(Session *const S)
 
     link_start(&S->comp);
     link_empties(&S->comp, warn_empty, S);
+    link_final(&S->comp);
     stmt_runfirst(S);
     exec_run(S);
 }
@@ -576,6 +627,24 @@ static void warn_stderr(Session *const S, const char *const text, const uint32_t
 }
 
 const FrontEnd repl_batch = {.start = run_file, .warn = warn_stderr};
+
+static const char *message_qbasic(const Session *const S, const uint8_t code)
+{
+    return emsg_text(S->vm.err.user, code);
+}
+
+static void redeclare_qbasic(Session *S);
+
+const Dialect dialect_qbasic = {
+    .name = "QBasic",
+    .button = "Q&Basic",
+    .suffix = true,
+    .open = repl_open,
+    .run = run_qbasic,
+    .report = report_qbasic,
+    .message = message_qbasic,
+    .redeclare = redeclare_qbasic,
+};
 
 void repl_main(Session *const S)
 {
@@ -721,7 +790,14 @@ Status repl_declare_check(Session *const S, const uint8_t *const body, ErrOp *co
         c.code = ST_OK;
     } else {
         const ErrOp *const e = err_op(S);
-        *op = e ? *e : (ErrOp){.op = O_ERR, .code = (uint8_t)c.code, .state = DX_NOSTATE};
+        const ErrOp none = {
+            .op = O_X,
+            .xop = X_ERR,
+            .code = (uint8_t)c.code,
+            .state = DX_NOSTATE,
+        };
+
+        *op = e ? *e : none;
     }
 
     S->vm.err.active = active;
@@ -787,13 +863,43 @@ static uint32_t keep_pre(Session *const S)
     return n;
 }
 
+/* The words a program line's OPTION DISABLE lists, its body at p: names in its module's lines
+   after it (comp/lexer.c). A bad list the declare pass reports. */
+static void disable(Session *const S, const uint8_t *p)
+{
+    if (*p == M_INT)
+        p += INT_TOKEN_SIZE;
+    if (*p != TK_OPTION)
+        return;
+
+    ModuMod *const mod = modu_mod(&S->modu, S->repl.module);
+    const uint8_t *bad;
+
+    if (lexr_disable(p, mod->off, &bad) == DISABLE_SET)
+        memcpy(S->lexr.off, mod->off, sizeof S->lexr.off);
+}
+
 uint8_t repl_enter(Session *const S, const uint32_t len)
 {
     S->cons.inbuf[len] = 0;
     const uint32_t pre = S->repl.loading && S->repl.keep_pre ? keep_pre(S) : 0;
     S->vm.line = DLINE;
-    const uint8_t *const end = lexr_line(&S->lexr, S->cons.inbuf, S->comp.cbuf);
+    /* a direct line, a command or the immediate window's, disables nothing: RUN, PRINT x */
+    const bool program = S->repl.loading || is_digit(*blanks(S->cons.inbuf, S->cons.inbuf + len));
+    uint64_t off[8];
+
+    if (!program) {
+        memcpy(off, S->lexr.off, sizeof off);
+        memset(S->lexr.off, 0, sizeof S->lexr.off);
+    }
+
+    const uint8_t *const end = lexr_line(&S->lexr, S->cons.inbuf);
     const uint32_t place = prog_at(&S->prog);
+
+    if (!program)
+        memcpy(S->lexr.off, off, sizeof off);
+    else
+        disable(S, S->comp.cbuf);
 
     if (!S->comp.cbuf[0])
         return ENTER_EMPTY;
@@ -827,7 +933,7 @@ uint8_t repl_enter(Session *const S, const uint32_t len)
    (comp/link.c, the store's size) within twice it. Short, or no room: they grow as they fill. */
 static void reserve(Session *const S, const uint32_t len)
 {
-    allo_grow(&S->allo, HCACHE, CACHE0 + len * 2 + XLIM + XSLK);
+    allo_grow(&S->allo, HCACHE, CACHE0 + len * 2 + XSLK);
     allo_grow(&S->allo, HPROG, PROGBASE + len / 4 * 7);
 }
 
@@ -859,18 +965,54 @@ static void not_found(Session *const S)
         fault_qberr(&S->fault, QB_FILE_NOT_FOUND);
 }
 
-/* The module at path imported by the one being read: loaded once, declared before it. A .qbx's
-   header is read now, so an error in it is at the IMPORT. */
-static void import(Session *const S, const char *const path)
+/* The module at path, of dialect d: its number. A .qbx's header is read now, so an error in it is
+   at the line naming it. */
+static uint32_t module_at(Session *const S, const char *const path, const Dialect *const d)
 {
     const uint32_t m = modu_module(&S->modu, path);
 
-    if (qbxf_is(path)) {
-        natv_open(&S->natv, path);
-        modu_mod(&S->modu, m)->native = true;
+    if (d->text)
+        modu_mod(&S->modu, m)->dialect = d;
+    if (natv_is(path)) {
+        const char *file;
+        natv_open(&S->natv, path, &file);
     }
 
-    modu_import(&S->modu, S->repl.module, m);
+    return m;
+}
+
+/* Module m's dialect when another than the main's: a guest's (Dialect.guest_read); else null. */
+static const Dialect *guest_of(Session *const S, const uint32_t m)
+{
+    const Dialect *const d = modu_mod(&S->modu, m)->dialect;
+    return d != modu_mod(&S->modu, 0)->dialect ? d : nullptr;
+}
+
+/* The module at path imported by the one being read: loaded once, declared before it. */
+static void import(Session *const S, const char *const path)
+{
+    modu_import(&S->modu, S->repl.module, repl_module(S, path));
+}
+
+uint32_t repl_module(Session *const S, const char *const path)
+{
+    return module_at(S, path, dial_of_file(path));
+}
+
+uint32_t repl_import(Session *const S, const uint32_t from, const char *const path)
+{
+    const uint32_t m = repl_module(S, path);
+    modu_import(&S->modu, from, m);
+    return m;
+}
+
+/* FROM's module n to path: a package's folder, or a .qbx of parts alone, sets in_package. false:
+   not found. */
+static bool from_module(Imports *const im, const ImptName *const n, char path[static PFIL_PATH])
+{
+    const bool found = locate(&im->where, n, path, &im->in_package);
+    im->in_package = im->in_package || (found && natv_package(&im->S->natv, path));
+    return found;
 }
 
 /* One name the line gives: a module's file added to those to load, once. */
@@ -889,7 +1031,7 @@ static void imported(void *const ctx, const ImptKind kind, const ImptName *const
         return;
 
     case IMPT_FROM:
-        if (!locate(&im->where, n, path, &im->in_package))
+        if (!from_module(im, n, path))
             not_found(im->S);
         else if (im->in_package)
             strcpy(im->package, path);
@@ -901,7 +1043,7 @@ static void imported(void *const ctx, const ImptKind kind, const ImptName *const
     case IMPT_NAME: /* a module's export: its file is there already */
         if (!im->in_package)
             return;
-        if (!n->sfx && locate_in(im->package, n, path))
+        if (!n->sfx && locate_in(im->package, n, nullptr, path))
             import(im->S, path);
         else
             not_found(im->S);
@@ -911,6 +1053,27 @@ static void imported(void *const ctx, const ImptKind kind, const ImptName *const
     case IMPT_STAR:
         return;
     }
+}
+
+/* Module m bound by an import: Duplicate definition when it is a Quickr one two of whose publics
+   QBasic can't tell apart. */
+static void clashed(Session *const S, const uint32_t m)
+{
+    const uint32_t n = modu_mod(&S->modu, m)->clash;
+
+    if (!n)
+        return;
+
+    const uint8_t *const t = symb_text(&S->symb, n);
+    const Failure f = {
+        .code = E_RD,
+        .dg = DG_DUPLICATE_DEFINITION_QUICKR,
+        .line = FAULT_KEEP,
+        .other = (const char *)t + 1 + t[0],
+        .len = t[0],
+    };
+
+    fault_raise(&S->fault, f);
 }
 
 /* One name the line gives bound in the module being declared, its modules found when loaded. */
@@ -924,16 +1087,17 @@ static void bound(void *const ctx, const ImptKind kind, const ImptName *const n)
     switch (kind) {
     case IMPT_MODULE:
         locate(&im->where, n, path, nullptr);
+        clashed(S, modu_module(&S->modu, path));
         bind_module(&S->scop, &S->symb, &S->fault, m, n, modu_module(&S->modu, path));
         return;
 
     case IMPT_FROM:
-        locate(&im->where, n, path, &im->in_package);
+        from_module(im, n, path);
 
         if (im->in_package)
             strcpy(im->package, path);
         else
-            im->module = modu_module(&S->modu, path);
+            clashed(S, im->module = modu_module(&S->modu, path));
 
         return;
 
@@ -943,7 +1107,8 @@ static void bound(void *const ctx, const ImptKind kind, const ImptName *const n)
             return;
         }
 
-        locate_in(im->package, n, path);
+        locate_in(im->package, n, nullptr, path);
+        clashed(S, modu_module(&S->modu, path));
         bind_module(&S->scop, &S->symb, &S->fault, m, n, modu_module(&S->modu, path));
         return;
 
@@ -970,16 +1135,21 @@ static void find_imports(Session *const S, const char *const path)
     if (comp_peek(&body) == M_INT) /* past its number */
         body += INT_TOKEN_SIZE;
 
-    Imports im = {.S = S, .where = {S->repl.file, syst_env(&S->syst, "BASICLIB"), im.from}};
+    Imports im = {
+        .S = S,
+        .where = {S->repl.file, syst_env(&S->syst, "BASICLIB"), im.from, nullptr}
+    };
 
     strcpy(im.from, path);
     impt_line(body, imported, &im);
 }
 
-/* Enter the lines of file name from offset from on, read as file number num; an include's on the
-   number below, in place. Then the console's again. */
+/* Enter the lines of the file at disk from offset from on as the lines of name (a package's part
+   names its module, not its .qbx), read as file number num; an include's on the number below, in
+   place. Then the console's again. */
 static void read_file(
     Session *const S,
+    const char *const disk,
     const char *const name,
     const int32_t num,
     const uint32_t from
@@ -987,7 +1157,7 @@ static void read_file(
 {
     Chnl *const cl = &S->chnl;
     Chan *c;
-    fault_check(&S->fault, chnl_open(cl, num, name, FM_IN, RECLEN_DEFAULT, &c));
+    fault_check(&S->fault, chnl_open(cl, num, disk, FM_IN, RECLEN_DEFAULT, &c));
 
     if (from)
         fault_check(&S->fault, chnl_seek(c, from));
@@ -1023,7 +1193,8 @@ static void read_file(
 
         if (inc) { /* its lines next */
             char path[PFIL_PATH];
-            read_file(S, include_path(name, S->repl.incl, path), num - 1, 0);
+            include_path(name, S->repl.incl, path);
+            read_file(S, path, path, num - 1, 0);
             fault_check(&S->fault, chnl_find(cl, num, &c));
             fault_check(&S->fault, chnl_in(cl, c));
         }
@@ -1041,35 +1212,72 @@ static void read_file(
 static const uint8_t *restore(Session *const S, const uint32_t line)
 {
     S->vm.line = line;
-    uint8_t *d = S->comp.cbuf;
     const uint32_t num = le_get16(&prog_line(&S->prog, line)->num);
+    const uint32_t at = num != NONUM ? INT_TOKEN_SIZE : 0;
+    comp_body(&S->comp, line, at);
 
-    if (num != NONUM) {
-        *d = M_INT;
-        store32(d + 1, num);
-        d += INT_TOKEN_SIZE;
+    if (at) {
+        S->comp.cbuf[0] = M_INT;
+        store32(S->comp.cbuf + 1, num);
     }
 
-    prog_body(&S->prog, line, d);
     return numbered(S);
 }
 
 /* An END, LF_TOP, past the lines read: where a run of a module's code stops, by any way to the
-   next line (comp/import.c). */
-static void module_end(Session *const S)
+   next line (comp/import.c). file: the module's whose lines follow, its own; 0 none. */
+static void module_end(Session *const S, const uint16_t file)
 {
     static const uint8_t end[] = {TK_END, 0};
 
     const uint8_t flags = S->prog.add_flags;
+    const uint16_t was = S->prog.add_file;
     S->prog.add_flags = flags | LF_TOP;
+    S->prog.add_file = file;
     prog_add(&S->prog, NONUM, end, sizeof end);
+    S->prog.add_flags = flags;
+    S->prog.add_file = was;
+}
+
+/* QBasic module m's file at path read as its lines: a .qbx's or a package part's its interface,
+   LF_NATIVE, the module native. */
+static void read_module(Session *const S, const uint32_t m, const char *const path)
+{
+    if (!natv_is(path)) {
+        read_file(S, path, path, SOURCE_FILENO, 0);
+        return;
+    }
+
+    modu_mod(&S->modu, m)->native = true;
+    const uint8_t flags = S->prog.add_flags;
+    const char *file;
+    const uint32_t at = natv_open(&S->natv, path, &file);
+    S->prog.add_flags = flags | LF_NATIVE;
+    read_file(S, file, path, SOURCE_FILENO, at);
     S->prog.add_flags = flags;
 }
 
+/* The first stored line of another dialect's module, its LF_TOP; 0 none. The QBasic modules' lines
+   are before it, so their procedures are in the order of their lines (comp/blocks.c). */
+static uint32_t guests_top(Session *const S)
+{
+    const Prog *const pg = &S->prog;
+
+    for (uint32_t line = PROGBASE; le_get32(&prog_line(pg, line)->len); line += le_get32(&prog_line(pg, line)->len)) {
+        const Line *const l = prog_line(pg, line);
+
+        if (l->flags & LF_TOP && guest_of(S, modu_of(&S->modu, le_get16(&l->file))))
+            return line;
+    }
+
+    return 0;
+}
+
 /* The modules the program imports from module from on, after the store's lines, each once and in
-   the order first named; a module's own imports after it. An END ends each module's lines, the
-   main's too, its LF_TOP the next module's top. last: the LF_TOP past the lines of the modules
-   before from, cut first; 0 none. */
+   the order first named, a module's own imports after it; another dialect's last, so a top's place
+   is no module's number. An END ends each module's lines, the main's too, its LF_TOP the next
+   module's top, the file it reads next. last: the LF_TOP past the lines of the modules before
+   from, cut first; 0 none. */
 static void read_modules(Session *const S, const uint32_t from, const uint32_t last)
 {
     if (modu_count(&S->modu) == from)
@@ -1077,26 +1285,42 @@ static void read_modules(Session *const S, const uint32_t from, const uint32_t l
     if (last)
         prog_cut(&S->prog, last);
 
-    for (uint32_t m = from; m < modu_count(&S->modu); m++) {
-        char path[PFIL_PATH]; /* the table may move as it grows */
-        strcpy(path, modu_module_path(&S->modu, m));
-        modu_top(&S->modu, m, prog_at(&S->prog));
-        module_end(S);
-        S->repl.module = m;
+    /* by rounds: another dialect's module's imports, QBasic ones and natives too, the next's */
+    for (uint32_t lo = from, hi; lo < modu_count(&S->modu); lo = hi) {
+        hi = modu_count(&S->modu);
 
-        if (!modu_mod(&S->modu, m)->native) {
-            read_file(S, path, SOURCE_FILENO, 0);
-            continue;
+        for (uint32_t m = lo; m < hi; m++) {
+            if (modu_mod(&S->modu, m)->dialect) /* after the QBasic ones: their procedures first */
+                continue;
+
+            char path[PFIL_PATH]; /* the table may move as it grows */
+            strcpy(path, modu_module_path(&S->modu, m));
+            S->prog.add_at = guests_top(S); /* before them: the procedures' lines in order */
+            modu_top(&S->modu, m, prog_at(&S->prog));
+            module_end(S, S->repl.nfile);
+            S->repl.module = m;
+            memset(S->lexr.off, 0, sizeof S->lexr.off);
+            read_module(S, m, path);
+            S->prog.add_at = 0;
+            link_tops(&S->comp); /* those after moved */
         }
 
-        const uint8_t flags = S->prog.add_flags; /* a .qbx: its interface, its last part */
-        S->prog.add_flags = flags | LF_NATIVE;
-        read_file(S, path, SOURCE_FILENO, natv_open(&S->natv, path));
-        S->prog.add_flags = flags;
+        for (uint32_t m = lo; m < hi; m++) {
+            const Dialect *const d = guest_of(S, m);
+
+            if (!d)
+                continue;
+
+            modu_top(&S->modu, m, prog_at(&S->prog));
+            module_end(S, S->repl.nfile);
+            S->repl.module = m;
+            d->guest_read(S, m);
+        }
     }
 
-    module_end(S); /* the last module's */
+    module_end(S, 0); /* the last module's */
     S->repl.module = 0;
+    memcpy(S->lexr.off, modu_mod(&S->modu, 0)->off, sizeof S->lexr.off); /* the editor's lines */
 }
 
 /* An IMPORT or FROM statement's modules run, each to each. */
@@ -1140,7 +1364,7 @@ static void runs_name(void *const ctx, const ImptKind kind, const ImptName *cons
         return;
 
     case IMPT_NAME:
-        if (im->in_package && locate_in(im->package, n, path))
+        if (im->in_package && locate_in(im->package, n, nullptr, path))
             runs_one(r, path);
 
         return;
@@ -1159,7 +1383,9 @@ void repl_runs(
 )
 {
     Session *const S = container_of(f, Session, impt);
-    Runs r = {.im = {.S = S, .where = {S->repl.file, syst_env(&S->syst, "BASICLIB"), r.im.from}}};
+    Runs r = {
+        .im = {.S = S, .where = {S->repl.file, syst_env(&S->syst, "BASICLIB"), r.im.from, nullptr}}
+    };
 
     r.each = each;
     r.ctx = ctx;
@@ -1175,7 +1401,10 @@ static void bind_imports(Session *const S, const uint32_t line, const uint8_t *c
     if (S->decl.proc)
         return;
 
-    Imports im = {.S = S, .where = {S->repl.file, syst_env(&S->syst, "BASICLIB"), im.from}};
+    Imports im = {
+        .S = S,
+        .where = {S->repl.file, syst_env(&S->syst, "BASICLIB"), im.from, nullptr}
+    };
 
     strcpy(im.from, source_name(S, le_get16(&prog_line(&S->prog, line)->file)));
     impt_line(body, bound, &im);
@@ -1191,28 +1420,103 @@ static void redeclare(Session *const S, const uint32_t line)
     l->flags = (uint8_t)((l->flags & ~LF_NODEF) | (S->decl.deft ? 0 : LF_NODEF));
 }
 
-/* The program's lines read, declared: each module's after those it imports, the main's last,
-   its file's DEFtypes and OPTIONs from its first line. Then the main's again, for lines typed. */
-static void declare_program(Session *const S)
+/* Past line's module: the program's end, or an LF_TOP, the next module's top. */
+static bool past_module(const Prog *const pg, const uint32_t line)
 {
-    const uint32_t n = modu_count(&S->modu), *const order = modu_order(&S->modu);
+    return !le_get32(&prog_line(pg, line)->len) || prog_line(pg, line)->flags & LF_TOP;
+}
+
+static uint32_t next_line(const Prog *const pg, const uint32_t line)
+{
+    return line + le_get32(&prog_line(pg, line)->len);
+}
+
+/* QBasic module m's lines declared, its file's DEFtypes and OPTIONs from its first line. */
+static void declare_module(Session *const S, const uint32_t m)
+{
+    const uint32_t top = modu_top_of(&S->modu, m);
+    const uint32_t from = m ? top + le_get32(&prog_line(&S->prog, top)->len) : PROGBASE;
+    decl_module(&S->decl, &S->scop, &S->symb, sc_module(m), top);
+    S->decl.native = modu_mod(&S->modu, m)->native;
+
+    for (uint32_t line = from; !past_module(&S->prog, line); line = next_line(&S->prog, line))
+        redeclare(S, line);
+
+    S->decl.native = false;
+}
+
+/* The modules ordered, each's stage numbered (mem/module.h): the highest. */
+static uint32_t stages(Session *const S)
+{
+    modu_order(&S->modu);
+    S->comp.guest = nullptr;
+    return modu_stages(&S->modu);
+}
+
+void repl_declare_stage(Session *const S, const uint32_t stage)
+{
+    const uint32_t n = modu_count(&S->modu), *const order = modu_ordered(&S->modu);
 
     for (uint32_t i = 0; i < n; i++) {
-        const uint32_t m = order[i], top = modu_top_of(&S->modu, m);
-        const uint32_t from = m ? top + le_get32(&prog_line(&S->prog, top)->len) : PROGBASE;
-        const uint32_t to = m + 1 < n ? modu_top_of(&S->modu, m + 1) : prog_at(&S->prog);
-        decl_module(&S->decl, &S->scop, &S->symb, sc_module(m), top);
-        S->decl.native = modu_mod(&S->modu, m)->native;
+        const uint32_t m = order[i];
+        const ModuMod *const mod = modu_mod(&S->modu, m);
 
-        for (uint32_t line = from; line < to; line += le_get32(&prog_line(&S->prog, line)->len))
-            redeclare(S, line);
-
-        S->decl.native = false;
+        if (!mod->dialect && mod->stage == stage && (!m || modu_top_of(&S->modu, m)))
+            declare_module(S, m);
     }
+}
 
+void repl_declared(Session *const S)
+{
     S->vm.line = DLINE;
     decl_defevents(&S->decl, &S->scop, &S->symb, &S->prog);
     decl_main(&S->decl, &S->symb);
+}
+
+/* The program's lines read, declared by stages: a stage's QBasic modules, each after those it
+   imports, then each other dialect's (its Dialect.guest_declare), before the next stage's. */
+static void declare_program(Session *const S, const bool lenient)
+{
+    const uint32_t top = stages(S);
+    const uint32_t n = modu_count(&S->modu), *const order = modu_ordered(&S->modu);
+
+    for (uint32_t stage = 0; stage <= top; stage++) {
+        uint32_t declared = 0; /* by dial_index */
+        repl_declare_stage(S, stage);
+
+        for (uint32_t i = 0; i < n; i++) { /* each dialect's once a stage */
+            const Dialect *const d = guest_of(S, order[i]);
+
+            if (d && !(declared & 1u << dial_index(d))) {
+                declared |= 1u << dial_index(d);
+                d->guest_declare(S, stage, top, lenient);
+            }
+        }
+    }
+
+    repl_declared(S);
+}
+
+/* No declarations: those of the lines entered before gone. */
+static void undeclare(Session *const S)
+{
+    symb_vars_init(&S->symb);
+    decl_reset(&S->decl, &S->scop, &S->symb);
+    session_drop(S);
+    link_tops(&S->comp);
+}
+
+uint32_t repl_stages(Session *const S)
+{
+    undeclare(S);
+    return stages(S);
+}
+
+/* Dialect.redeclare's: the program's own and its other dialects' modules', those lenient. */
+static void redeclare_qbasic(Session *const S)
+{
+    undeclare(S);
+    declare_program(S, true);
 }
 
 void repl_load(Session *const S)
@@ -1223,15 +1527,126 @@ void repl_load(Session *const S)
     S->repl.nfile = 0;
     S->repl.module = 0;
     modu_clear(&S->modu, S->repl.file);
-    read_file(S, S->repl.file, SOURCE_FILENO, 0);
+    memset(S->lexr.off, 0, sizeof S->lexr.off);
+    read_file(S, S->repl.file, S->repl.file, SOURCE_FILENO, 0);
     read_modules(S, 1, 0);
-    declare_program(S);
+    declare_program(S, false);
     S->repl.loading = false;
 }
 
-/* Stored module m's records out, its LF_TOP first; the one past the lines too when m was the only
-   module of n. */
-static void drop_module(Session *const S, const uint32_t m, const uint32_t n)
+/* The store's last line when an LF_TOP past the modules' lines; else 0. */
+static uint32_t end_top(const Prog *const pg)
+{
+    uint32_t last = 0;
+
+    for (uint32_t line = PROGBASE; le_get32(&prog_line(pg, line)->len); line = next_line(pg, line))
+        last = line;
+
+    return last && prog_line(pg, last)->flags & LF_TOP && !le_get16(&prog_line(pg, last)->file) ? last : 0;
+}
+
+void repl_guests(Session *const S, const uint32_t from)
+{
+    bool any = false;
+
+    for (uint32_t m = from; m < modu_count(&S->modu); m++)
+        any |= !modu_mod(&S->modu, m)->dialect;
+
+    if (!any)
+        return;
+
+    S->repl.loading = true;
+    S->repl.fline = 0;
+    S->repl.nfile = (uint16_t)modu_files(&S->modu);
+    S->repl.module = 0;
+    read_modules(S, from, end_top(&S->prog));
+    S->repl.loading = false;
+}
+
+/* The editor's Quickr program's QBasic module m, not in the store: read in at its end, after its
+   LF_TOP, its file numbered as the module; *last, the LF_TOP past the modules' lines, cut first. */
+static void read_guest(Session *const S, const uint32_t m, uint32_t *const last)
+{
+    if (*last)
+        prog_cut(&S->prog, *last);
+
+    *last = 0;
+    char path[PFIL_PATH]; /* the table may move as it grows */
+    strcpy(path, modu_module_path(&S->modu, m));
+    modu_top(&S->modu, m, prog_at(&S->prog));
+    module_end(S, (uint16_t)m);
+    S->repl.module = m;
+    S->repl.nfile = (uint16_t)m;
+    read_module(S, m, path);
+}
+
+/* repl_guests_found's: each stored QBasic line's imports found, each LF_TOP its module's; the last
+   LF_TOP, 0 none. */
+static uint32_t guests_walk(Session *const S)
+{
+    Prog *const pg = &S->prog;
+    uint32_t last = 0;
+    S->repl.loading = true;
+    S->repl.fline = 0;
+    S->repl.module = 0;
+
+    for (uint32_t line = PROGBASE; le_get32(&prog_line(pg, line)->len); line = next_line(pg, line)) {
+        const Line *const l = prog_line(pg, line);
+
+        if (l->flags & LF_TOP) {
+            last = line;
+            S->repl.module = le_get16(&l->file);
+            S->repl.inproc = false;
+
+            if (le_get16(&l->file))
+                modu_top(&S->modu, le_get16(&l->file), line);
+
+            continue;
+        }
+
+        if (!(l->flags & LF_TEXT) && S->repl.module) {
+            restore(S, line);
+            find_imports(S, modu_module_path(&S->modu, S->repl.module));
+        }
+    }
+
+    S->repl.module = 0;
+    S->repl.loading = false;
+    return last;
+}
+
+void repl_guests_found(Session *const S) { guests_walk(S); }
+
+void repl_guests_stored(
+    Session *const S,
+    const uint32_t *const mods,
+    const uint32_t n,
+    const uint32_t from
+)
+{
+    for (uint32_t i = 0; i < n; i++)
+        modu_top(&S->modu, mods[i], 0);
+
+    uint32_t last = guests_walk(S);
+    S->repl.loading = true;
+
+    for (uint32_t i = 0; i < n; i++)
+        if (!modu_top_of(&S->modu, mods[i]))
+            read_guest(S, mods[i], &last);
+
+    for (uint32_t m = from; m < modu_count(&S->modu); m++)
+        if (!modu_mod(&S->modu, m)->dialect) /* a Quickr one: the program's to read */
+            read_guest(S, m, &last);
+
+    if (!last)
+        module_end(S, 0); /* the last module's */
+
+    S->repl.module = 0;
+    S->repl.loading = false;
+}
+
+/* Module m's lines out of the store, its LF_TOP first; the one past them too when last. */
+static void cut_module(Session *const S, const uint32_t m, const bool last)
 {
     Prog *const pg = &S->prog;
     const uint32_t top = modu_top_of(&S->modu, m);
@@ -1239,16 +1654,47 @@ static void drop_module(Session *const S, const uint32_t m, const uint32_t n)
 
     while (!(prog_line(pg, end)->flags & LF_TOP)) /* one is past the last module's lines */
         end += le_get32(&prog_line(pg, end)->len);
-    if (n == 2)
+    if (last)
         end += le_get32(&prog_line(pg, end)->len);
 
     prog_cut_to(pg, top, end);
+}
+
+/* Stored module m's records out, its LF_TOP first; the one past the lines too when m was the only
+   module of n. */
+static void drop_module(Session *const S, const uint32_t m, const uint32_t n)
+{
+    cut_module(S, m, n == 2);
     modu_drop(&S->modu, m);
 }
 
+void repl_cut_module(Session *const S, const uint32_t m)
+{
+    const Prog *const pg = &S->prog;
+    bool others = false; /* another QBasic module's lines after an LF_TOP */
+
+    for (uint32_t line = PROGBASE; le_get32(&prog_line(pg, line)->len); line += le_get32(&prog_line(pg, line)->len)) {
+        const Line *const l = prog_line(pg, line);
+        others |= l->flags & LF_TOP && le_get16(&l->file) && le_get16(&l->file) != m;
+    }
+
+    cut_module(S, m, !others);
+}
+
+/* Each LF_TOP's file its module's number, as modu_relink numbers the modules' own files. */
+static void tops_numbered(Prog *const pg, const Modu *const mu)
+{
+    for (uint32_t line = PROGBASE; le_get32(&prog_line(pg, line)->len); line = next_line(pg, line)) {
+        Line *const l = prog_line(pg, line);
+
+        if (l->flags & LF_TOP)
+            l->file = le_mk16((uint16_t)modu_of(mu, le_get16(&l->file)));
+    }
+}
+
 /* The program's lines in the store, entered as loaded: the includes' read again, each module's own
-   lines its number's file (modu_relink). Lenient: an import not found skipped. A module no import
-   reaches is dropped (modu_unreached), then the lines entered again. */
+   lines, its LF_TOP's too, its number's file (modu_relink). Lenient: an import not found skipped.
+   A module no import reaches is dropped (modu_unreached), then the lines entered again. */
 static void walk(Session *const S, const bool lenient)
 {
     for (uint32_t line = PROGBASE;
@@ -1258,6 +1704,7 @@ static void walk(Session *const S, const bool lenient)
         else
             line += le_get32(&prog_line(&S->prog, line)->len);
 
+    tops_numbered(&S->prog, &S->modu);
     S->repl.lenient = lenient;
     const uint32_t n = prog_modules(&S->prog);
     modu_relink(&S->modu, S->repl.file, n);
@@ -1272,15 +1719,28 @@ static void walk(Session *const S, const bool lenient)
         if (l->flags & LF_TOP) {
             last = line;
             line += le_get32(&l->len);
+            S->repl.module = le_get16(&l->file);
 
-            if (S->repl.module + 1 < n)
-                modu_top(&S->modu, ++S->repl.module, last);
+            if (S->repl.module)
+                modu_top(&S->modu, S->repl.module, last);
+
+            const Dialect *const d = guest_of(S, S->repl.module);
+
+            if (S->repl.module && d) /* another dialect's: its imports as it finds them */
+                d->guest_find(S, S->repl.module);
 
             S->repl.inproc = false;
             continue;
         }
 
+        if (l->flags & LF_TEXT) { /* a text dialect's module's: its own */
+            line += le_get32(&l->len);
+            continue;
+        }
+
         l->file = le_mk16((uint16_t)S->repl.module);
+        const ModuMod *const mod = modu_mod(&S->modu, S->repl.module);
+        memcpy(S->lexr.off, mod->off, sizeof S->lexr.off); /* an include's */
         const uint8_t *body = restore(S, line);
         find_imports(S, modu_module_path(&S->modu, S->repl.module));
         const uint8_t tok = comp_peek(&body);
@@ -1298,7 +1758,8 @@ static void walk(Session *const S, const bool lenient)
         S->prog.add_flags = LF_INC;
         char path[PFIL_PATH];
         const char *const from = modu_module_path(&S->modu, S->repl.module);
-        read_file(S, include_path(from, S->repl.incl, path), SOURCE_FILENO - 1, 0);
+        include_path(from, S->repl.incl, path);
+        read_file(S, path, path, SOURCE_FILENO - 1, 0);
         line = S->prog.add_at;
         S->prog.add_at = 0;
         S->prog.add_flags = 0;
@@ -1331,7 +1792,7 @@ static void reread(Session *const S, const bool lenient)
 static void relink(Session *const S, const bool lenient)
 {
     reread(S, lenient);
-    declare_program(S);
+    declare_program(S, false);
     S->repl.loading = false;
 }
 

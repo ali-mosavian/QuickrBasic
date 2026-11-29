@@ -31,7 +31,7 @@ static bool local_op(const Symb *const sy, uint8_t *const op, const uint32_t n)
 
     for (uint32_t i = 0; i < n; i++) {
         uint8_t *const cell = op + 1 + i * VCELL;
-        store32(cell, (uint32_t)loc_off(symb_loc(sy, load32(cell))));
+        store32(cell, (uint32_t)symb_off(sy, load32(cell)));
     }
 
     op[0] = t;
@@ -80,12 +80,18 @@ void select_op(const Symb *const sy, const Blok *const b, uint8_t *const op)
         ;
     else
         for (uint32_t i = 0; i < countof(cells) && fl & cells[i]; i++)
-            store32(op + 1 + i * VCELL, symb_cell(sy, load32(op + 1 + i * VCELL)));
+            store32(op + 1 + i * VCELL, symb_global(sy, load32(op + 1 + i * VCELL)));
 
     if (fl & FA && !frame_op(sy, op)) /* an array's or a record's cell */
         store32(op + 1 + VID, (uint32_t)symb_placed(sy, load32(op + 1)).w);
     if (fl & FP) /* a parameter: its ref cell in the frame */
         store32(op + 1, (uint32_t)loc_off(symb_loc(sy, load32(op + 1))));
+    if (op[0] == O_F_LD_L_MUL || op[0] == O_F_LD_L_MAD || op[0] == O_I_LD_L_RA ||
+        op[0] == O_I_LD_L_RA_FL) /* fused of locals alone (comp/fuse.c) */
+        store32(op + 1, (uint32_t)symb_off(sy, load32(op + 1)));
     if (op[0] == O_PRET)
         select_pret(sy, b, op);
+    if (op[0] == O_E_NEXT) /* its variables' Locs, read where it runs (vm/flow.c) */
+        for (uint32_t i = 0; i < 3; i++)
+            store32(op + 1 + i * VCELL, (uint32_t)symb_placed(sy, load32(op + 1 + i * VCELL)).w);
 }

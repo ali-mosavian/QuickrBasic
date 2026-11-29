@@ -146,8 +146,8 @@ static inline uint32_t count_byte(const uint8_t *p, uint32_t n, const uint8_t b)
     return c;
 }
 
-/* A cell's value: an INT, a FLOAT, or an Addr (a string's Desc) in its low dword; a DOUBLE fills
-   it. The low dword is raw's low half on any host. */
+/* A cell's value: an INT, a FLOAT, or an Addr (a string's Desc) in its low dword; a DOUBLE or a
+   LONG fills it. The low dword is raw's low half on any host. */
 #define CELL_LOW                                                                                   \
     int32_t i;                                                                                     \
     uint32_t u;                                                                                    \
@@ -165,6 +165,7 @@ typedef union {
     CELL_LOW;
 #endif
     double d;
+    int64_t l;
     uint64_t raw;
 } Cell;
 #undef CELL_LOW
@@ -184,6 +185,7 @@ static inline uint64_t cell_raw(const DCell *const c)
 }
 static inline float cell_f(const DCell *const c) { return (Cell){.u = load32(c->b)}.f; }
 static inline double cell_d(const DCell *const c) { return (Cell){.raw = cell_raw(c)}.d; }
+static inline int64_t cell_l(const DCell *const c) { return (int64_t)cell_raw(c); }
 static inline Cell cell_get(const DCell *const c) { return (Cell){.raw = cell_raw(c)}; }
 static inline void cell_set_u(DCell *const c, const uint32_t v) { store32(c->b, v); }
 static inline void cell_set_i(DCell *const c, const int32_t v) { store32(c->b, (uint32_t)v); }
@@ -198,6 +200,7 @@ static inline void cell_set_d(DCell *const c, const double v)
 {
     cell_set_raw(c, (Cell){.d = v}.raw);
 }
+static inline void cell_set_l(DCell *const c, const int64_t v) { cell_set_raw(c, (uint64_t)v); }
 static inline void cell_put(DCell *const c, const Cell v) { cell_set_raw(c, v.raw); }
 static_assert(sizeof(Cell) == 8);
 

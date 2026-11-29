@@ -167,7 +167,7 @@ static void get_array(Session *const S, const uint8_t **const p, const uint32_t 
     if (!dims)
         return;
     if (le_get32(&arry_slot(&S->arry, id)->hdr))
-        arry_free(&S->arry, &S->vm, arry_slot(&S->arry, id));
+        arry_free(&S->arry, arry_slot(&S->arry, id));
 
     get(p, S->arry.counts, dims * sizeof S->arry.counts[0]);
     get(p, S->arry.lbounds, dims * sizeof S->arry.lbounds[0]);
@@ -260,6 +260,9 @@ void chai_chain(Session *const S)
     repl_load(S);
     session_drop(S);
     link_start(&S->comp);
+
+    if (S->repl.batch)
+        link_final(&S->comp);
 
     if (!le_get32(&prog_line(&S->prog, PROGBASE)->len))
         flow_end(S);

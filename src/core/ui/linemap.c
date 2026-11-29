@@ -61,9 +61,10 @@ uint32_t lmap_off(Session *const S, const uint32_t line)
     return line < uimn.text.all ? le_get32(&map(S)[line]) : S->prog.end;
 }
 
-bool lmap_of(Session *const S, const uint32_t rec, uint32_t *const line)
+bool lmap_of(Session *const S, const uint32_t of, uint32_t *const line)
 {
     const Le32 *const m = map(S);
+    const uint32_t rec = prog_origin(&S->prog, of);
     uint32_t lo = 0, hi = uimn.text.all; /* [lo, hi): the last <= rec in it */
     if (!hi || rec < le_get32(&m[0]))
         return false;

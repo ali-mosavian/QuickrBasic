@@ -1,13 +1,17 @@
 /* Arrays: their headers and data, made, indexed, freed and resized.
  *
  * # How it works
- * An array's cell (ArrSlot) holds its header (ArrayHdr) in the headers' region, from allo.hdr_base
- * to arry.hdr. The cell is the variable's own, a local's in its call's frame, a parameter's its
- * argument's (symbols.h symb_at). The header:
- * its dimensions, its data's Addr, the count when 1-D from 0 (else 0), the counts, then the lower
- * bounds. Its data is on the heap from allo.bot to allo.arrays, zeroed, 4-aligned: VS a number or an
- * INT, 8 a DOUBLE, DSZ a string, a TYPE's size a record. The first subscript varies the fastest, as
- * in QB 4.5.
+ * An array's cell (ArrSlot) holds its header's (ArrayHdr) Addr. The cell is the variable's own, a
+ * local's in its call's frame, a parameter's its argument's (symbols.h symb_at). The header: its
+ * dimensions, its data's Addr, the count when 1-D from 0 (else 0), the counts, then the lower
+ * bounds. Its data is zeroed: VS a number or an INT, 8 a DOUBLE, DSZ a string, a TYPE's size a
+ * record. The first subscript varies the fastest, as in QB 4.5.
+ *
+ * A heap array is one block of the shared heap (allo_take), its header then its data
+ * (arry_block_of), in any region: it never moves, and is at most pmem's largest free block. Short
+ * of room, the dead are swept and the strings' heap gives back its spare first (strg_give). The
+ * byte after a header, in its padding, is its kind: a frame's, an arena's, the heap's, the heap's
+ * dead, or a field cell's.
  *
  * A local array DIMmed with constant bounds has its header and data in its call's frame
  * (comp/frame.c), zeroed by PCALL, gone with the frame; never freed or REDIMmed.
@@ -18,22 +22,27 @@
  * new one under it, moves the elements, then slides it up into the old one's room. The arrays made
  * mid-statement, in a GOSUB, too big for the room, or in a caller's cell are the heap's.
  *
- * A fixed array field passed whole to an array parameter gets a field cell: the cell and a header
- * at the headers' region's top, growing down, the header's data the field. A call's field cells
- * lie above its arguments' stack: given back once vm.sp is above them, their call over. Their data
- * follows its record as the heap moves.
+ * A fixed array field passed whole to an array parameter gets a field cell: a heap block, a header
+ * whose data is the field, then the cell. A call's field cells lie above its arguments' stack: dead
+ * once vm.sp is above them, their call over, the newest first (arry.fcells), and given back.
  *
- * A heap header names its owner, the cell holding it (ours): a variable's by its id, else the
- * cell's Addr, which may be a record's in the heap; an arena's names OWN_ARENA. arry_kill marks an
- * array dead (owner 0), and the arrays its records hold; arry_sweep removes the dead: each one's
- * header and data go and what follows moves down. The headers' data, their owners in the moved
- * data, the cells of the moved headers, the moved string blocks' owners and the parameters' cells
- * in the moved data follow.
+ * A list (Quickr's) is a 1-D array from 0 with room to grow: its count its capacity, its fast its
+ * length, which bounds its subscripts. A QBasic array's fast is its count, so it is unchanged.
+ *
+ * arry_kill marks a heap array dead (ours), and the arrays its records hold, onto arry.dead (its
+ * header's next); arry_sweep gives the dead blocks back, their strings let go first: their Descs
+ * zeroed and the strings collected, so that no string's owner is left in freed memory.
+ *
+ * An address into an array may wait on the data stack: an argument or a field's element while a
+ * FUNCTION later in the statement runs, or an event's handler run mid-statement. Both compilers
+ * hold such a call (comp/code.c code_calling): HOLD before it, UNHOLD after; evnt_run holds such a
+ * handler till its RETURN. Meanwhile a sweep frees nothing, so the address stays the array's even
+ * if the call kills it. A hold is sp at its start; an error's unwinding to above it drops it.
  *
  * # asm structure (retired/asm32/mem/arr.asm)
  * | asm | here | |
  * |---|---|---|
- * | mm.aend, mm.ahd | Arry.end, Arry.hdr | MIRROR |
+ * | mm.aend, mm.ahd | allo_take's blocks: the headers with their data | MIRROR; D4 |
  * | g_dimbuf, g_cntbuf, g_lbbuf | Arry.subs, Arry.counts, Arry.lbounds (ADIMS) | MIRROR |
  * | AH_PTR AH_FAST AH_CNT | ArrayHdr (defs.h) .data .fast .count[] | MOVED: defs.h; D1 |
  * | arr_ref (EBX, narr, dimbuf -> EDI) | arry_ref(id, n) | MIRROR; D2 |
@@ -47,15 +56,16 @@
  * - D1. The lower bounds follow the counts in the header.
  * - D2. Parameters, not globals: mm.aid is id, rn.narr is n, g_dyn is dyn, g_pold and g_pnew are
  *   old and fresh. The other scratch globals (mm.asz, g_afh, g_kn ...) are locals.
- * - D3. arry_free takes the cell; the asm's rep (AREP) and its scan of the cells are gone: the
- *   header's owner is its cell.
+ * - D3. arry_free takes the cell; the asm's rep (AREP) and its scan of the cells are gone.
+ * - D4. No headers' region (HDRBASE .. HDRLIM): it fit about 360 arrays.
  */
 #include "mem/array.h"
 #include "mem/copy.h"
+#include "util/grow.h"
 #include "vm/flow.h"
 #include "vm/stack.h"
 
-enum { DATA_ALIGN = 4, BLOCK_ALIGN = 8 /* a frame's or the arena's: a cell */ };
+enum { BLOCK_ALIGN = 8 /* a block's in a frame, the arena or the heap: a cell */ };
 
 void arry_init(
     Arry *const ay,
@@ -77,34 +87,11 @@ void arry_init(
 
 static ArrayHdr *arry_hdr_at(const Addr h) { return (ArrayHdr *)at(h); }
 
-void arry_clear_heap(Arry *const ay)
-{
-    ay->hdr = ay->allo->hdr_base;
-    ay->fcells = ay->allo->hdr_base + HDRSZ;
-}
+void arry_clear_heap(Arry *const ay) { ay->fcells = ay->dead = 0; }
 
 ArrSlot *arry_slot(const Arry *const ay, const uint32_t id)
 {
     return (ArrSlot *)at(symb_at(ay->symb, ay->vm->fp, id));
-}
-
-/* A header's owner, ours: a variable's own cell by its id (the cells move as the table grows), else
-   its cell's Addr; an arena's ARENA. */
-enum : Addr { OWN_VAR = 0x80000000u, OWN_ARENA = 1 };
-
-static Addr arry_owner(const Arry *const ay, const ArrSlot *const s)
-{
-    const Addr a = addr_of(s), cells = symb_cell(ay->symb, 0);
-
-    if (a >= cells && a < symb_cell(ay->symb, ay->symb->nvars))
-        return OWN_VAR | (a - cells) / (uint32_t)sizeof(Cell);
-
-    return a;
-}
-
-static ArrSlot *arry_owner_slot(const Arry *const ay, const Addr owner)
-{
-    return (ArrSlot *)at(owner & OWN_VAR ? symb_cell(ay->symb, owner & ~OWN_VAR) : owner);
 }
 
 /* A header's bytes: the fixed part, then a count and a lower bound a dimension. */
@@ -130,12 +117,6 @@ static uint32_t arry_elem_count(const ArrayHdr *const a)
         n *= arry_count(a, i);
 
     return n;
-}
-
-/* size bytes from a, to the next DATA_ALIGN. */
-static uint64_t arry_aligned_end(const Addr a, const uint32_t size)
-{
-    return ((uint64_t)a + size + DATA_ALIGN - 1) & ~(uint64_t)(DATA_ALIGN - 1);
 }
 
 [[noreturn]]
@@ -164,70 +145,92 @@ static void arry_empty_recs(const Arry *const ay, const Addr h)
         );
 }
 
-/* Header h is the heap's (arry_make's), not a frame's or an arena's. */
-static bool arry_heap(const Arry *const ay, const Addr h)
-{
-    return h >= ay->allo->hdr_base && h < ay->hdr;
-}
+/* A header's kind: the byte after it, in the padding to its data. */
+enum : uint8_t { KIND_FRAME, KIND_ARENA, KIND_HEAP, KIND_DEAD, KIND_FCELL };
+static_assert(sizeof(ArrayHdr) % BLOCK_ALIGN);
 
-static bool arry_arena(const Addr h) { return le_get32(&arry_hdr_at(h)->owner) == OWN_ARENA; }
+static uint8_t *arry_kind(const Addr h) { return at(h + arry_hdr_size(arry_hdr_at(h)->dims)); }
 
-bool arry_fixed(const Arry *const ay, const Addr h) { return !arry_heap(ay, h) && !arry_arena(h); }
+/* Header h is a heap array's (arry_make's), not a frame's, an arena's or a field cell's. */
+static bool arry_heap(const Addr h) { return *arry_kind(h) == KIND_HEAP; }
 
-/* A field cell: the stack its call's arguments lie above, the cell, then its header. */
+static bool arry_arena(const Addr h) { return *arry_kind(h) == KIND_ARENA; }
+
+bool arry_fixed(const Addr h) { return !arry_heap(h) && !arry_arena(h); }
+
+/* A field cell, after its header: the cell, the stack its call's arguments lie above and its
+   segment, the next older one's header. */
 typedef struct {
-    Le32 sp;
     ArrSlot slot;
+    Le32 sp;
+    Le32 seg;
+    Le32 older;
 } FieldCell;
 
-static Addr arry_fcells_end(const Arry *const ay) { return ay->allo->hdr_base + HDRSZ; }
+static FieldCell *arry_fcell_of(const Addr h)
+{
+    return (FieldCell *)at(h + arry_frame_hdr(arry_hdr_at(h)->dims));
+}
 
-static ArrayHdr *arry_fcell_hdr(const Addr c) { return arry_hdr_at(c + sizeof(FieldCell)); }
+/* A block's bytes: the header, then size bytes of data. */
+static uint64_t arry_block_of(const uint8_t n, const uint64_t size)
+{
+    return arry_frame_hdr(n) + ((size + BLOCK_ALIGN - 1) & ~(uint64_t)(BLOCK_ALIGN - 1));
+}
 
 static uint32_t arry_fcell_size(const uint8_t dims)
 {
-    return (sizeof(FieldCell) + arry_hdr_size(dims) + BLOCK_ALIGN - 1) &
-           ~(uint32_t)(BLOCK_ALIGN - 1);
+    return (uint32_t)arry_block_of(dims, sizeof(FieldCell));
 }
-
-static Addr arry_fcell_next(const Addr c) { return c + arry_fcell_size(arry_fcell_hdr(c)->dims); }
 
 /* Header h is a field cell's. */
-static bool arry_fcell(const Arry *const ay, const Addr h)
+static bool arry_fcell(const Addr h) { return *arry_kind(h) == KIND_FCELL; }
+
+static uint32_t arry_block(const Arry *const ay, const Addr h)
 {
-    return h >= ay->fcells && h < arry_fcells_end(ay);
+    return (uint32_t)arry_block_of(arry_hdr_at(h)->dims, arry_size(ay, h));
 }
 
-/* The field cells of the calls over given back: their stack under vm.sp. */
+/* Is field cell c's call over: its stack at or under vm.sp, or in a segment past sp's? */
+static bool arry_fcell_over(const Vm *const vm, const FieldCell *const c)
+{
+    return le_get32(&c->seg) > vm->stak.cur ||
+           (le_get32(&c->seg) == vm->stak.cur && le_get32(&c->sp) <= addr_of(vm->sp));
+}
+
+/* The field cells of the calls over given back. */
 static void arry_fcells_drop(Arry *const ay)
 {
-    const Addr sp = addr_of(ay->vm->sp);
-
-    while (ay->fcells < arry_fcells_end(ay) &&
-           le_get32(&((const FieldCell *)at(ay->fcells))->sp) <= sp)
-        ay->fcells = arry_fcell_next(ay->fcells);
+    while (ay->fcells && arry_fcell_over(ay->vm, arry_fcell_of(ay->fcells))) {
+        const Addr h = ay->fcells;
+        ay->fcells = le_get32(&arry_fcell_of(h)->older);
+        allo_give(ay->allo, h);
+    }
 }
 
-/* Header h filled: arry.counts and arry.lbounds [0..n) its shape, its et elements at data. */
+/* Header h filled, of kind: arry.counts and arry.lbounds [0..n) its shape, its et elements at
+   data. */
 static void arry_fill(
     const Arry *const ay,
     const Addr h,
     const Addr data,
     const uint32_t et,
     const uint8_t n,
-    const Addr owner
+    const uint8_t kind
 )
 {
     ArrayHdr *const a = arry_hdr_at(h);
     a->dims = n;
     a->et = le_mk32(et);
+    a->size = le_mk32(arry_et_size(ay->decl, et));
     a->data = le_mk32(data);
     a->fast = le_mk32(n == 1 && ay->lbounds[0] == 0 ? ay->counts[0] : 0); /* 1-D from 0 */
-    a->owner = le_mk32(owner);
+    a->next = le_mk32(0);
     for (uint8_t i = 0; i < n; i++) {
         a->count[i] = le_mk32(ay->counts[i]);
         a->count[n + i] = le_mk32((uint32_t)ay->lbounds[i]);
     }
+    *arry_kind(h) = kind;
 }
 
 /* Array id's header made in its frame (comp/frame.c), arry.counts and arry.lbounds [0..n) its
@@ -247,7 +250,7 @@ static bool arry_in_frame(Arry *const ay, const uint32_t id, const uint8_t n)
     const Addr h =
         ay->vm->fp + (uint32_t)(int32_t)le_get32(&fa->at); /* the data after it, zeroed by PCALL */
     ArrSlot *const s = arry_slot(ay, id);
-    arry_fill(ay, h, h + arry_frame_hdr(n), arry_var_et(ay->symb, id), n, arry_owner(ay, s));
+    arry_fill(ay, h, h + arry_frame_hdr(n), arry_var_et(ay->symb, id), n, KIND_FRAME);
     *s = arry_slot_mk(h, false);
 
     arry_empty_recs(ay, h);
@@ -282,7 +285,7 @@ Addr arry_ref(Arry *const ay, ArrSlot *const s, const uint32_t id, const uint8_t
     for (uint32_t i = n; i-- > 0;) {
         const uint32_t r = (uint32_t)ay->subs[i] - (uint32_t)arry_lbound(a, i);
 
-        if (r >= arry_count(a, i))
+        if (r >= arry_count(a, i) || (le_get32(&a->fast) && r >= le_get32(&a->fast)))
             arry_bad_sub(ay);
 
         idx = idx * arry_count(a, i) + r;
@@ -327,14 +330,15 @@ void arry_empty(Arry *const ay, const uint32_t id, const bool keep)
 static void arry_own_call(const Arry *const ay, const Addr s)
 {
     Vm *const vm = ay->vm;
+    const uint32_t seg = stack_seg_of(vm, s);
 
-    if (s < ay->allo->top) /* the variables and the heap: no call's */
+    if (seg == vm->stak.n) /* the variables and the heap: no call's */
         return;
 
     for (uint32_t i = vm_nframes(vm); i-- > 0;) { /* its locals under its fp, above its callees' */
         Frame *const f = &vm->frames[i];
 
-        if (!frame_is_call(f) || s >= le_get32(&f->call.fp))
+        if (!frame_is_call(f) || stack_seg_of(vm, le_get32(&f->call.fp)) != seg || s >= le_get32(&f->call.fp))
             continue;
         if (f->kind == FRAME_CALL)
             f->call.back = le_mk32(0); /* the inline PCALL left it */
@@ -345,45 +349,27 @@ static void arry_own_call(const Arry *const ay, const Addr s)
     }
 }
 
-/* size bytes of data for cell s's array of n dimensions on the heap: its header's Addr, *data the
-   data's. Out of memory. */
-static Addr arry_heap_take(
-    Arry *const ay,
-    const ArrSlot *const s,
-    const uint8_t n,
-    const uint32_t size,
-    Addr *const data
-)
+/* A heap block of size bytes: its Addr. Short of room, the dead and the strings' heap give theirs
+   first. Out of memory. */
+static Addr arry_heap_take(Arry *const ay, const uint64_t size)
 {
-    arry_fcells_drop(ay); /* their room first */
+    arry_fcells_drop(ay);
 
-    if (ay->hdr + arry_hdr_size(n) > ay->fcells)
+    if (size > UINT32_MAX)
         fault_error(ay->fault, E_OM);
-    if (arry_aligned_end(ay->allo->arrays, size) > ay->allo->strings) {
-        strg_gc(ay->strg);
 
-        if (arry_aligned_end(ay->allo->arrays, size) > ay->allo->strings)
-            fault_error(ay->fault, E_OM);
+    Addr h = allo_take(ay->allo, (uint32_t)size);
+
+    if (!h) {
+        arry_sweep(ay);
+        strg_give(ay->strg);
+        h = allo_take(ay->allo, (uint32_t)size);
     }
 
-    arry_own_call(ay, addr_of(s));
-    *data = ay->allo->arrays;
-    ay->allo->arrays = (Addr)arry_aligned_end(*data, size);
+    if (!h)
+        fault_error(ay->fault, E_OM);
 
-    const Addr h = ay->hdr;
-    ay->hdr = h + arry_hdr_size(n);
     return h;
-}
-
-/* A block's bytes in a frame or the arena: the header, then size bytes of data. */
-static uint64_t arry_block_of(const uint8_t n, const uint64_t size)
-{
-    return arry_frame_hdr(n) + ((size + BLOCK_ALIGN - 1) & ~(uint64_t)(BLOCK_ALIGN - 1));
-}
-
-static uint32_t arry_block(const Arry *const ay, const Addr h)
-{
-    return (uint32_t)arry_block_of(arry_hdr_at(h)->dims, arry_size(ay, h));
 }
 
 /* arry_make's array; arena: on the running call's arena if it can be. */
@@ -408,13 +394,18 @@ static Addr arry_make_on(
     const uint64_t block = arry_block_of(n, size);
     Addr h =
         arena && block <= UINT32_MAX ? stack_arena_take(ay->vm, addr_of(s), (uint32_t)block) : 0;
-    Addr data = h + arry_frame_hdr(n);
 
-    if (!h)
-        h = arry_heap_take(ay, s, n, (uint32_t)size, &data);
+    const uint8_t kind = h ? KIND_ARENA : KIND_HEAP;
+
+    if (!h) {
+        h = arry_heap_take(ay, block);
+        arry_own_call(ay, addr_of(s));
+    }
+
+    const Addr data = h + arry_frame_hdr(n);
 
     copy_zero(data, (uint32_t)size);
-    arry_fill(ay, h, data, et, n, arry_heap(ay, h) ? arry_owner(ay, s) : OWN_ARENA);
+    arry_fill(ay, h, data, et, n, kind);
     *s = arry_slot_mk(h, dyn);
 
     arry_empty_recs(ay, h);
@@ -447,101 +438,7 @@ uint32_t arry_size(const Arry *const ay, const Addr hdr)
 
 /* ---- freeing -------------------------------------------------------------------------------- */
 
-/* An array being removed: its header and the header's bytes, its data [data, data + size), the
-   data's old end. */
-typedef struct {
-    Addr hdr;
-    uint32_t hdr_size;
-    Addr data;
-    uint32_t size;
-    Addr old_end;
-} Freed;
-
-/* A cell kept: in the data moved down, it follows. */
-static Addr arry_moved_cell(const Freed *const f, const Addr c)
-{
-    const bool moved = c >= f->data && c - f->data >= f->size && c < f->old_end;
-    return moved ? c - f->size : c;
-}
-
-/* In the data removed. */
-static bool arry_in_removed(const Freed *const f, const Addr c)
-{
-    return c >= f->data && c - f->data < f->size;
-}
-
-/* The moved string blocks' owners follow; a block owned in the data removed is dead. */
-static void arry_follow_owners(const Arry *const ay, const Freed *const f)
-{
-    for (Addr b = ay->allo->top; b > ay->allo->strings;) {
-        b -= BHDR;
-        StrTail tail = tail_get(b);
-
-        tail.owner = arry_in_removed(f, tail.owner) ? 0 : arry_moved_cell(f, tail.owner);
-        tail_put(b, tail);
-        b -= tail.len;
-    }
-}
-
-/* Dead header h's array removed: its header and data go and what follows moves down. The headers'
-   data, their owners in the moved data, the cells of the headers moved, the moved string blocks'
-   owners and the parameters' cells in the moved data follow. */
-static void arry_remove(Arry *const ay, Vm *const vm, const Addr h)
-{
-    const ArrayHdr *const a = arry_hdr_at(h);
-    const Freed f = {
-        .hdr = h,
-        .hdr_size = arry_hdr_size(a->dims),
-        .data = le_get32(&a->data),
-        .size =
-            (uint32_t)(arry_aligned_end(le_get32(&a->data), arry_size(ay, h)) - le_get32(&a->data)),
-        .old_end = ay->allo->arrays,
-    };
-
-    copy_mem(f.data, f.data + f.size, ay->allo->arrays - (f.data + f.size));
-    ay->allo->arrays -= f.size;
-    copy_mem(h, h + f.hdr_size, ay->hdr - (h + f.hdr_size));
-    ay->hdr -= f.hdr_size;
-
-    for (Addr p = ay->allo->hdr_base; p < ay->hdr; p += arry_hdr_size(arry_hdr_at(p)->dims)) {
-        ArrayHdr *const kept = arry_hdr_at(p);
-
-        if (le_get32(&kept->data) > f.data)
-            kept->data = le_mk32(le_get32(&kept->data) - f.size);
-        if (!le_get32(&kept->owner)) /* dead: removed next */
-            continue;
-        if (!(le_get32(&kept->owner) & OWN_VAR) &&
-            arry_in_removed(&f, le_get32(&kept->owner))) { /* its cell gone */
-            kept->owner = le_mk32(0);
-            continue;
-        }
-
-        if (!(le_get32(&kept->owner) & OWN_VAR))
-            kept->owner = le_mk32(arry_moved_cell(&f, le_get32(&kept->owner)));
-
-        arry_owner_slot(ay, le_get32(&kept->owner))->hdr = le_mk32(p);
-    }
-
-    arry_follow_owners(ay, &f);
-
-    for (Addr c = ay->fcells; c < arry_fcells_end(ay); c = arry_fcell_next(c))
-        arry_fcell_hdr(c)->data = le_mk32(arry_moved_cell(&f, le_get32(&arry_fcell_hdr(c)->data)));
-
-    for (uint32_t i = 0; i < vm_nframes(vm); i++) { /* the arguments: an element's address */
-        const Call *const c = &vm->frames[i].call;
-
-        if (!frame_is_call(&vm->frames[i]))
-            continue;
-
-        DCell *const refs = (DCell *)at(le_get32(&c->fp));
-
-        for (uint32_t k = 0; k < le_get16(&c->npar); k++)
-            cell_set_a(&refs[2 * k], arry_moved_cell(&f, cell_a(&refs[2 * k])));
-    }
-}
-
-/* The arrays the n et elements at data hold dead, ours, a record's. */
-static void arry_kill_recs(const Arry *const ay, const Addr data, const uint32_t n, const uint32_t et)
+void arry_kill_recs(Arry *const ay, const Addr data, const uint32_t n, const uint32_t et)
 {
     if (et < ET_REC)
         return;
@@ -556,29 +453,77 @@ static void arry_kill_recs(const Arry *const ay, const Addr data, const uint32_t
             );
 }
 
-void arry_kill(const Arry *const ay, const Addr h)
+void arry_kill(Arry *const ay, const Addr h)
 {
-    if (!h)
+    if (!h || *arry_kind(h) == KIND_DEAD) /* killed already, its records' arrays too */
         return;
-    const ArrayHdr *const a = arry_hdr_at(h);
 
-    if (arry_heap(ay, h)) /* a frame's goes with the frame, its records' arrays do not */
-        arry_hdr_at(h)->owner = le_mk32(0);
+    ArrayHdr *const a = arry_hdr_at(h);
+
+    if (arry_heap(h)) { /* a frame's goes with the frame, its records' arrays do not */
+        *arry_kind(h) = KIND_DEAD;
+        a->next = le_mk32(ay->dead);
+        ay->dead = h;
+    }
 
     arry_kill_recs(ay, le_get32(&a->data), arry_elem_count(a), le_get32(&a->et));
 }
 
-void arry_sweep(Arry *const ay, Vm *const vm)
+void arry_hold(Arry *const ay)
 {
-    for (Addr p = ay->allo->hdr_base; p < ay->hdr;)
-        if (le_get32(&arry_hdr_at(p)->owner))
-            p += arry_hdr_size(arry_hdr_at(p)->dims);
-        else
-            arry_remove(ay, vm, p); /* the next one moves down to p */
+    if (!GROW(ay->holds, ay->holdcap, ay->nholds + 1))
+        fault_error(ay->fault, E_OM);
+
+    ay->holds[ay->nholds++] = addr_of(ay->vm->sp);
+}
+
+void arry_unhold(Arry *const ay)
+{
+    if (ay->nholds)
+        ay->nholds--;
+}
+
+void arry_unwound(Arry *const ay)
+{
+    const Addr sp = addr_of(ay->vm->sp);
+
+    while (ay->nholds && ay->holds[ay->nholds - 1] <= sp)
+        ay->nholds--;
+}
+
+/* Header h's elements hold strings: STRINGs, or a TYPE's with them. */
+static bool arry_strings(const Arry *const ay, const Addr h)
+{
+    const uint32_t et = le_get32(&arry_hdr_at(h)->et);
+    return et == ET_SD || (et >= ET_REC && decl_type(ay->decl, et - ET_REC)->nstr);
+}
+
+void arry_sweep(Arry *const ay)
+{
+    if (!ay->dead || ay->nholds)
+        return;
+
+    bool strings = false;
+
+    for (Addr h = ay->dead; h; h = le_get32(&arry_hdr_at(h)->next)) {
+        if (arry_strings(ay, h)) { /* their blocks dead: no owner left in freed memory */
+            copy_zero(le_get32(&arry_hdr_at(h)->data), arry_size(ay, h));
+            strings = true;
+        }
+    }
+
+    if (strings)
+        strg_gc(ay->strg);
+
+    while (ay->dead) {
+        const Addr h = ay->dead;
+        ay->dead = le_get32(&arry_hdr_at(h)->next);
+        allo_give(ay->allo, h);
+    }
 }
 
 /* Header h's array dead (arry_kill); the arena's newest, its room given back. */
-static void arry_drop(const Arry *const ay, const Addr h)
+static void arry_drop(Arry *const ay, const Addr h)
 {
     arry_kill(ay, h);
 
@@ -586,12 +531,12 @@ static void arry_drop(const Arry *const ay, const Addr h)
         stack_arena_give(ay->vm, h, arry_block(ay, h));
 }
 
-void arry_free(Arry *const ay, Vm *const vm, ArrSlot *const s)
+void arry_free(Arry *const ay, ArrSlot *const s)
 {
     const Addr h = le_get32(&s->hdr);
     s->hdr = le_mk32(0);
     arry_drop(ay, h);
-    arry_sweep(ay, vm);
+    arry_sweep(ay);
 }
 
 /* ---- views, ours ---------------------------------------------------------------------------- */
@@ -609,9 +554,16 @@ ArrView arry_view_field(const Arry *const ay, const Addr data, const uint32_t ke
                      .fdims = decl_fielddim(ay->decl, f, 0)};
 }
 
+/* Dimension i's count as the program sees it: a 1-D from 0's fast, a list's length, not its
+   room. */
+static uint32_t arry_len(const ArrayHdr *const a, const uint32_t i)
+{
+    return a->dims == 1 && le_get32(&a->fast) ? le_get32(&a->fast) : arry_count(a, i);
+}
+
 uint32_t arry_view_count(const ArrView *const v, const uint32_t i)
 {
-    return v->hdr ? arry_count(v->hdr, i) : v->fdims[i].count;
+    return v->hdr ? arry_len(v->hdr, i) : v->fdims[i].count;
 }
 
 int32_t arry_view_lbound(const ArrView *const v, const uint32_t i)
@@ -621,13 +573,10 @@ int32_t arry_view_lbound(const ArrView *const v, const uint32_t i)
 
 uint32_t arry_view_elems(const ArrView *const v)
 {
-    if (v->hdr)
-        return arry_elem_count(v->hdr);
-
     uint32_t n = 1;
 
     for (uint32_t i = 0; i < v->dims; i++)
-        n *= v->fdims[i].count;
+        n *= arry_view_count(v, i);
 
     return n;
 }
@@ -641,29 +590,24 @@ ArrSlot *arry_field_cell(Arry *const ay, const Addr data, const uint32_t key)
 {
     const Field *const f = decl_keyfield(ay->decl, key);
     const FieldDim *const fd = decl_fielddim(ay->decl, f, 0);
-    const uint32_t size = arry_fcell_size(f->ndim);
-
-    arry_fcells_drop(ay);
-
-    if (ay->fcells - ay->hdr < size)
-        fault_error(ay->fault, E_OM);
-
-    ay->fcells -= size;
-    FieldCell *const c = (FieldCell *)at(ay->fcells);
-    const Addr h = ay->fcells + sizeof(FieldCell);
+    const Addr h = arry_heap_take(ay, arry_fcell_size(f->ndim));
 
     for (uint32_t i = 0; i < f->ndim; i++) {
         ay->counts[i] = fd[i].count;
         ay->lbounds[i] = fd[i].lb;
     }
 
-    arry_fill(ay, h, data, decl_fieldtype(f), f->ndim, addr_of(&c->slot));
-    *c = (FieldCell){le_mk32(addr_of(ay->vm->sp)), arry_slot_mk(h, false)};
+    arry_fill(ay, h, data, decl_fieldtype(f), f->ndim, KIND_FCELL);
+    FieldCell *const c = arry_fcell_of(h);
+    *c = (FieldCell){arry_slot_mk(h, false), le_mk32(addr_of(ay->vm->sp)), le_mk32(ay->vm->stak.cur),
+                      le_mk32(ay->fcells)};
+
+    ay->fcells = h;
 
     return &c->slot;
 }
 
-void arry_clear(Arry *const ay, Vm *const vm, const ArrView *const v)
+void arry_clear(Arry *const ay, const ArrView *const v)
 {
     const uint32_t n = arry_view_elems(v);
 
@@ -673,7 +617,7 @@ void arry_clear(Arry *const ay, Vm *const vm, const ArrView *const v)
     if (v->et >= ET_REC)
         arry_empty_cells(v->data, n, decl_type(ay->decl, v->et - ET_REC));
 
-    arry_sweep(ay, vm);
+    arry_sweep(ay);
 }
 
 /* ---- a() = b(), ours ------------------------------------------------------------------------ */
@@ -712,6 +656,31 @@ void arry_copy_rec(Arry *const ay, const Addr dst, const Addr src, const TypeDef
     }
 }
 
+/* size bytes of header h's elements from from copied to to: each string, and each record's
+   strings and arrays, its own. */
+static void arry_copy_elems(
+    Arry *const ay,
+    const Addr to,
+    const Addr from,
+    const uint32_t size,
+    const Addr h
+)
+{
+    const TypeDef *const td = arry_deeptype(ay, h);
+
+    if (le_get32(&arry_hdr_at(h)->et) == ET_SD) {
+        for (uint32_t k = 0; k < size; k += DSZ)
+            strg_set(ay->strg, from + k, to + k);
+
+        return;
+    }
+
+    copy_mem(to, from, size);
+
+    for (uint32_t k = 0; td && k < size; k += td->size)
+        arry_copy_rec(ay, to + k, from + k, td);
+}
+
 /* arry_copy_into's copy; arena: on the running call's arena if it can be. */
 static void arry_copy_on(Arry *const ay, ArrSlot *const d, const ArrSlot *const s, const bool arena)
 {
@@ -726,24 +695,9 @@ static void arry_copy_on(Arry *const ay, ArrSlot *const d, const ArrSlot *const 
         ay->lbounds[i] = arry_lbound(a, i);
     }
 
-    arry_make_on(ay, d, le_get32(&a->et), n, true, arena); /* at the end: nothing moves */
-
-    const ArrayHdr *const b = arry_hdr_at(le_get32(&s->hdr));
-    const Addr from = le_get32(&b->data), to = le_get32(&arry_hdr_at(le_get32(&d->hdr))->data);
-    const uint32_t size = arry_size(ay, le_get32(&s->hdr));
-    const TypeDef *const td = arry_deeptype(ay, le_get32(&s->hdr));
-
-    if (le_get32(&b->et) == ET_SD) {
-        for (uint32_t k = 0; k < size; k += DSZ) /* each string its own copy */
-            strg_set(ay->strg, from + k, to + k);
-
-        return;
-    }
-
-    copy_mem(to, from, size);
-
-    for (uint32_t k = 0; td && k < size; k += td->size) /* a record's STRINGs and arrays its own */
-        arry_copy_rec(ay, to + k, from + k, td);
+    arry_make_on(ay, d, le_get32(&a->et), n, true, arena);
+    arry_hdr_at(le_get32(&d->hdr))->fast = a->fast; /* a list's length */
+    arry_copy_elems(ay, le_get32(&arry_hdr_at(le_get32(&d->hdr))->data), le_get32(&a->data), arry_size(ay, le_get32(&s->hdr)), le_get32(&s->hdr));
 }
 
 void arry_copy_into(Arry *const ay, ArrSlot *const d, const ArrSlot *const s)
@@ -751,7 +705,7 @@ void arry_copy_into(Arry *const ay, ArrSlot *const d, const ArrSlot *const s)
     arry_copy_on(ay, d, s, true);
 }
 
-void arry_copy(Arry *const ay, Vm *const vm, ArrSlot *const d, const ArrSlot *const s)
+void arry_copy(Arry *const ay, ArrSlot *const d, const ArrSlot *const s)
 {
     if (d == s)
         return;
@@ -761,16 +715,46 @@ void arry_copy(Arry *const ay, Vm *const vm, ArrSlot *const d, const ArrSlot *co
 
     arry_copy_into(ay, d, s);
     arry_kill(ay, old);
-    arry_sweep(ay, vm);
+    arry_sweep(ay);
 }
 
-/* Cell d's array, the heap's, its: its owner d, d's call to free it (arry_own_call). */
+void arry_copy_part(
+    Arry *const ay,
+    ArrSlot *const d,
+    const ArrSlot *const s,
+    const uint32_t from,
+    const uint32_t n
+)
+{
+    const Addr h = le_get32(&s->hdr); /* before d's goes: d may be s */
+    const Addr old = arry_assigned(ay, d);
+    *d = arry_slot_mk(0, 1);
+
+    if (n) {
+        const uint32_t et = le_get32(&arry_hdr_at(h)->et);
+        const uint32_t esize = arry_et_size(ay->decl, et);
+        ay->counts[0] = n;
+        ay->lbounds[0] = 0;
+        arry_make(ay, d, et, 1, true);
+        arry_hdr_at(le_get32(&d->hdr))->fast = le_mk32(n);
+        arry_copy_elems(
+            ay,
+            le_get32(&arry_hdr_at(le_get32(&d->hdr))->data),
+            le_get32(&arry_hdr_at(h)->data) + from * esize,
+            n * esize,
+            h
+        );
+    }
+
+    arry_kill(ay, old);
+    arry_sweep(ay);
+}
+
+/* Cell d's array, the heap's, its: d's call to free it (arry_own_call). */
 static void arry_own(const Arry *const ay, const ArrSlot *const d)
 {
-    if (le_get32(&d->hdr) && arry_heap(ay, le_get32(&d->hdr))) {
-        arry_hdr_at(le_get32(&d->hdr))->owner = le_mk32(arry_owner(ay, d));
+    if (le_get32(&d->hdr) && arry_heap(le_get32(&d->hdr)))
         arry_own_call(ay, addr_of(d));
-    }
 }
 
 /* Cell c is the running call's, in its frame or arena: its frame's and arena's arrays live as long. */
@@ -785,7 +769,7 @@ static void arry_off_call(Arry *const ay, ArrSlot *const s)
 {
     const ArrSlot old = *s;
 
-    if (!le_get32(&old.hdr) || arry_heap(ay, le_get32(&old.hdr)))
+    if (!le_get32(&old.hdr) || arry_heap(le_get32(&old.hdr)))
         return;
 
     *s = arry_slot_mk(0, 1);
@@ -793,19 +777,18 @@ static void arry_off_call(Arry *const ay, ArrSlot *const s)
     arry_drop(ay, le_get32(&old.hdr));
 }
 
-void arry_move(Arry *const ay, Vm *const vm, ArrSlot *const d, ArrSlot *const s)
+void arry_move(Arry *const ay, ArrSlot *const d, ArrSlot *const s)
 {
     if (d == s)
         return;
-    if (le_get32(&s->hdr) &&
-        arry_fcell(ay, le_get32(&s->hdr))) { /* a fixed field's: its record keeps it */
-        arry_copy(ay, vm, d, s);
+    if (le_get32(&s->hdr) && arry_fcell(le_get32(&s->hdr))) { /* a fixed field's: its record keeps it */
+        arry_copy(ay, d, s);
         return;
     }
 
     const Addr old = arry_assigned(ay, d);
 
-    if (!arry_in_call(vm, addr_of(d)))
+    if (!arry_in_call(ay->vm, addr_of(d)))
         arry_off_call(ay, s);
 
     *d = arry_slot_mk(le_get32(&s->hdr), 1);
@@ -813,16 +796,16 @@ void arry_move(Arry *const ay, Vm *const vm, ArrSlot *const d, ArrSlot *const s)
 
     arry_own(ay, d);
     arry_drop(ay, old);
-    arry_sweep(ay, vm);
+    arry_sweep(ay);
 }
 
-void arry_reset(Arry *const ay, Vm *const vm, ArrSlot *const s)
+void arry_reset(Arry *const ay, ArrSlot *const s)
 {
     const Addr old = le_get32(&s->hdr);
     *s = arry_slot_mk(0, 1);
 
     arry_drop(ay, old);
-    arry_sweep(ay, vm);
+    arry_sweep(ay);
 }
 
 /* ---- REDIM PRESERVE ------------------------------------------------------------------------- */
@@ -854,7 +837,7 @@ static bool arry_index_in(
     return true;
 }
 
-/* Record r of TYPE td: its heap arrays' owners its cells, their call's to free (arry_own_call). */
+/* Record r of TYPE td: its heap arrays its cells' call's to free (arry_own_call). */
 static void arry_own_slots(const Arry *const ay, const Addr r, const TypeDef *const td)
 {
     for (uint32_t i = 0; i < td->nslot; i++)
@@ -882,11 +865,11 @@ void arry_swap_rec(Arry *const ay, const Addr a, const Addr b, const TypeDef *co
     strg_move_owned(ay->strg, b, b, td->strs, td->nstr);
     arry_own_slots(ay, a, td);
     arry_own_slots(ay, b, td);
-    arry_sweep(ay, ay->vm); /* last: a and b may be in the heap */
+    arry_sweep(ay);
 }
 
 /* Header h's element at src moved to dst: a string's block's owner follows, a record's STRINGs'
-   and arrays' too (ours); td the record's TYPE, if it holds any. */
+   too (ours); td the record's TYPE, if it holds any. */
 static void arry_move_elem(
     const Arry *const ay,
     const Addr h,
@@ -970,7 +953,7 @@ void arry_redim(
 {
     const Addr old = le_get32(&s->hdr);
 
-    if (old && arry_fixed(ay, old))
+    if (old && arry_fixed(old))
         fault_error(ay->fault, E_RD);
     if (old && keep && n != arry_hdr_at(old)->dims)
         arry_bad_sub(ay);
@@ -981,7 +964,7 @@ void arry_redim(
         s->hdr = le_mk32(0);
         arry_drop(ay, old);
         arry_make(ay, s, et, n, true);
-        arry_sweep(ay, ay->vm); /* last: s may be in the heap */
+        arry_sweep(ay);
         return;
     }
 
@@ -989,5 +972,26 @@ void arry_redim(
     arry_keep(ay, old, le_get32(&s->hdr));
     arry_kill(ay, old);
     arry_slide(ay, s, old);
-    arry_sweep(ay, ay->vm);
+    arry_sweep(ay);
+}
+
+void arry_relen(
+    Arry *const ay,
+    ArrSlot *const s,
+    const uint32_t et,
+    const uint32_t cap,
+    const uint32_t len
+)
+{
+    const Addr old = le_get32(&s->hdr);
+    ay->subs[0] = (int32_t)cap - 1;
+    ay->lbounds[0] = 0;
+    arry_counts(ay, 1);
+    arry_make(ay, s, et, 1, true);
+    arry_hdr_at(le_get32(&s->hdr))->fast = le_mk32(len);
+
+    if (old) {
+        arry_keep(ay, old, le_get32(&s->hdr));
+        arry_kill(ay, old);
+    }
 }

@@ -10,7 +10,7 @@ maps the asm it replaced.
 - **DRY:** each fact lives in one place.
 - **SRP:** a module or function does one job.
 - **Clean boundaries:** no mixing across them. See [Boundaries](#boundaries).
-- **Open/closed:** a new statement, op or widget is a new entry, not an edit to a switch.
+- **Open/closed:** a new statement, op, widget or dialect is a new entry, not an edit to a switch.
 - **Small and simple:** the rules above apply only as far as they keep the code smaller and clearer.
 - **Line at a time:** each line is checked as it is entered or edited.
 - **Idiomatic C23:** `const` on everything that does not change, indexed `for` loops, named
@@ -29,9 +29,10 @@ maps the asm it replaced.
 | `app` | the one `Session` | `basic32.c`, `ide32.c`: pick a `FrontEnd` and boot |
 | `core/ui` | `uimn`, `them` | The IDE: widget tree, editor, windows, menus, dialogs, debug pane, highlighting, completion, themes |
 | `core/session.c` | `Session` | Every module's state; the debugger's API |
-| `core/comp` | `Lexr`, `Comp`, `Ast`, `Expr`, `Decl`, `Ctrl`, `Blok`, `Link`, `List`, `Code` | Lexer, statement automaton, steps and trees, `sema`, fold, codegen, op fusion, link, lister |
+| `core/comp` | `Lexr`, `Comp`, `Ast`, `Expr`, `Decl`, `Ctrl`, `Blok`, `Link`, `List`, `Code` | Lexer, statement automaton, steps and trees, `sema`, fold, codegen, op fusion, link, lister; a module's exports to the other dialect (`export.c`) |
 | `core/vm` | `Vm`, `Flow`, `Dbug`, `Evnt`, `Chai`, `Usng`, `Syst`, `StmtState` | The loop, ops (`ops.def`), statements and functions, frames, events, CHAIN, PRINT USING, the debugger's stops |
-| `core/io` | `Chnl`, `Cons`, `File`, `Repl`, `Srcr`, `Diag` | Channels, console, files, the READY loop, loading source, error messages |
+| `core/io` | `Chnl`, `Cons`, `File`, `Repl`, `Srcr`, `Diag`, `Dial` | Channels, console, files, the READY loop, loading source, error messages; the dialects (`dialect.h`), QBasic's the core's own |
+| `core/qr` | Quickr's state (`Dial`'s) | Quickr, a text dialect: its table (`qr.c`), completion (`qsugg.c`), lexer, parser, checker (`qsem*.c`), codegen (`qcg*.c`), link, runtime (`qrt.c`) |
 | `core/mem` | `Allo`, `Arry`, `Prog`, `Scop`, `Strg`, `Symb` | The BASIC arena: its blocks, arrays, the program store, scopes, strings, symbols |
 | `core/num` | `Rndm` | SINGLE and DOUBLE arithmetic, the maths functions, RND |
 | `core/util` | none | Bump arenas for scratch, a free-list heap |
@@ -54,6 +55,8 @@ Each stage does one job and hands the next a finished product. Nothing reaches a
 - **Folding rewrites the tree.** It never emits.
 - **Codegen alone writes bytes.** `cg_tree(Code *, const Node *)`: a checked tree in, bytes out. No
   `Session`, no symbol table, no errors.
+- **Quickr keeps the same stages:** `qlex`, `qpar` (a tree, nothing emitted), `qsem*` (every error),
+  `qcg*` (bytes alone), `qlink`.
 - **A function sits in one stage.** If it both parses and emits, split it.
 - **Only top-level functions take the `Session`.** A REPL command, a statement driver or a UI event
   handler takes it and passes each module just its own state, e.g. `blok_find(Blok *, ...)`.
@@ -75,6 +78,8 @@ Each stage does one job and hands the next a finished product. Nothing reaches a
   comes from bump arenas (`util/arena.h`) freed all at once. No malloc in the core.
 - The core never calls up into a front end. It reports through `FrontEnd` (`io/repl.h`) and
   `DebugHooks` (`vm/debug.h`), which the front end installs.
+- The core names no dialect but QBasic, its own. It asks a program's, module's or line's `Dialect`
+  (`io/dialect.h`), a table each dialect provides; `io/dialect.c` lists them.
 
 ## Flow
 
@@ -106,6 +111,8 @@ sequenceDiagram
 
 ## Line at a time
 
+QBasic's lines; Quickr checks a file at a time (see [Dialects](#dialects)).
+
 ![A line at a time](img/pipeline.svg)
 
 - An edited line is tokenized (`lexr_line`) and compiled for its syntax alone (`comp_line`). An
@@ -117,6 +124,91 @@ sequenceDiagram
   into the code cache, sets each op's addressing mode and resolves every jump. A run compiles
   nothing but the direct line.
 - `listing` turns a stored line back into text.
+
+## Dialects
+
+![Dialects](img/dialects.svg)
+
+A dialect is a table of operations, `struct Dialect` (`io/dialect.h`). The core calls a dialect
+only through its table. `io/dialect.c` lists the tables in `DIALECTS(X)`, QBasic's first.
+
+- **QBasic's table is the core's own** (`io/repl.c`): its lines are stored as tokens and checked a
+  line at a time.
+- **Every other dialect is a text dialect:** its lines are stored as typed (`LF_TEXT`), so the
+  editor, an error's place and the debugger still work line by line. Quickr's table is in
+  `qr/qr.c`.
+- **Which dialect:** a text dialect's file's first statement is its mark, such as
+  `option dialect quickr`; only blank lines and comments go before it. `dial_of_file`,
+  `dial_program` and `dial_line` read the mark from a path, the program's first file, or a line's
+  file. A QBasic program's module of another dialect
+  keeps a pointer to its table.
+- **State:** a dialect's state is `Dial`'s, made on first use from the C side's heap. `Session`
+  holds no dialect's types.
+- **What the core asks:**
+
+  | Need | Operations |
+  |---|---|
+  | Load and run | `open`, `read`, `link`, `go`, `run`, `report`, `message`, `errtext` |
+  | Editor | `syntax`, `flag`, `colour`, `blocks`, `names`, `fn_at`, `imports`, `suggest` |
+  | Debugger and Immediate | `direct`, `print`, `spell` |
+  | Interop | `guest_read`, `guest_find`, `guest_declare` |
+  | State | `size`, `forget` |
+
+  A null hook is one QBasic has none of. No hook runs per VM op.
+- **One back end:** every dialect compiles to `ops.def` through `comp/code`, `fuse` and `link`,
+  and runs on the same VM, frames, arena and runtime. A dialect's ops are new entries in
+  `ops.def`, never a second VM.
+- **Interop:** `comp/export.h` describes a module's procedures and records in the VM's types. Each
+  front end exports its own modules and imports the other's. A QBasic program reads a module of
+  another dialect through `guest_read`, then declares its exports through `guest_declare`, which
+  sets the link's `LinkGuest` hooks; the editor's relink finds its imports again through
+  `guest_find`. A Quickr program's QBasic modules are read by `repl_guests` (a file run) or
+  `repl_guests_stored` (the editor's), and declared by `repl_declare_stage`. Either way the
+  program is declared by stages (`modu_stages`): a module's stage is the most dialect crossings on
+  its imports' paths, and a stage's modules are declared and checked after the stage before's
+  exports are declared. A call across is a plain `PCALL`, with no
+  marshalling; a native procedure's is `CALL NCALL` (see [Native extensions](#native-extensions)).
+
+**A new dialect** is:
+
+1. its front end in its own directory, compiling to `ops.def` through `comp/code`;
+2. a `Dialect` table, `dialect_NAME`;
+3. `X(NAME)` in `DIALECTS`;
+4. for interop, its exports through `comp/export.h`.
+
+It needs no edits to `repl.c`, `suggest.c` or `ui/`. Two gaps remain: `comp.guest` holds one
+dialect's guest modules at a time, and some message keys still name Quickr
+(`DG_DUPLICATE_DEFINITION_QUICKR`).
+
+## Native extensions
+
+A native module is a `.qbx` file: a header, a code slice for each platform, and its interfaces,
+the QBasic `DECLARE ... CDECL` lines of its procedures. A package's `.qbx` holds an interface for
+each of its modules, its parts. `tools/qbx.py pack` builds one, and
+`docs/native-extensions-design.md` is the design. Both dialects load one the same way.
+
+- **Found** by `locate` (`io/locate.c`): a module's name is its `.bas`, else its `.qbx`, else a
+  package's part (`gfx.draw` is `gfx.qbx/draw`), in the importer's folder, `BASICLIB`, then
+  `lib/`. FROM's package is a folder or a `.qbx` of parts (`natv_package`); `locate_in` finds a
+  member of either.
+- **Opened** by `module_at` (`io/repl.c`): `natv_open` (`io/native.c`) reads the file once a
+  process and checks its header, so a bad file is an error at the line that imports it.
+- **Read** by `read_module` (`io/repl.c`): the part's interface is the module's lines, stored
+  `LF_NATIVE`, and the module is marked native. A Quickr program's `.qbx` is one of its QBasic
+  modules, read the same way, in a file run (`repl_guests`) and in the editor
+  (`repl_guests_stored`).
+- **Declared:** each `DECLARE ... CDECL` is a `Proc` with `PF_NATIVE` and no body
+  (`comp/blocks.c`). Its export (`comp/export.h`) is marked `native`.
+- **Linked** by `link_natives` (`comp/link.c`): `natv_module` loads this platform's slice
+  (`plat/pext.h`), and each entry is found and its kinds checked against its `DECLARE`.
+- **Called:** the arguments go as for a `PCALL`, then `code_ncall` (`comp/code.c`) emits the
+  procedure's number and `CALL NCALL`. Both dialects emit it. `vm/ncall.c` lays out each argument
+  as `qx/qx.h` says, calls the entry and pushes its result. An error the entry raises is reported
+  at the calling line.
+- **Arrays:** an array argument is its `ArrSlot`. A Quickr list is a dynamic array whose header
+  keeps its length in `fast` and its room in `count[0]`. A view of an array (`arry_view_count`,
+  `mem/array.c`) reads the length, so a list passes by reference to any QBasic or native array
+  parameter.
 
 ## The VM
 
@@ -147,11 +239,13 @@ rather than five:
 | `_U8`, `_I16`, `_F32` | a literal | `I_ADD_U8 1` |
 | `_A1`, `_A` | an array element: one or n subscripts | `I_LD_A1 a%` |
 
-`I` ops work on INTs, `F` on SINGLEs, `D` on DOUBLEs and `S` on strings. `CALL k` runs one of 185
-routines (PRINT, INPUT, MID$ ...). `ops.def` defines all 244 ops.
+`I` ops work on INTs, `F` on SINGLEs, `D` on DOUBLEs, `L` on Quickr's longs and `S` on strings.
+`CALL k` runs one of 200 routines (PRINT, INPUT, MID$ ...). `ops.def` defines all 256 one-byte ops
+and 68 X ops: the less hot ones, `X` and a second byte, run through a second table.
 
 **Fusion.** After codegen, `fuse_code` turns common sequences into one op: a store of a literal is
-`I_SET_U8`, a loop's test and jump `I_JFC_V`, its step, test and jump `I_NEXT_UP`.
+`I_SET_U8`, a loop's test and jump `I_JFC_V`, its step, test and jump `I_NEXT_UP` (Quickr's
+`I_COUNT_UP`, which stops at an INT's last value).
 
 **Control.** GOSUB, a SUB or FUNCTION call, and an event's handler each push a `Frame` on
 `vm.frames`. A call's frame is on the data stack: its arguments above `vm.fp`, its locals below.
@@ -252,9 +346,11 @@ engine, no event queue.
 
 New behaviour is a table entry, not a new switch case:
 
+- dialects: a `Dialect` table and its name in `DIALECTS` (`io/dialect.c`)
 - ops and CALL routines: `vm/ops.def`
 - statements' syntax: the automaton `tools/gen_dfa.py` generates
 - system calls (graphics, sound): `vm/syscalls.def`
+- native modules: a `.qbx` file, no core change
 - platform: the `plat/*.h` interfaces
 - UI: `WidgetOps`, the key and menu tables, themes
 
@@ -273,6 +369,7 @@ Programs and tests can see these, so they do not change:
   - the unit tests (`tests/unit`, `TEST`, `CHECK`);
   - the golden code;
   - the regressions and QB 4.5 conformance. `HOST_SKIP` in `tools/regress_test.py` names what the
-    host cannot show as DOS does.
+    host cannot show as DOS does;
+  - Quickr's programs and their errors (`tests/qr`, `tools/qr_test.py`), interop's among them.
 - `make test` runs the DOS build under DOSBox-X: the regressions, conformance, folding, op costs,
   graphics and the IDE. It is the end-to-end gate.

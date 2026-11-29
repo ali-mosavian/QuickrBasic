@@ -73,7 +73,7 @@ static void hlset(Session *const S, const DebugPos *const pos)
     uint8_t *const text = uimn.line.text;
     text[len] = 0;
     uint8_t *const body = edit_body(text);
-    lexr_line(&S->lexr, body, S->comp.cbuf);
+    lexr_line(&S->lexr, body);
     const uint32_t bc = (uint32_t)(body - text);
     const uint32_t c0 = lexr_colof(&S->lexr, pos->from) + bc;
     const uint32_t c1 =
@@ -111,7 +111,7 @@ static void trace(Session *const S, const DebugPos *const at)
 /* DebugHooks.breaks: program line line's breakpoint stops, its Break When's condition met. */
 static bool breaks(Session *const S, const uint32_t line)
 {
-    return dwat_breaks(S, text_mark_nth(S, line));
+    return dwat_breaks(S, text_mark_nth(S, prog_origin(&S->prog, line)));
 }
 
 void udbg_init(Session *const S)

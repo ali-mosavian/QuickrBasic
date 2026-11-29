@@ -3,8 +3,9 @@
  *
  * # How it works
  * A frame's variables are its procedure's (symb's scope), its parameters first (blok). A value is
- * found where the frame sees it (session_cell): a number's or string's cell, an array's header, a
- * record's header (a record is a one-element array of its TYPE, symb_is_record). Its text is by its
+ * found where the frame sees it (session_cell): a number's or string's cell, an array's header in
+ * its cell, a record's bytes: a record variable's are its header's (a one-element array of its
+ * TYPE, symb_is_record), a record parameter's where its ref points (P.REF). Its text is by its
  * type: a variable's by its kind, as the run keeps it.
  *
  * A record's field is at its offset in it (decl's TypeDef): a fixed array field is its key's view,
@@ -49,13 +50,14 @@ static bool record_name(const Session *const S, const uint32_t id)
     return b && b->rec[!!(v->info & VI_ARR)];
 }
 
-/* A variable a debugger leaves out: a DEF FN's, a FOR loop's hidden limit or step, a number of a
-   record's name. */
+/* A variable a debugger leaves out: a DEF FN's, a FOR loop's hidden limit or step, Quickr's own
+   (~: a temporary, an inline record's word), a number of a record's name. */
 static bool hidden(const Session *const S, const uint32_t id)
 {
     const Var *const v = symb_var(&S->symb, id);
-    return (v->info & (VI_ARR | VK_MASK)) == VK_FN ||
-           symb_text(&S->symb, le_get32(&v->name))[1] == LOOP_NAME || record_name(S, id);
+    const uint8_t first = symb_text(&S->symb, le_get32(&v->name))[1];
+    return (v->info & (VI_ARR | VK_MASK)) == VK_FN || first == LOOP_NAME || first == '~' ||
+           record_name(S, id);
 }
 
 /* id is a parameter of procedure proc. */
@@ -213,21 +215,32 @@ static uint32_t cell_type(const Var *const v)
     }
 }
 
+/* The header an array's or a record variable's cell holds. */
+static Addr header(const Addr cell) { return le_get32(&((const ArrSlot *)at(cell))->hdr); }
+
 InspValue insp_var(const Session *const S, const uint32_t f, const InspVar *const var)
 {
     const Var *const v = symb_var(&S->symb, var->id);
-    const DebugFrame at = frame(S, f);
-    const Addr cell = session_cell(S, &at, var->id, -1);
+    const DebugFrame fr = frame(S, f);
+    const Addr cell = session_cell(S, &fr, var->id, -1);
 
-    if (symb_is_record(&S->symb, var->id))
-        return cell ? (InspValue){.kind = IV_RECORD,
-                                  .type = le_get32(&v->type),
-                                  .at = arry_view(cell).data}
+    if (symb_is_record(&S->symb, var->id)) {
+        const bool ref = symb_is_ref(&S->symb, var->id);
+        const Addr h = ref ? 0 : header(cell);
+        const Addr bytes = ref ? cell : h ? arry_view(h).data : 0;
 
-                    : (InspValue){.kind = IV_NONE};
+        return bytes ? (InspValue){.kind = IV_RECORD, .type = le_get32(&v->type), .at = bytes}
+
+                     : (InspValue){.kind = IV_NONE};
+    }
+
+    if (le_get32(&v->type) >= ET_REC && !(v->info & VI_ARR)) /* Quickr's inline record: from its cell on */
+        return (InspValue){.kind = IV_RECORD, .type = le_get32(&v->type), .at = cell};
 
     if (v->info & VI_ARR)
-        return (InspValue){.kind = IV_ARRAY, .type = arry_var_et(&S->symb, var->id), .at = cell};
+        return (InspValue){.kind = IV_ARRAY,
+                           .type = arry_var_et(&S->symb, var->id),
+                           .at = header(cell)};
 
     return (InspValue){.kind = IV_SCALAR, .type = cell_type(v), .at = cell};
 }
@@ -308,8 +321,16 @@ char *insp_text(const Session *const S, const InspValue *const v, char *d, const
         n = dubl_fmt((int16_t)rd16(v->at), buf);
         break;
 
+    case ET_US:
+        n = dubl_fmt(rd16(v->at), buf);
+        break;
+
     case ET_BY:
         n = dubl_fmt(rd8(v->at), buf);
+        break;
+
+    case ET_SB:
+        n = dubl_fmt((int8_t)rd8(v->at), buf);
         break;
 
     default:

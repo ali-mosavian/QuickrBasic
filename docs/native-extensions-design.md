@@ -21,7 +21,8 @@ print synth.beat()
 - `synth.qbx` is found as `synth.bas` is: the program's folder, each folder of `BASICLIB`, then
   `lib/` beside the interpreter. The synthesizer ships in that `lib/`.
 - No flag, no path and no step for a platform: the same file is copied everywhere.
-- Its names follow the rules of any module's: `synth.note`, or `FROM synth IMPORT note`.
+- Its names follow the rules of any module's: `synth.note`, or `FROM synth IMPORT note`. A Quickr
+  file imports it as it imports a QBasic module.
 - A platform the file has no code for still opens, checks and completes the program. A run stops
   at the IMPORT line with a new error: Native code not built for this machine.
 
@@ -39,16 +40,57 @@ print synth.beat()
 
 ## On disk
 
+![A .qbx file](img/qbx-file.svg)
+
+A `.qbx` is little-endian: the header, the entries, the slices, then the parts. `tools/qbx.py
+pack` writes it and `io/qbxfile.c` reads it.
+
 | Part | Holds |
 |---|---|
-| Header | `QBX` and 1Ah, the file format's version, the ABI's major and the minor it needs |
-| Interface | the module's BASIC source: TYPEs, CONSTs, native DECLAREs, procedures in BASIC |
-| Slices | a tag, an offset and a size each |
+| Header | 16 bytes: `QBX` and 1Ah, the file format's version (2), the ABI's major and the minor it needs, the slices' and the parts' counts |
+| Entries | 24 bytes each, the slices' then the parts': a tag or a name, an offset and a size |
+| Slices | each platform's code, each from a 16-byte boundary |
+| Parts | interfaces, BASIC source: TYPEs, CONSTs, native DECLAREs, procedures in BASIC; each followed by 1Ah, so the loader reads one as a source file from its offset. The module's own is named "" |
 | Help (later) | pages for F1, in the help's Markdown |
+
+The header:
+
+| Offset | Bytes | Field |
+|---|---|---|
+| 0 | 4 | `QBX` and 1Ah |
+| 4 | 2 | the file format's version, 2 |
+| 6 | 2 | the ABI's major |
+| 8 | 2 | the ABI's minor it needs at least |
+| 10 | 2 | the slices' count |
+| 12 | 2 | the parts' count |
+| 14 | 2 | 0 |
+
+An entry, the slices' from offset 16, the parts' after them:
+
+| Offset | Bytes | Field |
+|---|---|---|
+| 0 | 16 | a slice's tag (`dos-i386`, `macos`, `linux-x86_64`, `wasm32`) or a part's name, 0-padded |
+| 16 | 4 | its offset |
+| 20 | 4 | its bytes, a part's without its 1Ah |
+
+The reader checks the magic and the format's version, and that every entry lies inside the file: a
+`.qbx` is read from wherever the program is. It takes the slice tagged `pext_tag`, this build's,
+and finds a part by its name, case aside. Version 1 is still read: no parts' count, the interface's
+offset and bytes at 12 and 16, its slices' entries from 20, the interface last.
+
+A package's `.qbx` holds its modules' interfaces over the same slices, as
+[gfx's architecture](../stdlib/gfx/docs/architecture.md#the-package) has it. Its modules are
+named as a folder's: `gfx.draw` is the part `draw` of `gfx.qbx`, whose path `locate.c` gives as
+`gfx.qbx/draw`, as Python's zipimport names a module in a zip. Its DECLAREs bind to the entries
+named `draw.NAME`. A module's own `.qbx` has the part "" alone.
+
+The DOS slice is the `lld-link` DLL itself. Being a standard PE file, debuggers and profilers name
+its code from its link map. `pack` checks it as `util/image.c` loads it: an i386 DLL that imports
+nothing, exports `qx_init_<name>`, and relocates only 32-bit words.
 
 | Slice | Holds | Loaded by |
 |---|---|---|
-| `dos-i386` | a flat image, its relocations' offsets and its entry's offset, made from an `lld-link` DLL by `tools/qbx.py` | our loader: a heap block, the relocations added, the entry called |
+| `dos-i386` | an i386 DLL, as `lld-link` writes it | our loader: a heap block, the sections copied, the relocations added, the entry called |
 | `macos` | a universal dylib, arm64 and x86-64 | written once to `~/Library/Caches/QuickrBasic/<hash>.dylib`, then `dlopen` |
 | `linux-x86_64` | an ELF shared object | `memfd_create`, then `dlopen("/proc/self/fd/n")`: no file written |
 | `wasm32` | a side module (`wasm-ld -shared`) | the worker's JS: instantiated into the IDE's own memory and table |
@@ -104,7 +146,7 @@ typedef struct {
     const QxEntry *entries; uint32_t nentries;
     const QxType *types; uint32_t ntypes;
     void (QX_CALL *start)(void);  /* a run starts: RUN's defaults */
-    void (QX_CALL *stop)(void);   /* it ends: END, an error, Break, CHAIN, an edit */
+    void (QX_CALL *stop)(void);   /* it ends: END, an error, CHAIN, its stop dropped (an edit) */
 } QxModule;
 
 typedef struct QxHost {
@@ -134,6 +176,11 @@ const QxModule *QX_CALL qx_init_synth(const QxHost *host);
   core's flags.
 - **The extension's memory is the host's** (`host->alloc`): the C heap (`pmem_resize`), on wasm
   in the shared memory.
+- **The host's services are generic**: audio, pages to draw in, a GPU that plays lists
+  (`qx/qxlist.h`), with shaders or, from minor 6, a fixed pipeline (from minor 7 at 8 bits too),
+  and from minor 8 a texture's levels.
+  It knows no extension; one shipped with QuickrBasic lives in `stdlib/` and brings
+  the rest itself, gfx its shaders.
 
 ## Binding: QB 4.5's DECLARE
 
@@ -173,21 +220,23 @@ Elsewhere CDECL changes nothing.
 ## Writing one: plain C
 
 ```c
-#include "synth_qx.h" /* tools/qbx.py glue synth.bas synth OUTDIR */
+#include "synth_qx.h" /* tools/qbx.py glue synth OUTDIR synth.bas */
 
 void synth_init(void) { qx_host->audio_open(&audio); }
 void synth_start(void) { ... }
 void synth_stop(void) { ... }
 
-void note(int32_t n, int32_t pitch, int32_t length, int32_t loud) { ... }
-void music(const QxArray *events, int32_t loop_from) { const synth_event *e = events->data; ... }
-float beat(void) { ... }
+void synth_note(int32_t n, int32_t pitch, int32_t length, int32_t loud) { ... }
+void synth_music(const QxArray *events, int32_t loop_from) { const synth_event *e = events->data; ... }
+float synth_beat(void) { ... }
 ```
 
 `tools/qbx.py glue` reads the interface and writes two files:
 
-- `NAME_qx.h`: each TYPE as a packed struct, its size asserted as BASIC lays it out; each native
-  DECLARE as a C prototype. A function that does not match its DECLARE is a compile error.
+- `NAME_qx.h`: each numeric CONST as C's; each TYPE as a packed struct, its size asserted as BASIC
+  lays it out; each native DECLARE as a C prototype, named with the module (and a package's part:
+  gfx's `draw.sprite` is `gfx_draw_sprite`), or as its ALIAS. A function that does not match its
+  DECLARE is a compile error. A DECLARE's `_` lines are one.
 - `NAME_qx.c`: a wrapper for each, which lays out the `QxCall`'s arguments for the function; the
   entry table with its kinds; `qx_init_NAME`, which calls `NAME_init`.
 
@@ -204,7 +253,8 @@ float beat(void) { ... }
 | an array, `x()` | `const QxArray *` |
 
 `qx_fail(code)` sets the running call's error. pybind11, nanobind and Cython do the same for
-Python.
+Python. `qx_fail_why(code, why)` sets it with a reason, which a host of minor 5 says on the line
+after the error's message.
 
 The VM does no translation of its own. A foreign call at run time would need assembly for i386,
 x86-64 and arm64. It could not reach wasm at all, whose indirect calls must name the exact
@@ -265,7 +315,8 @@ stops it, and the process's end closes them all.
 
 ## Finding one
 
-- `locate.c` looks for `name.bas`, then `name.qbx`, under each root. A `.bas` at the same root wins.
+- `locate.c` looks for `name.bas`, then `name.qbx`, then a package's part, under each root. A `.bas`
+  at the same root wins.
 - A FROM package's folder may hold `.qbx` modules as it holds `.bas` ones.
 - `lib/` beside the interpreter: `LIB\SYNTH.QBX` beside `IDE32.EXE`; in the app,
   `Contents/Resources/lib` (locate's root moves there in a bundle); `C:\LIB\` in the page's file
@@ -275,18 +326,33 @@ stops it, and the process's end closes them all.
 
 ## Loading, step by step
 
-`io/qbxfile.c` and `io/native.c` are shared. They read the header and check the magic, the format's
-version and the ABI's major. It takes the slice whose tag is this build's, hands it to `pext_load` (`plat/pext.h`), then
-calls `qx_init_<name>`. A file is loaded once in a process, kept by its path and hash.
+![Loading a .qbx](img/qbx-load.svg)
 
-**DOS** (`plat/dos32/pext.c`, `util/image.c`). `tools/qbx.py pack` makes the DLL an image at 0:
-its sections where they lie, its relocations' offsets and its entry's offset. The loader:
+`io/qbxfile.c` and `io/native.c` are shared by every platform and both dialects.
 
-1. takes a block from `pmem_resize`, aligned to 16;
-2. checks that CS's base is DS's and its limit past the block;
-3. copies the image in and zeroes the rest (the bss);
-4. adds the block's address to the 32-bit word at each relocation's offset, and calls the entry,
-   cdecl.
+1. `locate` finds the module (see [Finding one](#finding-one)).
+2. `natv_open` reads the file whole, once a process, and keeps it by its path. It checks the header
+   and the ABI: another major, or a minor newer than the host's, is Advanced feature unavailable at
+   the IMPORT.
+3. `read_module` (`io/repl.c`) reads the module's part, its interface, as the module's lines,
+   stored `LF_NATIVE`. Each `DECLARE ... CDECL` is a `Proc` with `PF_NATIVE` and no body.
+4. When the program links, `link_natives` asks `natv_module` for the module. It hands this build's
+   slice to `pext_load` (`plat/pext.h`), once a file, and calls `qx_init_<file's name>` with the
+   host's table. The `QxModule` it gives lists the entries; each DECLARE's is found, `draw.rect` in
+   a package's part `draw`, and its kinds checked.
+5. A run calls each module's `start`, then `stop` at its end. A call is `CALL NCALL`
+   (`vm/ncall.c`).
+
+Each platform's `pext_load`:
+
+**DOS** (`plat/dos32/pext.c`, `util/image.c`). The slice is the DLL. The loader:
+
+1. reads its headers and finds the export `qx_init_<name>`;
+2. takes a block of its size in memory from `pmem_resize`, aligned to 16;
+3. checks that CS's base is DS's and its limit past the block;
+4. zeroes the block and copies each section's stored bytes to its offset;
+5. adds the block's address less the DLL's base to the 32-bit word at each HIGHLOW relocation, and
+   calls the entry, cdecl.
 
 **Mac** (`plat/host/pext.c`):
 
@@ -313,12 +379,16 @@ the page to the AudioWorklet (`synth.mjs`), or in node to `tools/wasm/device.mjs
 That thread instantiates the same module, without relocations or constructors (`wasm.mjs`'s
 `stream`), and calls `render` each quantum.
 
-**Unit tests** link an extension in, through the inittab: its tests need no loader.
+**Unit tests** link an extension in and call its `qx_init_NAME`, as gfx's do (`stdlib/gfx/tests`): its
+tests need no loader.
 
 ## Building one
 
+![Building a .qbx](img/qbx-build.svg)
+
 `tools/qbx.py glue` writes the glue, each slice is built with it, and `tools/qbx.py pack` puts the
-interface and the slices in a `.qbx`. The flags, as the prototype used them:
+interfaces and the slices in a `.qbx`. `pack` checks a DOS DLL. The flags, as the
+prototype used them:
 
 | Slice | Compile | Link |
 |---|---|---|
