@@ -226,10 +226,8 @@ static void arry_fill(
     a->data = le_mk32(data);
     a->fast = le_mk32(n == 1 && ay->lbounds[0] == 0 ? ay->counts[0] : 0); /* 1-D from 0 */
     a->next = le_mk32(0);
-    for (uint8_t i = 0; i < n; i++) {
-        a->count[i] = le_mk32(ay->counts[i]);
-        a->count[n + i] = le_mk32((uint32_t)ay->lbounds[i]);
-    }
+    le_put32s(&a->count[0], ay->counts, n);
+    le_put32s(&a->count[n], (const uint32_t *)ay->lbounds, n);
     *arry_kind(h) = kind;
 }
 
@@ -338,10 +336,10 @@ static void arry_own_call(const Arry *const ay, const Addr s)
     for (uint32_t i = vm_nframes(vm); i-- > 0;) { /* its locals under its fp, above its callees' */
         Frame *const f = &vm->frames[i];
 
-        if (!frame_is_call(f) || stack_seg_of(vm, le_get32(&f->call.fp)) != seg || s >= le_get32(&f->call.fp))
+        if (!frame_is_call(f) || stack_seg_of(vm, f->call.fp) != seg || s >= f->call.fp)
             continue;
         if (f->kind == FRAME_CALL)
-            f->call.back = le_mk32(0); /* the inline PCALL left it */
+            f->call.back = nullptr; /* the inline PCALL left it */
 
         f->kind = FRAME_CALL_X;
         f->call.heap = true;

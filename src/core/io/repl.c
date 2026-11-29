@@ -401,8 +401,8 @@ void repl_direct(Session *const S)
     flow_dcode(S);
     const uint32_t eol = S->link.eol - S->allo.cache; /* an older direct line's frames: its EOL */
     for (uint32_t i = 0; i < vm_nframes(&S->vm); i++)
-        if (le_get32(&S->vm.frames[i].ret.line) == DLINE)
-            S->vm.frames[i].ret.code = le_mk32(eol);
+        if (S->vm.frames[i].ret.line == DLINE)
+            S->vm.frames[i].ret.code = eol;
 
     S->vm.ip = at(S->link.code); /* past its statement map */
     exec_run(S);

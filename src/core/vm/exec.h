@@ -162,28 +162,22 @@ typedef enum : uint8_t {
 } FrameKind;
 
 /* A SUB or FUNCTION running. */
-/* Frames are in DOS memory: their fields little-endian, the data stack's places as Addrs. */
 typedef struct {
-    Le32 proc;
-    Le32 temp_floor; /* the caller's floor of string temporaries */
-    Le32 stack;      /* the data stack at its body's start, past its locals */
-    Le32 fp;         /* its frame (vm.fp): npar arguments above it */
-    Le16 npar;
-    Le32 caller;   /* the caller's */
-    Le32 on_error; /* ON LOCAL ERROR's line, 0 none */
-    Le32 back;     /* CALL_X's: in a segment of its own, the caller's sp past the arguments */
-    Le32 seg;      /*   the caller's segment */
-    bool heap;     /* CALL_X's: its locals' arrays on the heap, freed at its return */
+    uint32_t proc;
+    uint32_t temp_floor; /* the caller's floor of string temporaries */
+    DCell *stack;        /* the data stack at its body's start, past its locals */
+    Addr fp;             /* its frame (vm.fp): npar arguments above it */
+    uint16_t npar;
+    Addr caller;       /* the caller's */
+    uint32_t on_error; /* ON LOCAL ERROR's line, 0 none */
+    DCell *back;       /* CALL_X's: in a segment of its own, the caller's sp past the arguments */
+    uint32_t seg;      /*   the caller's segment */
+    bool heap;         /* CALL_X's: its locals' arrays on the heap, freed at its return */
 } Call;
 
 typedef struct {
-    Le32 line;
-    Le32 code;
-} LePlace;
-
-typedef struct {
     FrameKind kind;
-    LePlace ret; /* where RETURN or the call's end goes */
+    Place ret; /* where RETURN or the call's end goes */
     union {
         Call call;
         struct {
@@ -192,15 +186,6 @@ typedef struct {
         };
     };
 } Frame;
-
-static inline Place place_get(const LePlace *const p)
-{
-    return (Place){le_get32(&p->line), le_get32(&p->code)};
-}
-static inline LePlace place_mk(const Place p)
-{
-    return (LePlace){le_mk32(p.line), le_mk32(p.code)};
-}
 
 static inline bool frame_is_call(const Frame *const f)
 {

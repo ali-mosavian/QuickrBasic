@@ -206,7 +206,7 @@ Frame *flow_push(Session *const S, const FrameKind kind)
         fault_error(&S->fault, E_OS);
 
     Frame *const fr = S->vm.ftop++;
-    *fr = (Frame){.kind = kind, .ret = place_mk(flow_here(&S->vm, &S->allo))};
+    *fr = (Frame){.kind = kind, .ret = flow_here(&S->vm, &S->allo)};
 
     return fr;
 }
@@ -271,7 +271,7 @@ void flow_return(Session *const S)
 
     pop_to(&S->vm, f);
     drop_temps(&S->strg);
-    go_to(&S->vm, &S->allo, place_get(&f->ret));
+    go_to(&S->vm, &S->allo, f->ret);
 }
 
 /* IMPORT's run of module's code, its first line's: once a run. */
@@ -314,7 +314,7 @@ void flow_modend(Session *const S)
 
     pop_to(&S->vm, f);
     drop_temps(&S->strg);
-    go_to(&S->vm, &S->allo, place_get(&f->ret));
+    go_to(&S->vm, &S->allo, f->ret);
 }
 
 /* ON k GOTO/GOSUB: k counts from 1; 0 or past the list falls through. */
@@ -558,16 +558,16 @@ static void call_into(
     memset(vm->sp, 0, n * sizeof(Cell));
     *vm->ftop++ = (Frame){
         .kind = back ? FRAME_CALL_X : FRAME_CALL,
-        .ret = place_mk(ret),
+        .ret = ret,
         .call = {
-            .proc = le_mk32(proc),
-            .temp_floor = le_mk32(S->strg.tmp_floor),
-            .stack = le_mk32(addr_of(vm->sp)),
-            .fp = le_mk32(vm->fp),
-            .npar = le_mk16(npar),
-            .caller = le_mk32(caller),
-            .back = le_mk32(back ? addr_of(back) : 0),
-            .seg = le_mk32(seg),
+            .proc = proc,
+            .temp_floor = S->strg.tmp_floor,
+            .stack = vm->sp,
+            .fp = vm->fp,
+            .npar = npar,
+            .caller = caller,
+            .back = back,
+            .seg = seg,
         },
     };
 
@@ -611,13 +611,13 @@ static void end_call(Session *const S, const Frame *const f)
     const bool x = f->kind == FRAME_CALL_X;
 
     if (x && c.heap) {
-        for (uint32_t id = symb_first_local(sy, le_get32(&c.proc)); id; id = le_get32(&symb_varx(sy, id)->nloc)) {
+        for (uint32_t id = symb_first_local(sy, c.proc); id; id = le_get32(&symb_varx(sy, id)->nloc)) {
             const Var *const v = symb_var(sy, id);
 
             if (!symb_is_local(sy, id))
                 continue;
 
-            const Addr cell = loc_frame_at(symb_loc(sy, id), le_get32(&c.fp));
+            const Addr cell = loc_frame_at(symb_loc(sy, id), c.fp);
 
             if (is_array(v)) {
                 ArrSlot *const s = (ArrSlot *)at(cell);
@@ -632,16 +632,13 @@ static void end_call(Session *const S, const Frame *const f)
     }
 
     pop_to(vm, f);
-    vm->sp = (DCell *)at(
-        x && le_get32(&c.back) ? le_get32(&c.back)
-                               : le_get32(&c.fp) + 2 * le_get16(&c.npar) * (uint32_t)sizeof(DCell)
-    );
-    vm->fp = le_get32(&c.caller);
+    vm->sp = x && c.back ? c.back : (DCell *)at(c.fp) + 2 * c.npar;
+    vm->fp = c.caller;
     drop_temps(&S->strg); /* the callee's */
-    S->strg.tmp_floor = le_get32(&c.temp_floor);
+    S->strg.tmp_floor = c.temp_floor;
 
-    if (x && le_get32(&c.back))
-        stack_back(S, le_get32(&c.seg), 1);
+    if (x && c.back)
+        stack_back(S, c.seg, 1);
 }
 
 /* PRET: return from the call, a FUNCTION's result pushed. */
@@ -655,13 +652,13 @@ void flow_pret(Session *const S)
     if (!f)
         repl_error(S, E_RG);
 
-    const Proc *const p = blok_proc(&S->blok, le_get32(&f->call.proc));
+    const Proc *const p = blok_proc(&S->blok, f->call.proc);
     const bool fn = p->result; /* a record result is in the caller's place already */
     const bool text = fn && is_string(symb_var(&S->symb, p->result));
     Cell result = {};
 
     if (fn) { /* out of its frame before the frame goes */
-        const Addr cell = symb_at(&S->symb, le_get32(&f->call.fp), p->result);
+        const Addr cell = symb_at(&S->symb, f->call.fp, p->result);
 
         if (text)
             strg_move(&S->strg, cell, S->flow.text);
@@ -669,7 +666,7 @@ void flow_pret(Session *const S)
             result = load_cell(at(cell));
     }
 
-    const Place back = place_get(&f->ret);
+    const Place back = f->ret;
     end_call(S, f);
     go_to(&S->vm, &S->allo, back);
 
@@ -731,7 +728,7 @@ void flow_onlerr(Session *const S)
     Frame *const f = flow_find_call(&S->vm);
 
     if (f)
-        f->call.on_error = le_mk32(handler_line(&S->vm));
+        f->call.on_error = handler_line(&S->vm);
     else
         flow_onerr(S);
 }
@@ -751,7 +748,7 @@ static void unwind_to(Session *const S, const uint32_t index)
         if (!frame_is_caller(f))
             continue;
 
-        const Place back = place_get(&f->ret);
+        const Place back = f->ret;
 
         if (frame_is_call(f))
             end_call(S, f);
@@ -769,11 +766,11 @@ uint32_t flow_handler(Session *const S)
     uint32_t h = n;
 
     for (uint32_t i = h; i-- > 0 && h == n;)
-        if (frame_is_call(&S->vm.frames[i]) && le_get32(&S->vm.frames[i].call.on_error))
+        if (frame_is_call(&S->vm.frames[i]) && S->vm.frames[i].call.on_error)
             h = i;
     if (h != n) {
         unwind_to(S, h + 1);
-        return le_get32(&S->vm.frames[h].call.on_error);
+        return S->vm.frames[h].call.on_error;
     }
 
     uint32_t line = S->vm.line, i = n; /* the running line's module, then each caller's */
@@ -785,7 +782,7 @@ uint32_t flow_handler(Session *const S)
         if (i == UINT32_MAX)
             return 0;
 
-        line = le_get32(&S->vm.frames[i].ret.line);
+        line = S->vm.frames[i].ret.line;
     }
 
     unwind_to(S, i);
@@ -796,7 +793,7 @@ uint32_t flow_handler(Session *const S)
 DCell *flow_stack_base(Vm *const vm)
 {
     const Frame *const f = flow_find_call(vm);
-    return f ? (DCell *)at(le_get32(&f->call.stack)) : vm->rsp;
+    return f ? f->call.stack : vm->rsp;
 }
 
 void flow_trap(Session *const S, const uint8_t code, const uint32_t handler)

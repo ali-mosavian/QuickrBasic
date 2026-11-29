@@ -187,8 +187,8 @@ void stack_back(Session *const S, const uint32_t cur, const uint32_t spare)
 static Call *arena_call(const Vm *const vm)
 {
     Call *const c = &vm->ftop[-1].call; /* the floor's FRAME_NONE: none */
-    return frame_is_call(&vm->ftop[-1]) && le_get32(&c->fp) == vm->fp &&
-                   le_get32(&c->stack) == addr_of(vm->sp)
+    return frame_is_call(&vm->ftop[-1]) && c->fp == vm->fp &&
+                   c->stack == vm->sp
                ? c
                : nullptr;
 }
@@ -202,7 +202,7 @@ Addr stack_arena_take(Vm *const vm, const Addr s, const uint32_t size)
         return 0;
 
     vm->sp = (DCell *)((uint8_t *)vm->sp - size);
-    c->stack = le_mk32(addr_of(vm->sp));
+    c->stack = vm->sp;
     return addr_of(vm->sp);
 }
 
@@ -212,6 +212,6 @@ void stack_arena_give(Vm *const vm, const Addr a, const uint32_t size)
 
     if (c && addr_of(vm->sp) == a) {
         vm->sp = (DCell *)at(a + size);
-        c->stack = le_mk32(a + size);
+        c->stack = vm->sp;
     }
 }

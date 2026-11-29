@@ -116,12 +116,12 @@ static bool walk_next(const Session *const S, FrameWalk *const w, DebugFrame *co
     const int32_t c = call_from(&S->vm, w->i);
     *out = (DebugFrame){.line = w->line,
                         .call = c,
-                        .proc = c < 0 ? 0 : le_get32(&S->vm.frames[c].call.proc)};
+                        .proc = c < 0 ? 0 : S->vm.frames[c].call.proc};
 
     w->done = c < 0;
 
     if (c >= 0) {
-        w->line = le_get32(&S->vm.frames[c].ret.line);
+        w->line = S->vm.frames[c].ret.line;
         w->i = c - 1;
     }
 
@@ -169,13 +169,13 @@ Addr session_cell(
     const int32_t par
 )
 {
-    return symb_at(&S->symb, f->call < 0 ? 0 : le_get32(&S->vm.frames[f->call].call.fp), id);
+    return symb_at(&S->symb, f->call < 0 ? 0 : S->vm.frames[f->call].call.fp, id);
 }
 
 bool session_in_direct(const Session *const S)
 {
     for (uint32_t i = 0; i < vm_nframes(&S->vm); i++)
-        if (le_get32(&S->vm.frames[i].ret.line) == DLINE)
+        if (S->vm.frames[i].ret.line == DLINE)
             return true;
 
     return false;

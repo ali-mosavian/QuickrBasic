@@ -740,7 +740,7 @@ gosub: /* a frame to come back to, then the line; a stop, not linked, frames to 
 
         Frame *const f = v->ftop++;
         f->kind = FRAME_GOSUB;
-        f->ret = place_mk(back);
+        f->ret = back;
 
         S->strg.tmp_used = S->strg.tmp_floor;
         S->link.cursor = line;
@@ -755,7 +755,7 @@ ret: /* RETURN to a GOSUB's frame; a stop, an event's frame, none: flow_return's
         goto slow;
 
     {
-        const Place back = place_get(&(--v->ftop)->ret);
+        const Place back = (--v->ftop)->ret;
         S->strg.tmp_used = S->strg.tmp_floor;
         v->line = back.line;
         r.ip = at(S->allo.cache + back.code);
@@ -779,21 +779,21 @@ pcall: /* PCALL proc n npar body: the frame at the arguments, n local cells zero
         const Addr fp = addr_of(r.sp);
         Frame *const f = v->ftop++; /* field by field: no padding zeroed */
         f->kind = FRAME_CALL;
-        f->ret = place_mk((Place){v->line, addr_of(r.ip + PCALL_SIZE) - S->allo.cache});
+        f->ret = (Place){v->line, addr_of(r.ip + PCALL_SIZE) - S->allo.cache};
 
-        f->call.proc = le_mk32(load32(r.ip + PCALL_PROC));
-        f->call.temp_floor = le_mk32(S->strg.tmp_floor);
-        f->call.fp = le_mk32(fp);
-        f->call.npar = le_mk16(load16(r.ip + PCALL_NPAR));
-        f->call.caller = le_mk32(r.fp);
-        f->call.on_error = le_mk32(0);
+        f->call.proc = load32(r.ip + PCALL_PROC);
+        f->call.temp_floor = S->strg.tmp_floor;
+        f->call.fp = fp;
+        f->call.npar = load16(r.ip + PCALL_NPAR);
+        f->call.caller = r.fp;
+        f->call.on_error = 0;
         r.fp = v->fp = fp;
         r.sp -= n;
 
         for (uint32_t i = 0; i < n; i++)
             cell_put(&r.sp[i], (Cell){});
 
-        f->call.stack = le_mk32(addr_of(r.sp));
+        f->call.stack = r.sp;
         S->strg.tmp_floor = S->strg.tmp_used;
         v->line = le_get32(&j->line);
         r.ip = at(S->allo.cache + le_get32(&j->dest));
@@ -810,14 +810,14 @@ pcall: /* PCALL proc n npar body: the frame at the arguments, n local cells zero
     {                                                                                              \
         const Frame *const f = v->ftop - 1;                                                        \
         const Call c = f->call;                                                                    \
-        const Place back = place_get(&f->ret);                                                     \
+        const Place back = f->ret;                                                     \
         [[maybe_unused]]                                                                           \
         const Cell x = (result);                                                                   \
         v->ftop--;                                                                                 \
-        r.sp = (DCell *)at(le_get32(&c.fp)) + 2 * le_get16(&c.npar);                               \
-        r.fp = v->fp = le_get32(&c.caller);                                                        \
+        r.sp = (DCell *)at(c.fp) + 2 * c.npar;                               \
+        r.fp = v->fp = c.caller;                                                        \
         S->strg.tmp_used = S->strg.tmp_floor; /* the callee's */                                   \
-        S->strg.tmp_floor = le_get32(&c.temp_floor);                                               \
+        S->strg.tmp_floor = c.temp_floor;                                               \
         v->line = back.line;                                                                       \
         r.ip = at(S->allo.cache + back.code);                                                      \
         PRET_PUSH                                                                                  \

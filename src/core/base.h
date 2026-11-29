@@ -46,57 +46,42 @@ static inline Addr addr_of(const void *const p) { return (Addr)((const uint8_t *
 #if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
 static inline uint16_t le16(const uint16_t v) { return __builtin_bswap16(v); }
 static inline uint32_t le32(const uint32_t v) { return __builtin_bswap32(v); }
+static inline uint64_t le64(const uint64_t v) { return __builtin_bswap64(v); }
 #else
 static inline uint16_t le16(const uint16_t v) { return v; }
 static inline uint32_t le32(const uint32_t v) { return v; }
+static inline uint64_t le64(const uint64_t v) { return v; }
 #endif
 
-/* memcpy compiles to one load or store at any address and reads any object's bytes. An aligned(1)
-   integer type in its place crashed gcc 15 for arm64 (aarch64_function_arg_alignment). */
-static inline uint16_t load16(const void *const p)
-{
-    uint16_t v;
-    __builtin_memcpy(&v, p, sizeof v);
-    return le16(v);
-}
-static inline uint32_t load32(const void *const p)
-{
-    uint32_t v;
-    __builtin_memcpy(&v, p, sizeof v);
-    return le32(v);
-}
-static inline void store16(void *const p, const uint16_t v)
-{
-    const uint16_t x = le16(v);
-    __builtin_memcpy(p, &x, sizeof x);
-}
-static inline void store32(void *const p, const uint32_t v)
-{
-    const uint32_t x = le32(v);
-    __builtin_memcpy(p, &x, sizeof x);
-}
+/* A record laid out byte for byte as the asm's struc: no padding. */
+#define PACKED [[gnu::packed]]
 
-/* A field of a record in DOS memory: its bytes little-endian. C cannot read one natively: get it
-   with le_get16/32, make one with le_mk16/32. */
-typedef struct {
-    uint8_t b[2];
+/* A word of DOS memory, little-endian at any address. The packed struct reads it in one load typed
+   as the word, as the asm's records did: memcpy's bytes alias every object, which cost the stores
+   around each read. Only le_get16/32 and le_mk16/32 touch the member (tools/dosmem_test.py). */
+typedef struct PACKED {
+    uint16_t le;
 } Le16;
-typedef struct {
-    uint8_t b[4];
+typedef struct PACKED {
+    uint32_t le;
 } Le32;
-static inline uint16_t le_get16(const Le16 *const v) { return load16(v->b); }
-static inline uint32_t le_get32(const Le32 *const v) { return load32(v->b); }
-static inline Le16 le_mk16(const uint16_t v)
+static inline uint16_t le_get16(const Le16 *const v) { return le16(v->le); }
+static inline uint32_t le_get32(const Le32 *const v) { return le32(v->le); }
+static inline Le16 le_mk16(const uint16_t v) { return (Le16){le16(v)}; }
+static inline Le32 le_mk32(const uint32_t v) { return (Le32){le32(v)}; }
+static inline uint16_t load16(const void *const p) { return le_get16(p); }
+static inline uint32_t load32(const void *const p) { return le_get32(p); }
+static inline void store16(void *const p, const uint16_t v) { *(Le16 *)p = le_mk16(v); }
+static inline void store32(void *const p, const uint32_t v) { *(Le32 *)p = le_mk32(v); }
+/* n host words into LE words: one memcpy on a little-endian host. */
+static inline void le_put32s(Le32 *const d, const uint32_t *const s, const uint32_t n)
 {
-    Le16 r;
-    store16(r.b, v);
-    return r;
-}
-static inline Le32 le_mk32(const uint32_t v)
-{
-    Le32 r;
-    store32(r.b, v);
-    return r;
+#if __BYTE_ORDER__ == __ORDER_BIG_ENDIAN__
+    for (uint32_t i = 0; i < n; i++)
+        d[i] = le_mk32(s[i]);
+#else
+    __builtin_memcpy(d, s, n * sizeof *d);
+#endif
 }
 
 static inline uint8_t rd8(const Addr a) { return *at(a); }
@@ -173,28 +158,30 @@ typedef union {
 /* A cell in DOS memory (the data stack, a variable's): its 8 bytes little-endian, as the 386 holds
    them, read and written through cell_* alone. */
 typedef struct {
-    uint8_t b[8];
+    uint8_t le[8];
 } DCell;
 
-static inline uint32_t cell_u(const DCell *const c) { return load32(c->b); }
-static inline int32_t cell_i(const DCell *const c) { return (int32_t)load32(c->b); }
-static inline Addr cell_a(const DCell *const c) { return (Addr)load32(c->b); }
+static inline uint32_t cell_u(const DCell *const c) { return load32(c->le); }
+static inline int32_t cell_i(const DCell *const c) { return (int32_t)load32(c->le); }
+static inline Addr cell_a(const DCell *const c) { return (Addr)load32(c->le); }
 static inline uint64_t cell_raw(const DCell *const c)
 {
-    return load32(c->b) | (uint64_t)load32(c->b + 4) << 32;
+    uint64_t v;
+    __builtin_memcpy(&v, c->le, sizeof v);
+    return le64(v);
 }
-static inline float cell_f(const DCell *const c) { return (Cell){.u = load32(c->b)}.f; }
+static inline float cell_f(const DCell *const c) { return (Cell){.u = load32(c->le)}.f; }
 static inline double cell_d(const DCell *const c) { return (Cell){.raw = cell_raw(c)}.d; }
 static inline int64_t cell_l(const DCell *const c) { return (int64_t)cell_raw(c); }
 static inline Cell cell_get(const DCell *const c) { return (Cell){.raw = cell_raw(c)}; }
-static inline void cell_set_u(DCell *const c, const uint32_t v) { store32(c->b, v); }
-static inline void cell_set_i(DCell *const c, const int32_t v) { store32(c->b, (uint32_t)v); }
-static inline void cell_set_a(DCell *const c, const Addr v) { store32(c->b, (uint32_t)v); }
-static inline void cell_set_f(DCell *const c, const float v) { store32(c->b, (Cell){.f = v}.u); }
+static inline void cell_set_u(DCell *const c, const uint32_t v) { store32(c->le, v); }
+static inline void cell_set_i(DCell *const c, const int32_t v) { store32(c->le, (uint32_t)v); }
+static inline void cell_set_a(DCell *const c, const Addr v) { store32(c->le, (uint32_t)v); }
+static inline void cell_set_f(DCell *const c, const float v) { store32(c->le, (Cell){.f = v}.u); }
 static inline void cell_set_raw(DCell *const c, const uint64_t v)
 {
-    store32(c->b, (uint32_t)v);
-    store32(c->b + 4, (uint32_t)(v >> 32));
+    const uint64_t x = le64(v);
+    __builtin_memcpy(c->le, &x, sizeof x);
 }
 static inline void cell_set_d(DCell *const c, const double v)
 {
@@ -207,9 +194,6 @@ static_assert(sizeof(Cell) == 8);
 /* The 8 bytes at p as a Cell, and back: little-endian, as a DCell. */
 static inline Cell load_cell(const void *const p) { return cell_get((const DCell *)p); }
 static inline void store_cell(void *const p, const Cell c) { cell_put((DCell *)p, c); }
-
-/* A record laid out byte for byte as the asm's struc: no padding. */
-#define PACKED [[gnu::packed]]
 
 #define countof(a) (sizeof(a) / sizeof((a)[0]))
 #endif

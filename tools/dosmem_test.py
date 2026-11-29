@@ -23,7 +23,8 @@ def sources():
 
 
 def strip_comments(text):
-    return re.sub(r"/\*.*?\*/|//[^\n]*", "", text, flags=re.S)
+    """The text without comments, its line numbers kept."""
+    return re.sub(r"/\*.*?\*/|//[^\n]*", lambda m: "\n" * m.group().count("\n"), text, flags=re.S)
 
 
 def typedefs(text):
@@ -106,6 +107,21 @@ def views():
     return found
 
 
+# `x->le`: an Le16/Le32/DCell's word read in the host's order. base.h's accessors alone touch it.
+RAW = re.compile(r"(?:\.|->)le\b")
+
+
+def raw_reads():
+    base = SRC / "core/base.h"
+    return [f"{p.relative_to(SRC.parent)}:{n}: {line.strip()}" for p in sources() if p != base
+            for n, line in enumerate(strip_comments(p.read_text(errors="replace")).splitlines(), 1) if RAW.search(line)]
+
+
+def test_le_words_are_read_through_base_h_alone():
+    found = raw_reads()
+    assert not found, f"{len(found)} LE words read natively:\n" + "\n".join(found)
+
+
 def test_dos_memory_has_no_native_views():
     found = views()
     assert not found, f"{len(found)} native views of DOS memory:\n" + "\n".join(found)
@@ -125,4 +141,5 @@ if __name__ == "__main__":
     test_a_native_field_is_found()
     test_a_host_copy_into_le_fields_is_found()
     test_dos_memory_has_no_native_views()
+    test_le_words_are_read_through_base_h_alone()
     print("ok")
