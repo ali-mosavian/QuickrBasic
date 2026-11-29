@@ -345,7 +345,7 @@ bool link_texts(Comp *const C)
         if (*op == O_S_LD_TXT)
             n += op[1];
 
-    if (!GROW(C->link->text, C->link->textcap, n + 1)) /* "" too: never null */
+    if (!GROW_DOS(C->link->text, C->link->textcap, n + 1)) /* "" too: never null; the code has its Addrs */
         return false;
 
     uint32_t used = 0;
@@ -462,7 +462,7 @@ static void index_lines(Comp *const C)
     while (slots < 2 * n)
         slots *= 2;
 
-    uint32_t *const t = pmem_resize(C->link->lines, slots * sizeof *t);
+    uint32_t *const t = pmem_priv_resize(C->link->lines, slots * sizeof *t);
     C->link->lmask = 0;
 
     if (!t)

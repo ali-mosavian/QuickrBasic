@@ -36,7 +36,7 @@ TEST(a_files_lines_read_the_same_whole_or_byte_by_byte)
 /* cons.inbuf back to its first bytes, as boot leaves it. */
 static void inbuf_first(Session *const S)
 {
-    pmem_free(S->cons.inbuf);
+    pmem_dos_free(S->cons.inbuf);
     S->cons.inbuf = nullptr;
     S->cons.incap = 0;
     cons_inroom(&S->cons, INFIRST);

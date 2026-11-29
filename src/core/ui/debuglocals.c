@@ -337,7 +337,7 @@ static void var_rows(Session *const S, const InspVar *const var)
 void dloc_read(Session *const S, const uint8_t f)
 {
     if (!loc) {
-        if (!(loc = pmem_resize(nullptr, sizeof *loc)))
+        if (!(loc = pmem_priv_resize(nullptr, sizeof *loc)))
             return; /* no rows */
 
         memset(loc, 0, sizeof *loc);

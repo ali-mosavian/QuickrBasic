@@ -74,7 +74,7 @@ bool pdos_vbe_mode(const PdosBlock *const b, const uint16_t mode)
 static void listed(void)
 {
     vbe.listed = true;
-    vbe.modes = pmem_resize(nullptr, (MODES_MOST + 1) * sizeof *vbe.modes);
+    vbe.modes = pmem_priv_resize(nullptr, (MODES_MOST + 1) * sizeof *vbe.modes);
 
     if (!vbe.modes)
         return;

@@ -34,7 +34,7 @@ void *rtw_in(Session *const S, const Addr a, const uint32_t bytes, const RtWords
     static size_t room;
 
     if (bytes > room) {
-        uint8_t *const grown = pmem_resize(copy, bytes);
+        uint8_t *const grown = pmem_priv_resize(copy, bytes);
         if (!grown)
             repl_error(S, E_OM);
         copy = grown;

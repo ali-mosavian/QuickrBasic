@@ -156,7 +156,7 @@ static void view_names(Session *const S, const uint32_t v, const SpelKind kind)
 
 void spel_read(Session *const S, const uint32_t view)
 {
-    if (!sp && !(sp = pmem_resize(nullptr, sizeof *sp)))
+    if (!sp && !(sp = pmem_priv_resize(nullptr, sizeof *sp)))
         return;
 
     memset(sp->e, 0, sizeof sp->e);

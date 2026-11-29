@@ -20,7 +20,7 @@
 
 static void *QX_CALL host_alloc(const uint32_t bytes)
 {
-    void *const p = pmem_resize(nullptr, bytes);
+    void *const p = pmem_priv_resize(nullptr, bytes);
 
     if (p)
         memset(p, 0, bytes);
@@ -28,7 +28,7 @@ static void *QX_CALL host_alloc(const uint32_t bytes)
     return p;
 }
 
-static void QX_CALL host_free(void *const p) { pmem_free(p); }
+static void QX_CALL host_free(void *const p) { pmem_priv_free(p); }
 
 static bool QX_CALL host_audio(QxAudio *const a)
 {
@@ -136,7 +136,7 @@ static uint8_t *slurp(const char *const path, uint32_t *const size)
     uint8_t *data = nullptr;
 
     if (pfil_seek(h, 0, PFIL_END, &end) == PFIL_OK && pfil_seek(h, 0, PFIL_SET, &got) == PFIL_OK &&
-        (data = pmem_resize(nullptr, end ? end : 1)) && pfil_read(h, data, end, &got) == PFIL_OK &&
+        (data = pmem_priv_resize(nullptr, end ? end : 1)) && pfil_read(h, data, end, &got) == PFIL_OK &&
         got == end) {
         pfil_close(h);
         *size = end;
@@ -144,7 +144,7 @@ static uint8_t *slurp(const char *const path, uint32_t *const size)
     }
 
     pfil_close(h);
-    pmem_free(data);
+    pmem_priv_free(data);
     return nullptr;
 }
 
@@ -247,11 +247,11 @@ static NatvFile *opened(Natv *const n, const char *const path)
     uint32_t size;
     uint8_t *const data = slurp(path, &size);
     const uint32_t len = (uint32_t)strlen(path) + 1;
-    char *const name = pmem_resize(nullptr, len);
+    char *const name = pmem_priv_resize(nullptr, len);
 
     if (!data || !name) {
-        pmem_free(data);
-        pmem_free(name);
+        pmem_priv_free(data);
+        pmem_priv_free(name);
 
         if (data)
             fault_error(n->fault, E_OM);

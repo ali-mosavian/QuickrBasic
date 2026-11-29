@@ -334,7 +334,8 @@ Addr strg_tods(Strg *const sg, const Addr chars, const Addr src, const uint16_t 
 Addr strg_text(Strg *const sg, const uint8_t *const text, const uint16_t len)
 {
     const Addr c = strg_alloc(sg, len);
-    return strg_tods(sg, c, addr_of(text), len);
+    memcpy(at(c), text, len); /* text is the interpreter's: it has no Addr */
+    return strg_new(sg, c, len);
 }
 
 void strg_move(const Strg *const sg, const Addr from, const Addr to)

@@ -518,7 +518,7 @@ static void qrt_unsort(void **const sorts, const uint32_t depth)
 
     while (b && b->depth >= depth) {
         QrtBuf *const prev = b->prev;
-        pmem_free(b);
+        pmem_priv_free(b);
         b = prev;
     }
 
@@ -630,7 +630,7 @@ static void qrt_sort(Session *const S, const uint32_t word)
     const uint32_t depth = (uint32_t)(vm->ftop - vm->frames);
     QrKeep *const k = &qr_state(S)->keep;
     qrt_unsort(&k->sorts, depth);
-    QrtBuf *const b = pmem_resize(nullptr, sizeof *b + qsort_room(n) * sizeof *b->words);
+    QrtBuf *const b = pmem_priv_resize(nullptr, sizeof *b + qsort_room(n) * sizeof *b->words);
 
     if (!b)
         fault_error(&S->fault, E_OM);
@@ -640,7 +640,7 @@ static void qrt_sort(Session *const S, const uint32_t word)
     k->sorts = b;
     qsort_merge(&q.s, n, b->words);
     k->sorts = b->prev;
-    pmem_free(b);
+    pmem_priv_free(b);
     vm->ip = q.end;
 }
 
@@ -1643,10 +1643,10 @@ static void qrt_flist(Session *const S)
 
     for (uint16_t e = pfil_first(pattern, 0, &f); !e && len < SMAX; e = pfil_next(&f)) {
         const uint32_t n = (uint32_t)strlen(f.name);
-        uint8_t *const more = pmem_resize(names, len + n + 1);
+        uint8_t *const more = pmem_priv_resize(names, len + n + 1);
 
         if (!more) {
-            pmem_free(names);
+            pmem_priv_free(names);
             fault_error(&S->fault, E_OM);
         }
 
@@ -1657,7 +1657,7 @@ static void qrt_flist(Session *const S)
     }
 
     const Addr s = qrt_string(S, names, len);
-    pmem_free(names);
+    pmem_priv_free(names);
     exec_pusha(&S->vm, s);
 }
 

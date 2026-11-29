@@ -41,6 +41,11 @@ void heap_free(Heap *h, void *p); /* p from h, or null */
 void *heap_bottom(Heap *h, size_t size);
 /* p as size bytes, in place only; false: no room after it, p kept. */
 bool heap_extend(Heap *h, void *p, size_t size);
+/* A block of priv with an equal reservation of arena, zeroed and never written: memory no BASIC
+   program addresses, kept out of arena while arena's accounting (FRE, every Addr) stays what one
+   heap gave. p from here, or null; null: no room, p kept. */
+void *heap_shadow_resize(Heap *priv, Heap *arena, void *p, size_t size);
+void heap_shadow_free(Heap *priv, Heap *arena, void *p); /* p from heap_shadow_resize, or null */
 /* The free blocks' bytes under below in every region, their headers too: the same however they
    lie, what blocks can still take about. */
 size_t heap_left(const Heap *h, const void *below);

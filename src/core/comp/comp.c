@@ -978,7 +978,7 @@ Status comp_text(Comp *const C, const uint8_t *const body)
 void comp_memo_on(Comp *const C)
 {
     if (!C->memo)
-        C->memo = pmem_resize(nullptr, NMEMO * sizeof *C->memo);
+        C->memo = pmem_priv_resize(nullptr, NMEMO * sizeof *C->memo);
     if (!C->memo)
         fault_error(C->fault, E_OM);
 
@@ -987,7 +987,7 @@ void comp_memo_on(Comp *const C)
 
 void comp_memo_off(Comp *const C)
 {
-    pmem_free(C->memo);
+    pmem_priv_free(C->memo);
     C->memo = nullptr;
 }
 

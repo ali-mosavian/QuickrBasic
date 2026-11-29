@@ -50,7 +50,7 @@ uint32_t psys_environ(char *const buf, const uint32_t cap)
     return n + 1;
 }
 
-/* The environment block, grown till it fits, its bytes to *n: pmem_free it. */
+/* The environment block, grown till it fits, its bytes to *n: pmem_priv_free it. */
 static char *environment(uint32_t *const n)
 {
     char *env = nullptr;
@@ -58,7 +58,7 @@ static char *environment(uint32_t *const n)
     *n = 0;
 
     for (uint32_t size = 0x400; size <= ENV_MAX; size *= 2) {
-        char *const grown = pmem_resize(env, size);
+        char *const grown = pmem_priv_resize(env, size);
 
         if (!grown)
             break;
@@ -97,7 +97,7 @@ uint32_t pdos_env(const char *const name, char *const out, const uint32_t cap)
         break;
     }
 
-    pmem_free(env);
+    pmem_priv_free(env);
     return len;
 }
 
@@ -117,7 +117,7 @@ uint32_t psys_self(char *const buf, const uint32_t cap)
         buf[len++] = env[i];
 
     buf[len] = 0;
-    pmem_free(env);
+    pmem_priv_free(env);
     return len;
 }
 

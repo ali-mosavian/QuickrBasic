@@ -19,7 +19,7 @@ const char pext_tag[] = "wasm32";
 [[clang::export_name("pext_alloc")]]
 uintptr_t pext_alloc(const uint32_t n, const uint32_t align)
 {
-    uint8_t *const raw = pmem_resize(nullptr, n + align);
+    uint8_t *const raw = pmem_priv_resize(nullptr, n + align);
 
     if (!raw)
         return 0;

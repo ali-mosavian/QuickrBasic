@@ -1,7 +1,7 @@
 /* A bump allocator: any number at once, each growing by blocks from the platform.
  *
  * # How it works
- * Blocks come from pmem_resize. An allocation is zeroed and aligned for any object, and lives until
+ * Blocks come from pmem_priv_resize, or pmem_dos_resize for an arena whose bytes have Addrs. An allocation is zeroed and aligned for any object, and lives until
  * the arena is reset, all at once; the blocks are kept for the next use, till arena_free gives them
  * back: an arena gone out of scope unfreed loses them. arena_grow extends the last allocation in
  * place when there is room, else copies. Not the BASIC arena (base.h), which a
@@ -23,6 +23,8 @@ static size_t rounded(const size_t n) { return (n + ALIGN - 1) & ~(size_t)(ALIGN
 
 void arena_init(Arena *const a, const size_t chunk) { *a = (Arena){.chunk = chunk}; }
 
+void arena_init_dos(Arena *const a, const size_t chunk) { *a = (Arena){.chunk = chunk, .dos = true}; }
+
 /* The block after cur with room for size: a kept one, else a new one from the platform. */
 static bool next_block(Arena *const a, const size_t size)
 {
@@ -33,7 +35,7 @@ static bool next_block(Arena *const a, const size_t size)
             break;
     if (!b) {
         const size_t room = size > a->chunk ? size : a->chunk;
-        b = pmem_resize(nullptr, sizeof *b + room);
+        b = (a->dos ? pmem_dos_resize : pmem_priv_resize)(nullptr, sizeof *b + room);
 
         if (!b)
             return false;
@@ -96,8 +98,8 @@ void arena_free(Arena *const a)
 {
     for (ArenaBlock *b = a->first, *next; b; b = next) {
         next = b->next;
-        pmem_free(b);
+        (a->dos ? pmem_dos_free : pmem_priv_free)(b);
     }
 
-    arena_init(a, a->chunk);
+    *a = (Arena){.chunk = a->chunk, .dos = a->dos};
 }

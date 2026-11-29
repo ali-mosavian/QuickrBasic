@@ -56,7 +56,7 @@ static void status_lines(void)
     if (!t)
         return;
 
-    uimn.help_text = pmem_resize(nullptr, len);
+    uimn.help_text = pmem_priv_resize(nullptr, len);
 
     if (uimn.help_text) {
         memcpy(uimn.help_text, t, len);

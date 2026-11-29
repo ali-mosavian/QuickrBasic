@@ -28,8 +28,8 @@ static bool read_at(const char *const path, const uint32_t at, void *const dst, 
 
 void hlf_close(HelpFile *const f)
 {
-    pmem_free(f->tab);
-    pmem_free(f->work);
+    pmem_priv_free(f->tab);
+    pmem_priv_free(f->work);
     *f = (HelpFile){};
 }
 
@@ -70,7 +70,7 @@ bool hlf_open(HelpFile *const f, const char *const path)
         return false;
     }
 
-    f->tab = pmem_resize(nullptr, size);
+    f->tab = pmem_priv_resize(nullptr, size);
 
     if (!f->tab || !read_at(path, 0, f->tab, size)) {
         hlf_close(f);
@@ -214,8 +214,8 @@ const uint8_t *hlf_read(HelpFile *const f, const uint16_t id, uint32_t *const le
     const uint32_t need = f->dict_len + rlen + clen;
 
     if (need > f->work_cap) {
-        pmem_free(f->work);
-        f->work = pmem_resize(nullptr, need);
+        pmem_priv_free(f->work);
+        f->work = pmem_priv_resize(nullptr, need);
         f->work_cap = f->work ? need : 0;
 
         if (!f->work)

@@ -43,7 +43,7 @@ static void ncal_string(Session *const S, const QxStr r)
     if (r.len > SMAX)
         fault_error(&S->fault, E_IQ);
 
-    char *const copy = r.len ? pmem_resize(nullptr, r.len) : nullptr;
+    char *const copy = r.len ? pmem_priv_resize(nullptr, r.len) : nullptr;
 
     if (r.len && !copy)
         fault_error(&S->fault, E_OM);
@@ -55,7 +55,7 @@ static void ncal_string(Session *const S, const QxStr r)
     if (r.len)
         memcpy(at(chars), copy, r.len);
 
-    pmem_free(copy);
+    pmem_priv_free(copy);
     exec_pusha(&S->vm, strg_new(&S->strg, chars, (uint16_t)r.len));
 }
 

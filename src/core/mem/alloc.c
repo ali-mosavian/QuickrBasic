@@ -73,7 +73,7 @@ void allo_init(Allo *const al, Fault *const f)
 
 Addr allo_carve(Allo *const al, const uint32_t size)
 {
-    void *const p = pmem_resize(nullptr, size);
+    void *const p = pmem_dos_resize(nullptr, size);
 
     if (!p)
         fault_error(al->fault, E_OM);
@@ -104,10 +104,10 @@ bool allo_grow(Allo *const al, const uint32_t h, const uint32_t size)
 
     const uint32_t half_again = b->cap + b->cap / 2;
     uint32_t cap = allo_align(half_again < size ? size : half_again);
-    uint8_t *p = pmem_resize(at(b->base), cap);
+    uint8_t *p = pmem_dos_resize(at(b->base), cap);
 
     if (!p && cap > allo_align(size)) /* short of memory: what was asked */
-        p = pmem_resize(at(b->base), cap = allo_align(size));
+        p = pmem_dos_resize(at(b->base), cap = allo_align(size));
     if (!p)
         return false;
 
@@ -144,12 +144,12 @@ Addr allo_take(Allo *const al, const uint32_t size)
     if (size > REF_ADDR - sizeof(AlloLink))
         return 0;
 
-    uint8_t *const p = pmem_resize(nullptr, need);
+    uint8_t *const p = pmem_dos_resize(nullptr, need);
 
     if (!p)
         return 0;
     if (addr_of(p) > REF_ADDR - need) { /* a ref's tag bits above REF_ADDR */
-        pmem_free(p);
+        pmem_dos_free(p);
         return 0;
     }
 
@@ -175,7 +175,7 @@ void allo_give(Allo *const al, const Addr a)
     if (next)
         allo_link(next)->prev = link.prev;
 
-    pmem_free(allo_link(a));
+    pmem_dos_free(allo_link(a));
 }
 
 uint32_t allo_spare(const Allo *const al)

@@ -36,9 +36,18 @@ static inline uint8_t *at(const Addr a) { return (uint8_t *)(uintptr_t)a; }
 static inline Addr addr_of(const void *const p) { return (Addr)(uintptr_t)p; }
 #else
 extern uint8_t *mem_base; /* Addr 0; set once by pmem_init (plat/pmem.h) */
+extern size_t mem_size;   /* its bytes */
 
 static inline uint8_t *at(const Addr a) { return mem_base + a; }
-static inline Addr addr_of(const void *const p) { return (Addr)((const uint8_t *)p - mem_base); }
+static inline Addr addr_of(const void *const p)
+{
+    const uintptr_t a = (uintptr_t)p - (uintptr_t)mem_base;
+#ifdef MEM_CHECK /* the test build: an interpreter's buffer (pmem_priv_*) has no Addr */
+    if (a >= mem_size)
+        __builtin_trap();
+#endif
+    return (Addr)a;
+}
 #endif
 
 /* Words at any address, little-endian as DOS memory, images and p-code hold them, on every host:

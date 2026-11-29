@@ -554,7 +554,7 @@ static bool offers(Session *const S, const char *const text, const char *const w
         for (uint16_t i = 0; i < out.n; i++)
             found |= !strcmp((const char *)out.list[i].text, want);
 
-    pmem_free(out.list);
+    pmem_priv_free(out.list);
     return found;
 }
 
@@ -639,7 +639,7 @@ static bool offered(
         for (uint16_t i = 0; i < out.n; i++)
             found |= !strcmp((const char *)out.list[i].text, want);
 
-    pmem_free(out.list);
+    pmem_priv_free(out.list);
     return found;
 }
 
@@ -657,7 +657,7 @@ static const char *first(Session *const S, const char *const at, const char *con
     if (sugg_find(S, (const uint8_t *)text, n, n, text_rec(S, fx_line_of(S, at)), &out))
         strcpy(g, (const char *)out.list[0].text);
 
-    pmem_free(out.list);
+    pmem_priv_free(out.list);
     return g;
 }
 
@@ -673,7 +673,7 @@ static void take(Session *const S, const char *const at, const char *const text,
             if (!strcmp((const char *)out.list[i].text, want))
                 sugg_used(&out.list[i]);
 
-    pmem_free(out.list);
+    pmem_priv_free(out.list);
 }
 
 static const char blocks[] = DIALECT "function f(x as int) as int\n"

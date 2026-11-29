@@ -34,7 +34,7 @@ void upag_in(Session *const S)
     pgfx_hide();
 
     if (qbrt_graphics() && !pg.shot) {
-        pg.shot = pmem_resize(nullptr, qbrt_shot_size());
+        pg.shot = pmem_priv_resize(nullptr, qbrt_shot_size());
 
         if (pg.shot)
             qbrt_shot_take(pg.shot);
@@ -54,7 +54,7 @@ void upag_out(Session *const S)
 {
     if (pg.shot) {
         qbrt_shot_show(pg.shot);
-        pmem_free(pg.shot);
+        pmem_priv_free(pg.shot);
         pg.shot = nullptr;
         return;
     }
@@ -69,7 +69,7 @@ void upag_clear(Session *const S)
 {
     if (pg.shot) {
         qbrt_shot_drop();
-        pmem_free(pg.shot);
+        pmem_priv_free(pg.shot);
         pg.shot = nullptr;
     }
 

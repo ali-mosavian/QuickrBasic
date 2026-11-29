@@ -125,7 +125,7 @@ void *dial_state(Dial *const dl, const Dialect *const d)
 {
     void **const s = &dl->of[dial_index(d)];
 
-    if (!*s && (*s = pmem_resize(nullptr, d->size)))
+    if (!*s && (*s = pmem_priv_resize(nullptr, d->size)))
         memset(*s, 0, d->size);
 
     return *s;

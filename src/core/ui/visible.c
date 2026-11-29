@@ -31,7 +31,7 @@ static Slot *ring[VISL_RING];
 /* Slot i, made zeroed at its first use; null none. */
 static Slot *slot(const uint32_t i)
 {
-    if (!ring[i] && (ring[i] = pmem_resize(nullptr, sizeof(Slot))))
+    if (!ring[i] && (ring[i] = pmem_priv_resize(nullptr, sizeof(Slot))))
         memset(ring[i], 0, sizeof(Slot));
 
     return ring[i];

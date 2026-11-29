@@ -32,7 +32,7 @@ static uint32_t frames_first(void) { return align_up(FRAMES_FIRST * sizeof(Frame
 static bool frames_resize(Vm *const vm, const uint32_t size)
 {
     const uint32_t n = vm->frames ? (uint32_t)(vm->ftop - vm->frames) : 0;
-    Frame *const floor = pmem_resize(vm->frames ? vm->frames - 1 : nullptr, size);
+    Frame *const floor = pmem_priv_resize(vm->frames ? vm->frames - 1 : nullptr, size);
 
     if (!floor)
         return false;
@@ -52,7 +52,7 @@ static bool add_seg(Session *const S, const uint32_t size)
     if (!GROW(k->seg, k->cap, k->n + 1))
         return false;
 
-    void *const p = pmem_resize(nullptr, size);
+    void *const p = pmem_dos_resize(nullptr, size);
 
     if (!p)
         return false;
@@ -72,7 +72,7 @@ static void give_from(Session *const S, const uint32_t i)
     strg_gc(&S->strg);
 
     while (k->n > i)
-        pmem_free(at(k->seg[--k->n].base));
+        pmem_dos_free(at(k->seg[--k->n].base));
 }
 
 uint32_t stack_seg_of(const Vm *const vm, const Addr a)
@@ -164,7 +164,7 @@ void stack_reset(Session *const S)
         return;
 
     /* Given back and taken anew: shrunk in place, a block at its room's top keeps its tail apart. */
-    pmem_free(vm->frames - 1);
+    pmem_priv_free(vm->frames - 1);
     vm->frames = vm->ftop = nullptr;
 
     if (!frames_resize(vm, frames_first()))

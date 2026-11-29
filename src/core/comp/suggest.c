@@ -1603,7 +1603,7 @@ bool sugg_find(
     if (!sugg_word(text, n, col, &start) || start >= TEXT_MAX)
         return false;
     if (!sg.verdict) {
-        sg.verdict = pmem_resize(nullptr, NVERDICT * sizeof *sg.verdict);
+        sg.verdict = pmem_priv_resize(nullptr, NVERDICT * sizeof *sg.verdict);
 
         if (!sg.verdict)
             return false;

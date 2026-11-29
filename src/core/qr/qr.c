@@ -1545,7 +1545,7 @@ QrState *qr_state(Session *const S)
         fault_error(&S->fault, E_OM);
     if (!q->guests.emit) { /* new */
         qr_guest_init(&q->guests, &S->dbug.emit);
-        arena_init(&q->lits, QR_LITS_CHUNK);
+        arena_init_dos(&q->lits, QR_LITS_CHUNK); /* S.LD.TXT has their Addrs */
     }
 
     return q;
