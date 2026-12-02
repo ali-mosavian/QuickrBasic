@@ -467,26 +467,171 @@ def vm_bios_prompt() -> None:
     assert vm.pressed == ["F1"] and vm.screen == "QB-DONE", (vm.pressed, vm.screen)
 
 
+def vm_no_disk() -> None:
+    """A VM whose CMOS lost its hard disk stops at the BIOS's boot failure: the run exits. Waited on, a profile sat
+    at it its 1800 s."""
+
+    class Vm:
+        screen = f"Hard Disk Drive C : None\n\n{bench.NO_DISK}, INSERT SYSTEM DISK AND PRESS ENTER"
+
+        def wait_text(self, pattern: str, timeout: float) -> str:
+            assert re.search(pattern, self.screen), f"{pattern!r} waited out"
+            return self.screen
+
+    try:
+        bench.vm_waited(Vm(), "QB-DONE", 5.0)
+    except SystemExit as e:
+        assert "no disk" in str(e), e
+    else:
+        raise AssertionError("waited on")
+
+
 def games_images_with_drivers() -> None:
     """A card's profile names the driver the runs were given: it read the driver's DLL and map as each profile
     began, so a build in between named MEADOW16's Voodoo 1 frames by the Voodoo 2's _sst_blits."""
     built = iter(range(100))
     named = []
     a = bench.argparse.Namespace(card="voodoo1", dosbox=False, profile=True, game=["MEADOW16", "MEADOW"], seconds=1,
-                                 n=1, show=False, machine=None)
+                                 n=1, show=False, machine=None, first=False, at=None, lines=False, nodraw=False)
     with (
         tempfile.TemporaryDirectory() as d,
         unittest.mock.patch.object(bench, "build", return_value=unittest.mock.Mock(dos=Path(d) / "basic32.exe")),
         unittest.mock.patch.object(bench, "drivers_of", side_effect=lambda _: {"lib/drivers/V.DRV": next(built)}),
         unittest.mock.patch.object(bench, "driver_images", side_effect=lambda *_: next(built)),
         unittest.mock.patch.object(bench, "profiled", return_value=Path("/none/p.exe")),
-        unittest.mock.patch.object(bench, "print_vm_profile", side_effect=lambda *x: named.append((x[4], x[-1]))),
+        unittest.mock.patch.object(bench, "print_vm_profile", side_effect=lambda *x, **k: named.append((x[4], k["images"]))),
     ):
         (Path(d) / "lib").mkdir()
         (Path(d) / "lib/gfx.qbx").write_bytes(b"")
         bench.cmd_games(a)
     ran = {f.get("lib/drivers/V.DRV") for f, _ in named} - {None}
     assert len(ran) == 1 and {i for _, i in named} == {next(iter(ran)) + 1}, named
+
+
+def charlie_frames_none_at_zero() -> None:
+    """CHARLIE's job of 0 seconds draws no frame, so --first's profile holds the first: it drew one, and the first
+    frame's cost dropped out of the runs' difference with it."""
+    loop = bench.charlie_frames(0).split("t0 = TIMER\n", 1)[1]
+    assert loop.startswith("DO WHILE TIMER - t0 < 0\n"), loop[:60]
+
+
+def games_first_profiles_from_play_start() -> None:
+    """--first profiles play's first seconds: a run of one frame less one of seconds. Without it, the seconds after
+    the first, so CHARLIE's card hid the second its first frames cost the 10 s bench."""
+    runs = []
+    a = bench.argparse.Namespace(card="voodoo1", dosbox=False, profile=True, game=["CHARLIE"], seconds=2, n=1,
+                                 show=False, machine=None, first=True, at=None, lines=False, frames=50, nodraw=False)
+    with (
+        tempfile.TemporaryDirectory() as d,
+        unittest.mock.patch.object(bench, "build", return_value=unittest.mock.Mock(dos=Path(d) / "basic32.exe")),
+        unittest.mock.patch.object(bench, "drivers_of", return_value={}),
+        unittest.mock.patch.object(bench, "driver_images", return_value=()),
+        unittest.mock.patch.object(bench, "profiled", return_value=Path("/none/p.exe")),
+        unittest.mock.patch.object(bench, "charlie_frames", side_effect=lambda t, f=0: f"{t:g} {f}"),
+        unittest.mock.patch.object(bench, "print_vm_profile", side_effect=lambda *x, **_: runs.append(x[3])),
+    ):
+        (Path(d) / "lib").mkdir()
+        (Path(d) / "lib/gfx.qbx").write_bytes(b"")
+        bench.cmd_games(a)
+    spans = [[j[0] for j in r] for r in runs]
+    assert spans and all(s == ["0 0", "0 50"] for s in spans), spans
+
+
+def without_draws_leaves_the_game() -> None:
+    """--nodraw leaves out each draw and flip, a call continued on the next line whole, and nothing else."""
+    src = b"sub A\n    x = 1\n    draw.rect c, 0, 0, _\n        9, 9\n    display.flip\n    y = 2\nend sub"
+    assert bench.without_draws(src) == b"sub A\n    x = 1\n    y = 2\nend sub", bench.without_draws(src)
+    video = bench.without_draws(bench.charlie_modules()["engine/video.bas"])
+    calls = [r for r in video.split(b"\n") if r.lstrip().startswith((b"draw.", b"display.flip"))]
+    assert not calls and b"draw.FLIP_X" in video, calls
+
+
+def piloted_plays_the_game() -> None:
+    """--pilot's game starts playing, the pilot keying each tick in the game's own loop."""
+    main = bench.piloted(bench.charlie_modules()["barkley/main.bas"])
+    assert all(new in main for _, new in bench.PILOTED), "a --pilot line missing"
+
+
+def shown_inside_the_picture() -> None:
+    """A screen lit by its picture's share, not the whole screen's: the Voodoo shows 320x200 in 512x384, a third of it,
+    so a game in play read as still dark and the wait for it timed out."""
+    from PIL import Image
+
+    def screen(w: int, h: int, colour: tuple[int, int, int]) -> Image.Image:
+        s = Image.new("RGB", (w, h))
+        s.paste(Image.new("RGB", (320, 200), colour), ((w - 320) // 2, (h - 200) // 2))
+        return s
+
+    text = Image.new("RGB", (720, 400))
+    text.paste(Image.new("RGB", (400, 8), (170, 170, 170)), (0, 0))
+    assert bench.shown(screen(512, 384, (120, 160, 220))), "the Voodoo's picture read as dark"
+    assert bench.shown(screen(320, 200, (120, 160, 220))), "VGA's picture read as dark"
+    assert not bench.shown(screen(512, 384, (8, 8, 32))), "a loading screen read as shown"
+    assert not bench.shown(text), "DOS's text read as shown"
+
+
+def games_profiles_charlie_by_frames() -> None:
+    """CHARLIE's profile spans frames, not seconds: its pilot moves a tick a frame, so a window of time held a later
+    stretch of play the faster the build. A heap 41 K cycles a frame cheaper profiled 2 K cheaper, the rest dearer."""
+    runs = []
+    a = bench.argparse.Namespace(card="voodoo1", dosbox=False, profile=True, game=["CHARLIE"], seconds=2, n=1,
+                                 show=False, machine=None, first=False, at=None, lines=False, frames=50, nodraw=False)
+    with (
+        tempfile.TemporaryDirectory() as d,
+        unittest.mock.patch.object(bench, "build", return_value=unittest.mock.Mock(dos=Path(d) / "basic32.exe")),
+        unittest.mock.patch.object(bench, "drivers_of", return_value={}),
+        unittest.mock.patch.object(bench, "driver_images", return_value=()),
+        unittest.mock.patch.object(bench, "profiled", return_value=Path("/none/p.exe")),
+        unittest.mock.patch.object(bench, "print_vm_profile", side_effect=lambda *x, **_: runs.append(x[3])),
+    ):
+        (Path(d) / "lib").mkdir()
+        (Path(d) / "lib/gfx.qbx").write_bytes(b"")
+        bench.cmd_games(a)
+    loops = [[j[0].split("t0 = TIMER\n", 1)[1].split("\n", 1)[0] for j in r] for r in runs]
+    assert loops and all(s == ["DO WHILE n < 50", "DO WHILE n < 100"] for s in loops), loops
+
+
+def vm_watched_shoots_each_second() -> None:
+    """A live profile's run is watched, a screenshot each emulated second: it slept 13 s at once, and
+    the VM's socket, held, let nothing else look."""
+    c = unittest.mock.Mock()
+    with tempfile.TemporaryDirectory() as d:
+        bench.vm_watched(c, 2500, Path(d), "prof")
+    assert [x.args[0] for x in c.sleep.call_args_list] == [1000, 1000, 500], c.sleep.call_args_list
+    assert c.screenshot.call_count == 3
+
+
+def vm_ended_kills_one_slow_to_quit() -> None:
+    """A VM slow to quit once read is killed, its run's results kept: 86Box took over 60 s to quit
+    once, and the profile it had given was lost to the timeout."""
+    proc = unittest.mock.Mock()
+    proc.wait.side_effect = subprocess.TimeoutExpired("86Box", 60)
+    bench.vm_ended(proc)
+    proc.kill.assert_called_once()
+
+
+def live_profile_names_the_driver() -> None:
+    """A live play's profile maps the card's driver too: without its DLL's functions, 20% of CHARLIE's samples on a
+    Voodoo 1 read as (outside), the driver's work and its waits on the card unnamed."""
+    driver = ((b"code", [(0, "_sst_draw")]),)
+    calls = []
+    for pages in (False, True):
+        a = bench.argparse.Namespace(card="voodoo1", dosbox=False, profile=True, game=None, seconds=2, n=1, show=True,
+                                     play=True, mute=False, pilot=True, novsync=False, pages=pages, capture=0,
+                                     machine=None, out="/none/live", sound=False, nodraw=False,
+                                     at=None, lines=False)
+        with (
+            tempfile.TemporaryDirectory() as d,
+            unittest.mock.patch.object(bench, "build", return_value=unittest.mock.Mock(dos=Path(d) / "basic32.exe")),
+            unittest.mock.patch.object(bench, "drivers_of", return_value={}),
+            unittest.mock.patch.object(bench, "driver_images", return_value=driver),
+            unittest.mock.patch.object(bench, "profiled", return_value=Path("/none/p.exe")),
+            unittest.mock.patch.object(bench, "vm_live_profile", side_effect=lambda *_, **k: calls.append(k)),
+        ):
+            (Path(d) / "lib").mkdir()
+            (Path(d) / "lib/gfx.qbx").write_bytes(b"")
+            bench.cmd_games(a)
+    assert [c.get("images") for c in calls] == [driver, ()], calls
 
 
 def vm_profile_runs_disagree() -> None:
@@ -681,7 +826,17 @@ def main() -> int:
     vm_rate()
     vm_object_base()
     vm_bios_prompt()
+    vm_no_disk()
     games_images_with_drivers()
+    games_first_profiles_from_play_start()
+    games_profiles_charlie_by_frames()
+    without_draws_leaves_the_game()
+    piloted_plays_the_game()
+    shown_inside_the_picture()
+    live_profile_names_the_driver()
+    vm_ended_kills_one_slow_to_quit()
+    vm_watched_shoots_each_second()
+    charlie_frames_none_at_zero()
     vm_profile_runs_disagree()
     vm_profile_card_waits()
     card_waits_named()

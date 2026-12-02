@@ -45,6 +45,7 @@ import os
 import re
 import sys
 import json
+import math
 import bisect
 import time
 import shutil
@@ -1139,7 +1140,7 @@ CHARLIE_IMPORTS = "".join(f"FROM {'' if m.startswith('engine.') else 'barkley.'}
     ("stage.hero.draw", "DrawHero"),
     ("stage.scene", "DrawParts, DrawThings, Render"),
     ("control.pilot", "Pilot"),
-    ("flow.states", "StartGame, Tick"),
+    ("flow.states", "ResetWorld, StartGame, Tick"),
 ))
 CHARLIE_SETUP = """OpenScreen wd.art
 LoadTables wd.lv
@@ -1478,9 +1479,10 @@ def mtools(tool: str, image: Path, *args: str, check: bool = True) -> bytes:
 
 
 def vm_stage(image: Path, d: Path, com: Path, job: tuple, files: dict[str, bytes], last: str,
-             sets: tuple[str, ...] = ()) -> Path:
+             sets: tuple[str, ...] = (), live: bool = False) -> Path:
     """com, the job's files and files put in C:\\QB on image, d the scratch: RUN.BAT, which runs the job
-    there into OUT.TXT inside HLPROF's profile window, then last, a DOS command. sets: NAME=VALUE, SET first."""
+    there into OUT.TXT inside HLPROF's profile window, then last, a DOS command. sets: NAME=VALUE, SET first. live:
+    the job on the console, its input and output not redirected."""
     prog, _, args, own = dosrun.job(job)
     qb = d / "QB"
     qb.mkdir()
@@ -1495,7 +1497,8 @@ def vm_stage(image: Path, d: Path, com: Path, job: tuple, files: dict[str, bytes
         (qb / "DEMO.BAS").write_bytes(prog.encode("latin-1"))
     (qb / "J.IN").write_bytes(b"")
     bat = d / "RUN.BAT"
-    lines = ["@ECHO OFF", *(f"SET {v}" for v in sets), "CD \\QB", "C:\\HLPROF.COM 1", f"{run} < J.IN > OUT.TXT",
+    lines = ["@ECHO OFF", *(f"SET {v}" for v in sets), "CD \\QB", "C:\\HLPROF.COM 1",
+             run if live else f"{run} < J.IN > OUT.TXT",
              "C:\\HLPROF.COM 0", last]
     bat.write_bytes("".join(f"{n}\r\n" for n in lines).encode())
     mtools("mdeltree", image, "::QB", check=False)
@@ -1745,13 +1748,18 @@ class Samples:
 
 
 BIOS_PROMPT = "Press F1 to continue"
+NO_DISK = "DISK BOOT FAILURE"  # the BIOS's, its CMOS without the hard disk
 
 
 def vm_waited(c, text: str, timeout: float) -> None:  # noqa: ANN001
     """Until VM client c's screen shows text, the BIOS's prompt answered: a VM a killed run left boots to it, its
-    CMOS lost."""
+    CMOS lost. A VM whose CMOS lost its disk boots to nothing: exits."""
     deadline = time.monotonic() + timeout
-    while BIOS_PROMPT in c.wait_text(f"{text}|{BIOS_PROMPT}", timeout=deadline - time.monotonic()):
+    while (screen := c.wait_text(f"{text}|{BIOS_PROMPT}|{NO_DISK}", timeout=deadline - time.monotonic())) and (
+        BIOS_PROMPT in screen or NO_DISK in screen
+    ):
+        if NO_DISK in screen:
+            sys.exit("vm: no disk to boot, its CMOS lost the drive: copy nvr/*.nvr from a VM that boots")
         c.keys(keys=["F1"])
         while BIOS_PROMPT in c.screen_text() and time.monotonic() < deadline:
             c.sleep(100)
@@ -1768,9 +1776,9 @@ def vm_autorun(image: Path, bat: Path) -> bytes:
     return was
 
 
-def vm_shown(vm: str, com: Path, job: tuple, files: dict[str, bytes], sound: bool = False) -> None:
+def vm_shown(vm: str, com: Path, job: tuple, files: dict[str, bytes], sound: bool = False, live: bool = False) -> None:
     """Program com's job on a copy of 86Box's VM vm, in 86Box's own window: the copy in a directory left to it.
-    sound: the copy given a Sound Blaster 16, BLASTER naming it."""
+    sound: the copy given a Sound Blaster 16, BLASTER naming it. live: as vm_stage's."""
     d = Path(tempfile.mkdtemp(prefix="qb-show-"))
     shutil.copytree(HL86_VMS / vm, d / vm)
     image = d / vm / "c.img"
@@ -1779,9 +1787,168 @@ def vm_shown(vm: str, com: Path, job: tuple, files: dict[str, bytes], sound: boo
     if sound:
         cfg.write_text(cfg.read_text() + "\n[Sound]\nsndcard = sb16\n")
     sets = ("BLASTER=A220 I5 D1 H5 T6",) if sound else ()
-    vm_autorun(image, vm_stage(image, d, com, job, files, "ECHO QB-DONE", sets))
+    vm_autorun(image, vm_stage(image, d, com, job, files, "ECHO QB-DONE", sets, live))
     subprocess.run(["open", "-n", "-a", SHOW_86BOX, "--args", "-P", d / vm, "-R", HL86_ROMS], check=True)
     print(f"{vm} in 86Box's window, from {d}")
+
+
+def shown(screen) -> bool:  # noqa: ANN001
+    """Whether PIL image screen's picture is mostly lit: the box of all not black, a quarter of the screen at least (a
+    card may show a game's picture small, in black)."""
+    grey = screen.convert("L")
+    box = grey.point(lambda v: 255 if v else 0).getbbox()
+    if not box or (box[2] - box[0]) * (box[3] - box[1]) * 4 < screen.size[0] * screen.size[1]:
+        return False
+    picture = grey.crop(box)
+    lit = sum(1 for v in picture.get_flattened_data() if v > 32)
+    return lit > picture.size[0] * picture.size[1] // 2
+
+
+def vm_watched(c, ms: float, shots: Path, tag: str) -> None:  # noqa: ANN001
+    """VM client c run on for ms emulated, a screenshot into shots each second of it, each printed: a
+    run watched, not waited on blind."""
+    shots.mkdir(parents=True, exist_ok=True)
+    for i in range(math.ceil(ms / 1000)):
+        c.sleep(min(1000.0, ms - 1000 * i))
+        shot = shots / f"{tag}{i:03d}.png"
+        c.screenshot(shot)
+        print(f"  {shot.name}", flush=True)
+
+
+def vm_ended(proc: subprocess.Popen) -> None:
+    """VM proc's end, once quit, waited for a minute; then killed: what it gave already read."""
+    try:
+        proc.wait(timeout=60)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+
+
+def vm_shown_up(c, shots: Path, timeout_s: float = 300.0) -> None:  # noqa: ANN001
+    """Until VM client c's picture is shown (shown), a screenshot an emulated second into shots, each printed:
+    DOS's boot and a game's loading screen are dark, its scenes not."""
+    from PIL import Image
+
+    shots.mkdir(parents=True, exist_ok=True)
+    for i in range(int(timeout_s)):
+        c.sleep(1000)
+        shot = shots / f"up{i:03d}.png"
+        c.screenshot(shot)
+        screen = Image.open(shot)
+        up = shown(screen)
+        print(f"  {shot.name}: {'shown' if up else 'dark'}", flush=True)
+        if up:
+            return
+    sys.exit(f"vm: the screen still dark after {timeout_s:g} s: {shots}")
+
+
+def vm_captured(vm: str, com: Path, job: tuple, files: dict[str, bytes], n: int, out: Path) -> None:
+    """Program com's job live on 86Box's VM vm, held to the host's clock: once its screen lights up (vm_shown_up),
+    Space pressed (an intro skipped), then n screenshots into out, a refresh of 70 Hz apart."""
+    hl86 = hl86_module()
+    image = HL86_VMS / vm / "c.img"
+    out.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory() as d:
+        orig = vm_autorun(image, vm_stage(image, Path(d), com, job, files, "ECHO QB-DONE", (), live=True))
+        auto = Path(d) / "AUTOEXEC.BAT"
+        sock = Path(d) / "s"
+        proc = hl86.launch(HL86 / "build/src/86Box-headless", image.parent, HL86_ROMS, sock, unthrottled=False)
+        try:
+            with hl86.Client(sock, timeout=600.0) as c:
+                vm_shown_up(c, out / "up")
+                c.keys(keys=["Space"])
+                c.sleep(3000)
+                for i in range(n):
+                    c.sleep(1000 / 70)
+                    c.screenshot(out / f"f{i:03d}.png")
+                c.quit()
+            vm_ended(proc)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            auto.write_bytes(orig)
+            hl86.dos_put(image, auto, "AUTOEXEC.BAT")
+            mtools("mdeltree", image, "::QB", check=False)
+            mtools("mdel", image, "::RUN.BAT", check=False)
+    print(f"{n} shots in {out}")
+
+
+def attributed(
+    pcs: dict[str, int], memory: bytes, exe: Path, images: tuple[tuple[bytes, list[tuple[int, str]]], ...] = ()
+) -> tuple[dict[str, int], dict[tuple[str, int], int]]:
+    """Samples pcs, by place, as by function of the map beside exe or of images' found in memory ("(outside)" none),
+    and by function and offset in it."""
+    code = le_object(exe)
+    if object_base(memory, code) < 0:
+        sys.exit("profile: the program's code not found in memory")
+    placed = [(object_base(memory, c), c, f) for c, f in ((code, map_functions(exe.with_suffix(".map").read_text())),
+                                                          *images)]
+    by: dict[str, int] = {}
+    at: dict[tuple[str, int], int] = {}
+    for pc, n in pcs.items():
+        name, into = "(outside)", 0
+        for base, c, funcs in placed:
+            off = int(pc, 16) - base
+            i = bisect.bisect_right([a for a, _ in funcs], off) - 1
+            if base >= 0 and 0 <= off < len(c) and i >= 0:
+                name, into = funcs[i][1], off - funcs[i][0]
+        by[name] = by.get(name, 0) + n
+        if name != "(outside)":
+            at[name, into] = at.get((name, into), 0) + n
+    return by, at
+
+
+def vm_live_profile(vm: str, exe: Path, job: tuple, files: dict[str, bytes], seconds: float, n: int,
+                    shot: Path, keys: tuple[str, ...] = ("Space",),
+                    images: tuple[tuple[bytes, list[tuple[int, str]]], ...] = (), inside: tuple[str, ...] = (),
+                    lined: Build | None = None, dlls: tuple[Path, ...] = ()) -> None:
+    """Program exe's job live on 86Box's VM vm, held to the host's clock: once its screen lights up (vm_shown_up,
+    its shots beside shot), keys pressed (Space skips an intro), then sampled every 10 emulated us for seconds; its
+    n busiest functions printed, by share and cycles a second, the drivers' by images (attributed), inside's by
+    line as print_inside, and the screen at the end shot."""
+    hl86 = hl86_module()
+    image = HL86_VMS / vm / "c.img"
+    with tempfile.TemporaryDirectory() as d:
+        orig = vm_autorun(image, vm_stage(image, Path(d), exe, job, files, "ECHO QB-DONE", (), live=True))
+        auto = Path(d) / "AUTOEXEC.BAT"
+        sock = Path(d) / "s"
+        proc = hl86.launch(HL86 / "build/src/86Box-headless", image.parent, HL86_ROMS, sock, unthrottled=False)
+        try:
+            with hl86.Client(sock, timeout=600.0) as c:
+                vm_shown_up(c, shot.with_suffix(""))
+                if keys:
+                    c.keys(keys=list(keys))
+                vm_watched(c, 3000, shot.with_suffix(""), "in")
+                c.debug_out()
+                c.profile_start(interval_us=10)
+                vm_watched(c, seconds * 1000, shot.with_suffix(""), "prof")
+                c.profile_stop(Path(d) / "pcs.json")
+                e9 = c.debug_out()
+                c.screenshot(shot)
+                memory = c.mem_read(0, 16 << 20, Path(d) / "mem.bin")
+                mhz = float(c.status()["cpu_hz"]) / 1e6
+                c.quit()
+            vm_ended(proc)
+        finally:
+            if proc.poll() is None:
+                proc.kill()
+            auto.write_bytes(orig)
+            hl86.dos_put(image, auto, "AUTOEXEC.BAT")
+            mtools("mdeltree", image, "::QB", check=False)
+            mtools("mdel", image, "::RUN.BAT", check=False)
+        pcs = json.loads((Path(d) / "pcs.json").read_text())
+    by, at = attributed(pcs["pcs"], memory, exe, images)
+    total = sum(by.values())
+    per = int(pcs["interval_us"]) * mhz / seconds
+    print(f"{seconds:g} s live on {vm}, {mhz:.0f} MHz; the screen at the end in {shot}")
+    if e9 and "\n" in e9:
+        print("port E9 meanwhile:\n" + e9)
+    elif e9:
+        print("port E9 meanwhile: " + ", ".join(f"{ch!r} x{e9.count(ch)}" for ch in sorted(set(e9))))
+    for f, k in sorted(by.items(), key=lambda kv: -kv[1])[:n]:
+        print(f"{k * per:>12,.0f} {k / total:6.1%}  {f}")
+    for f in inside:
+        offs = {off: k * per for (g, off), k in at.items() if g == f}
+        print_inside(f, offs, by.get(f, 0) * per, total * per, n, exe, lined, dlls)
 
 
 def vm_samples(
@@ -1808,7 +1975,7 @@ def vm_samples(
                 memory = c.mem_read(0, 16 << 20, Path(d) / "mem.bin")  # the VMs' 16 MB
                 mhz = float(c.status()["cpu_hz"]) / 1e6
                 c.quit()
-            proc.wait(timeout=60)
+            vm_ended(proc)
             out = mtools("mtype", image, "::QB/OUT.TXT", check=False).decode("latin-1")
         finally:
             if proc.poll() is None:
@@ -1818,25 +1985,9 @@ def vm_samples(
             mtools("mdeltree", image, "::QB", check=False)
             mtools("mdel", image, "::RUN.BAT", check=False)
         pcs = json.loads((Path(d) / "pcs.json").read_text())
-    code = le_object(exe)
-    if object_base(memory, code) < 0:
-        sys.exit("profile: the program's code not found in memory")
-    placed = [(object_base(memory, c), c, f) for c, f in ((code, map_functions(exe.with_suffix(".map").read_text())),
-                                                          *images)]
-    by: dict[str, int] = {}
-    at: dict[tuple[str, int], int] = {}
-    for pc, n in pcs["pcs"].items():
-        name, into = "(outside)", 0
-        for base, c, funcs in placed:
-            off = int(pc, 16) - base
-            i = bisect.bisect_right([a for a, _ in funcs], off) - 1
-            if base >= 0 and 0 <= off < len(c) and i >= 0:
-                name, into = funcs[i][1], off - funcs[i][0]
-        by[name] = by.get(name, 0) + n
-        if name != "(outside)":
-            at[name, into] = at.get((name, into), 0) + n
+    by, at = attributed(pcs["pcs"], memory, exe, images)
     frames = frames_of(out)
-    if not frames:
+    if not RATE_LINE.search(out):
         sys.exit(f"profile: no frames in the output: {out[-200:]!r}")
     return Samples(by, at, frames, int(pcs["interval_us"]), mhz)
 
@@ -1959,16 +2110,22 @@ def print_vm_profile(
         print(f"{c:>12,.0f} {c / total:6.1%}  {f}")
     for f in inside:
         offs = {k[1]: (v - a.at.get(k, 0)) * per for k, v in b.at.items() if k[0] == f}
-        with tempfile.TemporaryDirectory() as d:
-            lines = by_line(lined, exe.with_suffix(".map").read_text(), f, offs, Path(d), dlls) if lined else {}
-        if lines and lined:
-            print(f"{f}, {cycles.get(f, 0):,.0f} cycles, by line:")
-            for where, c in sorted(lines.items(), key=lambda kv: -kv[1])[:n]:
-                print(f"{c:>12,.0f} {c / total:6.1%}  {Path(where).name:16} {source_text(lined, where)[:70]}")
-            continue
-        print(f"{f}, by offset{', no lines found' if lined else ''}:")
-        for off, c in sorted(offs.items(), key=lambda kv: -kv[1])[:n]:
-            print(f"{c:>12,.0f} {c / total:6.1%}  +{off:#x}")
+        print_inside(f, offs, cycles.get(f, 0), total, n, exe, lined, dlls)
+
+
+def print_inside(f: str, offs: dict[int, float], cycles: float, total: float, n: int, exe: Path,
+                 lined: Build | None, dlls: tuple[Path, ...]) -> None:
+    """Function f's cycles, of total, by offset; with lined, the build, by source line instead."""
+    with tempfile.TemporaryDirectory() as d:
+        lines = by_line(lined, exe.with_suffix(".map").read_text(), f, offs, Path(d), dlls) if lined else {}
+    if lines and lined:
+        print(f"{f}, {cycles:,.0f} cycles, by line:")
+        for where, c in sorted(lines.items(), key=lambda kv: -kv[1])[:n]:
+            print(f"{c:>12,.0f} {c / total:6.1%}  {Path(where).name:16} {source_text(lined, where)[:70]}")
+        return
+    print(f"{f}, by offset{', no lines found' if lined else ''}:")
+    for off, c in sorted(offs.items(), key=lambda kv: -kv[1])[:n]:
+        print(f"{c:>12,.0f} {c / total:6.1%}  +{off:#x}")
 
 
 def drivers_of(b: Build) -> dict[str, bytes]:
@@ -2045,12 +2202,14 @@ def demos_on_card(a: argparse.Namespace, own: dict[str, bytes]) -> int:
     return 0
 
 
-def game_jobs() -> dict[str, tuple]:
-    """Each program games times: its job, timed for seconds (MOTHLITE's a frame when 0); its files; its rate."""
+def game_jobs(undrawn: bool = False) -> dict[str, tuple]:
+    """Each program games times: its job, timed for seconds (MOTHLITE's a frame when 0); its files; its rate.
+    undrawn: CHARLIE's without its draws and flips, the game alone."""
     charlie = charlie_modules()
     video = charlie["engine/video.bas"]
     assert video.count(b"display.VSYNC)") == 1, "engine/video.bas's open not found once"
-    charlie["engine/video.bas"] = video.replace(b"display.VSYNC)", b"0)")
+    video = video.replace(b"display.VSYNC)", b"0)")
+    charlie["engine/video.bas"] = without_draws(video) if undrawn else video
     dat = {"CHARLIE.DAT": CHARLIE.with_suffix(".DAT").read_bytes()}
     return {
         "MEADOW": (lambda t: (demo_program("MEADOW", t, False, 0, sized=True), "", "", demo_modules()), {}, rate_of),
@@ -2061,7 +2220,8 @@ def game_jobs() -> dict[str, tuple]:
         ),
         "PLASMA": (lambda t: (demo_program("PLASMA", t, False, 0), "", "", demo_modules()), {}, rate_of),
         "MOTHLITE": (lambda t: (fps_program(one=not t), "", "", {}), {}, play_rate),
-        "CHARLIE": (lambda t: (charlie_frames(t), "", "", charlie), dat, rate_of),
+        "CHARLIE": (lambda t, f=0: (charlie_frames(t, f), "", "", charlie), dat, rate_of),
+        "TITLE": (lambda t, f=0: (charlie_frames(t, f, title=True), "", "", charlie), dat, rate_of),
     }
 
 
@@ -2069,13 +2229,42 @@ def cmd_games(a: argparse.Namespace) -> int:
     """Programs on the card's VM, without vsync, the emulator held to the host's clock: frames a second in pages and
     by the card. MEADOW at 640x480, busy, nothing read back, at 8 bits and 16 (MEADOW16); the rest at 320x200x8:
     PLASMA's whole run, MOTHLITE's play, its autopilot flying; CHARLIE's pilot. --profile: cycles a frame by
-    function, in pages and by the card; --dosbox: instructions a frame by function, on DOSBox-X's Voodoo 2."""
+    function, in pages and by the card; --first: over play's first --seconds; --dosbox: instructions a frame by
+    function, on DOSBox-X's Voodoo 2."""
     if not (a.card or (a.profile and a.dosbox)):
         sys.exit("games: --card, or --profile --dosbox")
     b = build(".", True)
     pages = {"lib/gfx.qbx": (b.dos.parent / "lib/gfx.qbx").read_bytes()}
-    jobs = game_jobs()
+    jobs = game_jobs(a.nodraw)
     libs = {"pages": pages, a.card or "voodoo2": pages | drivers_of(b) | (driver_maps(b) if a.dosbox else {})}
+    if a.show and a.play:
+        dat = {"CHARLIE.DAT": CHARLIE.with_suffix(".DAT").read_bytes()}
+        game = CHARLIE.read_text()
+        if a.mute:
+            assert game.count("\nMain wd\n") == 1, "CHARLIE.BAS's Main not found once"
+            game = game.replace("\nMain wd\n", "\nwd.mu.muted = -1\nMain wd\n")
+        lib = libs["pages"] if a.pages else libs[a.card]
+        modules = charlie_modules()
+        if a.pilot:
+            modules["barkley/main.bas"] = piloted(modules["barkley/main.bas"])
+        if a.novsync:
+            video = modules["engine/video.bas"]
+            assert video.count(b"display.VSYNC)") == 1, "engine/video.bas's open not found once"
+            modules["engine/video.bas"] = video.replace(b"display.VSYNC)", b"0)")
+        if a.profile:
+            with tempfile.TemporaryDirectory() as d:
+                exe = profiled(b, Path(d))
+                vm_live_profile(card_vm(a.card, a.machine), exe, (game, "", "", modules), dat | lib, a.seconds, a.n,
+                                Path(a.out).with_suffix(".png"), () if a.pilot else ("Space",),
+                                images=() if a.pages else driver_images(b, a.card, exe), inside=tuple(a.at or ()),
+                                lined=b if a.lines else None, dlls=() if a.pages else (driver_dll(b, a.card),))
+            return 0
+        if a.capture:
+            vm_captured(card_vm(a.card, a.machine), b.dos, (game, "", "", modules), dat | lib, a.capture,
+                        Path(a.out))
+            return 0
+        vm_shown(card_vm(a.card, a.machine), b.dos, (game, "", "", modules), dat | lib, a.sound, live=True)
+        return 0
     if a.show:
         job, files, _ = jobs[(a.game or ["MEADOW16"])[0]]
         vm_shown(card_vm(a.card, a.machine), b.dos, job(a.seconds), files | libs[a.card], a.sound)
@@ -2086,14 +2275,20 @@ def cmd_games(a: argparse.Namespace) -> int:
             images = () if a.dosbox else driver_images(b, a.card, exe)
             for name in a.game or jobs:
                 job, files, _ = jobs[name]
-                runs = [job(0), job(a.seconds)] if name == "MOTHLITE" else [job(a.seconds), job(2 * a.seconds)]
+                first = name == "MOTHLITE" or a.first
+                # CHARLIE's pilot moves a tick a frame: timed, a faster build's window held later play
+                by_frames = name in ("CHARLIE", "TITLE")
+                span = a.frames if by_frames else a.seconds
+                run = (lambda n, job=job: job(0, n)) if by_frames else job
+                runs = [run(0), run(span)] if first else [run(span), run(2 * span)]
                 for how, lib in libs.items():
                     if a.dosbox:
                         print_frame_profile(f"{name} in {how} on DOSBox-X", exe, runs, a.cycles, files | lib, a.n,
                                             DOSBOX_VOODOO)
                     else:
                         print_vm_profile(f"{name} in {how}", card_vm(a.card, a.machine), exe, runs, files | lib, a.n,
-                                         [], None, True, images)
+                                         a.at or [], b if a.lines else None, True, images=images,
+                                         dlls=(driver_dll(b, a.card),))
         return 0
     vm = card_vm(a.card, a.machine)
     print(f"8 bits on 86Box ({vm}), frames a second")
@@ -2127,6 +2322,35 @@ def cmd_gfx(a: argparse.Namespace) -> int:
     return 0
 
 
+def without_draws(module: bytes) -> bytes:
+    """A module's draw.* and display.flip statements left out, a statement's continued lines (` _`) with it."""
+    out: list[bytes] = []
+    skipping = False
+    for row in module.split(b"\n"):
+        if not skipping and not row.lstrip().startswith((b"draw.", b"display.flip")):
+            out.append(row)
+            continue
+        skipping = row.rstrip().endswith(b" _")
+    return b"\n".join(out)
+
+
+PILOTED = (  # barkley/main.bas's lines, and what --pilot makes of each
+    (b"from barkley.flow.states import GoStage, ResetWorld, Tick\n",
+     b"from barkley.flow.states import GoStage, ResetWorld, StartGame, Tick\nfrom barkley.control.pilot import Pilot\n"),
+    (b"    StartIntro wd, g, cu()\n", b"    StartIntro wd, g, cu()\n    StartGame wd, g, p, lo(), pt()\n"),
+    (b"            Advance wd, g, p, k, lo(), pt(), cu()\n",
+     b"            Pilot wd.lv, wd.gr, wd.zn, wd.se, p, k, wd.pilot\n            Advance wd, g, p, k, lo(), pt(), cu()\n"),
+)
+
+
+def piloted(main: bytes) -> bytes:
+    """barkley/main.bas playing from the start, the pilot's keys each tick: the game's own loop, vsync and all."""
+    for old, new in PILOTED:
+        assert main.count(old) == 1, f"barkley/main.bas: {old!r} not found once"
+        main = main.replace(old, new)
+    return main
+
+
 def charlie_modules() -> dict[str, bytes]:
     """The game's package and the engine by the path each module sits at beside CHARLIE.BAS."""
     return {
@@ -2146,12 +2370,17 @@ def charlie_program() -> str:
     return head + "\n" + CHARLIE_IMPORTS + CHARLIE_SETUP + loops + "CLOSE #1\nEND\n"
 
 
-def charlie_frames(seconds: float) -> str:
-    """CHARLIE.BAS's Main swapped for its pilot playing for seconds, a tick, Render and Flip a frame: its frames a
-    second and frames printed."""
+def charlie_frames(seconds: float, frames: int = 0, title: bool = False) -> str:
+    """CHARLIE.BAS's Main swapped for its pilot playing for seconds, or frames when given, a tick, Render and Flip a
+    frame: its frames a second and frames printed. 0 seconds, no frame. title: the title screen instead, its own
+    pilot playing under it."""
     head = CHARLIE.read_text().split("\nMain wd\nend\n", 1)[0]
-    loop = (f"n = 0: t0 = TIMER\nDO\n    {CHARLIE_STEP}\n    Render wd, g, p, lo(), pt()\n    Flip\n    n = n + 1\n"
-            f"LOOP UNTIL TIMER - t0 >= {seconds}\nt0 = TIMER - t0\nCLOSE #1\nCloseScreen\nPRINT n / t0; n\nEND\n")
+    until = f"n < {frames}" if frames else f"TIMER - t0 < {seconds}"
+    step = "Tick wd, g, p, k, lo(), pt()" if title else CHARLIE_STEP
+    start = "ResetWorld wd, 0, g, p, lo(), pt()\n" if title else ""
+    loop = (f"{start}n = 0: t0 = TIMER\nDO WHILE {until}\n    {step}\n    Render wd, g, p, lo(), pt()\n"
+            "    Flip\n    n = n + 1\nLOOP\nt0 = TIMER - t0\nCLOSE #1\nCloseScreen\n"
+            "IF n THEN PRINT n / t0; n ELSE PRINT 0; 0\nEND\n")
     return head + "\n" + CHARLIE_IMPORTS + CHARLIE_SETUP + loop
 
 
@@ -2396,17 +2625,30 @@ def main() -> int:
     p.add_argument("--card", choices=list(CARD_DRIVERS), help="on --machine's VM with this 3D card")
     p.add_argument("--machine", choices=list(MACHINES), help="--card: 86Box's 486DX2-66, Pentium 100 (the default) "
                    "or Pentium Pro 200")
-    p.add_argument("--game", action="append", choices=("MEADOW", "MEADOW16", "PLASMA", "MOTHLITE", "CHARLIE"),
+    p.add_argument("--game", action="append", choices=("MEADOW", "MEADOW16", "PLASMA", "MOTHLITE", "CHARLIE", "TITLE"),
                    help="all when none")
     p.add_argument("--seconds", type=float, default=10, help="PLASMA's and CHARLIE's")
     p.add_argument("--set", action="append", metavar="NAME=VALUE", help="in DOS's environment")
     p.add_argument("--show", action="store_true", help="--card: --game's first (MEADOW16 when none), --seconds "
                    "long, in 86Box's own window")
     p.add_argument("--sound", action="store_true", help="--show: with a Sound Blaster 16")
+    p.add_argument("--play", action="store_true", help="--show: CHARLIE as shipped, played at the keyboard")
+    p.add_argument("--mute", action="store_true", help="--play: its music off, as M turns it")
+    p.add_argument("--pages", action="store_true", help="--play: drawn in pages, the card's driver left out")
+    p.add_argument("--novsync", action="store_true", help="--play: each frame shown at once, not at the refresh")
+    p.add_argument("--pilot", action="store_true", help="--play: playing from the start, the pilot's keys each tick")
+    p.add_argument("--capture", type=int, metavar="N", help="--play: headless instead, N screenshots a refresh apart")
+    p.add_argument("--out", default="capture", help="--capture: the directory the screenshots go to")
     p.add_argument("--profile", action="store_true", help="by function a frame, in pages and by the card")
     p.add_argument("--dosbox", action="store_true", help="--profile: on our DOSBox-X instead, its card a Voodoo 2")
+    p.add_argument("--first", action="store_true", help="--profile: play's first --seconds, its first frame's cost and "
+                   "all, not those after")
     p.add_argument("--cycles", type=int, default=25000, help="--dosbox: DOSBox's cycles a virtual ms")
     p.add_argument("-n", type=int, default=20, help="--profile: the functions shown")
+    p.add_argument("--at", action="append", metavar="FUNCTION", help="--profile: this function by offset too")
+    p.add_argument("--lines", action="store_true", help="--at: by source line instead")
+    p.add_argument("--frames", type=int, default=400, help="--profile: CHARLIE's, in place of --seconds")
+    p.add_argument("--nodraw", action="store_true", help="CHARLIE's and TITLE's draws and flips left out: the game alone")
     sub.add_parser("engine")
     a = ap.parse_args()
     return {
