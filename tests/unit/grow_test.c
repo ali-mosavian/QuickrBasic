@@ -1,5 +1,6 @@
 /* Buffers that grow on demand: util/heap, and the session's past their first bytes. */
 #include <stdio.h>
+#include <sys/mman.h>
 #include <sys/wait.h>
 #include <unistd.h>
 #include "boot.h"
@@ -97,6 +98,32 @@ TEST(heap_regions_low_and_high)
     CHECK(heap_extend(&h, low, 1000 + room));
     CHECK(heap_after(&h, low) == 0);
     CHECK(!heap_resize(&h, nullptr, 500)); /* full */
+}
+
+/* A block taken from the free blocks alone, the used ones' headers unread: each walked every
+   block, and on the Voodoo CHARLIE's 1,400 cost 43 K cycles a frame. The child dies reading one. */
+TEST(heap_takes_without_reading_used_blocks)
+{
+    const size_t page = (size_t)sysconf(_SC_PAGESIZE);
+    uint8_t *const mem = mmap(nullptr, 4 * page, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANON, -1, 0);
+    Heap h;
+    heap_init(&h);
+    heap_add(&h, mem, 4 * page);
+    CHECK(heap_resize(&h, nullptr, page - 16) == mem + 3 * page + 16); /* its header a page's start */
+    CHECK(heap_resize(&h, nullptr, page - 16) == mem + 2 * page + 16);
+    mprotect(mem + 3 * page, page, PROT_NONE);
+    const pid_t pid = fork();
+
+    if (!pid) {
+        void *const p = heap_resize(&h, nullptr, 100);
+        heap_free(&h, p);
+        _exit(p ? 0 : 1);
+    }
+
+    int status = 0;
+    waitpid(pid, &status, 0);
+    CHECK(WIFEXITED(status) && WEXITSTATUS(status) == 0);
+    munmap(mem, 4 * page);
 }
 
 /* The free bytes of every region, those under the limit alone; a block taken is not, its header
