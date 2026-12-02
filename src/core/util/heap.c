@@ -3,7 +3,8 @@
  *
  * # How it works
  * A region is blocks back to back, each a header (its bytes with the header's, in use or free)
- * and its payload. Free blocks join the free ones after them as a walk passes them; a block
+ * and its payload. Its free blocks are on a list, linked through their payloads: a block is found
+ * among them alone. Free blocks join the free ones after them as a walk passes them; a block
  * resized grows into the free ones after it before it moves.
  *
  * A new block goes to the top of the first region with room, heap_bottom's block's (the BASIC
@@ -19,32 +20,60 @@ typedef struct {
     bool used;
 } Block;
 
+/* A free block's neighbours on its region's list, in its payload. */
+typedef struct {
+    Block *prev, *next;
+} Links;
+
+static Links *links(Block *const b) { return (Links *)(b + 1); }
+
+static void listed(HeapRegion *const r, Block *const b)
+{
+    *links(b) = (Links){nullptr, r->free};
+
+    if (r->free)
+        links(r->free)->prev = b;
+
+    r->free = b;
+}
+
+static void unlisted(HeapRegion *const r, Block *const b)
+{
+    const Links l = *links(b);
+
+    if (l.prev)
+        links(l.prev)->next = l.next;
+    else
+        r->free = l.next;
+
+    if (l.next)
+        links(l.next)->prev = l.prev;
+}
+
 static size_t rounded(const size_t n) { return (n + ALIGN - 1) & ~(size_t)(ALIGN - 1); }
 
 static size_t needed(const size_t size) { return sizeof(Block) + rounded(size ? size : 1); }
 
 static Block *next(Block *const b) { return (Block *)((uint8_t *)b + b->size); }
 
-static const Block *next_of(const Block *const b)
-{
-    return (const Block *)((const uint8_t *)b + b->size);
-}
-
 /* b with the free blocks after it, in region r. */
-static void join(const HeapRegion *const r, Block *const b)
+static void join(HeapRegion *const r, Block *const b)
 {
-    for (Block *n = next(b); (uint8_t *)n < r->hi && !n->used; n = next(b))
+    for (Block *n = next(b); (uint8_t *)n < r->hi && !n->used; n = next(b)) {
+        unlisted(r, n);
         b->size += n->size;
+    }
 }
 
 /* b to size bytes, its rest a free block when one fits. */
-static void split(Block *const b, const size_t size)
+static void split(HeapRegion *const r, Block *const b, const size_t size)
 {
     if (b->size - size < sizeof(Block) + ALIGN)
         return;
 
     Block *const rest = (Block *)((uint8_t *)b + size);
     *rest = (Block){.size = b->size - (uint32_t)size};
+    listed(r, rest);
 
     b->size = (uint32_t)size;
 }
@@ -64,9 +93,11 @@ bool heap_add(Heap *const h, void *const mem, const size_t size)
     if (n < sizeof(Block) + ALIGN)
         return true;
 
-    h->region[h->n++] = (HeapRegion){.lo = lo, .hi = lo + n};
+    HeapRegion *const r = &h->region[h->n++];
+    *r = (HeapRegion){.lo = lo, .hi = lo + n};
 
     *(Block *)lo = (Block){.size = (uint32_t)n};
+    listed(r, (Block *)lo);
 
     return true;
 }
@@ -94,34 +125,32 @@ void heap_take_all(Heap *const h, const HeapSource *const s)
     s->give(held);
 }
 
-static const HeapRegion *region_of(const Heap *const h, const void *const p)
+static HeapRegion *region_of(const Heap *const h, const void *const p)
 {
     for (uint32_t i = 0; i < h->n; i++)
         if ((const uint8_t *)p > h->region[i].lo && (const uint8_t *)p < h->region[i].hi)
-            return &h->region[i];
+            return (HeapRegion *)&h->region[i]; /* heap_after reads alone */
 
     return nullptr;
 }
 
 /* need bytes at the top of region r's last free block with room; null none. */
-static void *take_high(const HeapRegion *const r, const size_t need)
+static void *take_high(HeapRegion *const r, const size_t need)
 {
     Block *found = nullptr;
 
-    for (Block *b = (Block *)r->lo; (uint8_t *)b < r->hi; b = next(b)) {
-        if (b->used)
-            continue;
-
+    for (Block *b = r->free; b; b = links(b)->next)
         join(r, b);
 
-        if (b->size >= need)
+    for (Block *b = r->free; b; b = links(b)->next)
+        if (b->size >= need && (!found || b > found))
             found = b;
-    }
 
     if (!found)
         return nullptr;
 
     if (found->size - need < sizeof(Block) + ALIGN) {
+        unlisted(r, found);
         found->used = true;
         return found + 1;
     }
@@ -133,7 +162,7 @@ static void *take_high(const HeapRegion *const r, const size_t need)
     return b + 1;
 }
 
-static void *take(const Heap *const h, const size_t need)
+static void *take(Heap *const h, const size_t need)
 {
     for (uint32_t i = 0; i < h->n; i++) {
         void *const p = i == h->grow ? nullptr : take_high(&h->region[i], need);
@@ -147,18 +176,18 @@ static void *take(const Heap *const h, const size_t need)
 
 bool heap_extend(Heap *const h, void *const p, const size_t size)
 {
-    const HeapRegion *const r = region_of(h, p);
+    HeapRegion *const r = region_of(h, p);
     Block *const b = (Block *)p - 1;
     const uint32_t had = b->size;
     const size_t need = needed(size);
     join(r, b);
 
     if (b->size >= need) {
-        split(b, need);
+        split(r, b, need);
         return true;
     }
 
-    split(b, had);
+    split(r, b, had);
     return false;
 }
 
@@ -176,6 +205,7 @@ void *heap_resize(Heap *const h, void *const p, const size_t size)
         Block *const b = (Block *)p - 1;
         memcpy(q, p, b->size - sizeof(Block));
         b->used = false;
+        listed(region_of(h, p), b);
     }
 
     return q;
@@ -183,8 +213,12 @@ void *heap_resize(Heap *const h, void *const p, const size_t size)
 
 void heap_free(Heap *const h, void *const p)
 {
-    if (p)
-        ((Block *)p - 1)->used = false;
+    if (!p)
+        return;
+
+    Block *const b = (Block *)p - 1;
+    b->used = false;
+    listed(region_of(h, p), b);
 }
 
 void *heap_bottom(Heap *const h, const size_t size)
@@ -193,25 +227,23 @@ void *heap_bottom(Heap *const h, const size_t size)
     Block *best = nullptr;
 
     for (uint32_t i = 0; i < h->n; i++) {
-        const HeapRegion *const r = &h->region[i];
+        HeapRegion *const r = &h->region[i];
 
-        for (Block *b = (Block *)r->lo; (uint8_t *)b < r->hi; b = next(b)) {
-            if (b->used)
-                continue;
-
+        for (Block *b = r->free; b; b = links(b)->next)
             join(r, b);
 
+        for (Block *b = r->free; b; b = links(b)->next)
             if (b->size >= need && (!best || b->size > best->size)) {
                 best = b;
                 h->grow = i;
             }
-        }
     }
 
     if (!best)
         return nullptr;
 
-    split(best, need);
+    unlisted(&h->region[h->grow], best);
+    split(&h->region[h->grow], best, need);
     best->used = true;
     return best + 1;
 }
@@ -225,9 +257,9 @@ size_t heap_left(const Heap *const h, const void *const below)
         const uintptr_t end =
             (uintptr_t)r->hi < (uintptr_t)below ? (uintptr_t)r->hi : (uintptr_t)below;
 
-        for (const Block *b = (const Block *)r->lo; (uintptr_t)b < end; b = next_of(b)) {
-            const size_t to = end - (uintptr_t)b;
-            n += b->used ? 0 : b->size < to ? b->size : to;
+        for (Block *b = r->free; b; b = links(b)->next) {
+            const size_t to = (uintptr_t)b < end ? end - (uintptr_t)b : 0;
+            n += b->size < to ? b->size : to;
         }
     }
 

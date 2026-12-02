@@ -8,6 +8,7 @@ enum { HEAP_REGIONS = 16 };
 
 typedef struct {
     uint8_t *lo, *hi; /* its blocks, packed */
+    void *free;       /* its free blocks' list (heap.c) */
 } HeapRegion;
 
 typedef struct {

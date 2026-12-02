@@ -20,8 +20,8 @@
 #define ACCEL_CALL QX_CALL
 
 /* ABI 2 adds indexed textures and their palette; 3, write combining; 4, polygons; 5, a palette's
-   entries set in part; 6, a corner's reach; 7, a texture's levels. */
-enum { ACCEL_ABI = 7 };
+   entries set in part; 6, a corner's reach; 7, a texture's levels; 10, the retrace waited for. */
+enum { ACCEL_ABI = 10 };
 
 /* A card's PCI ID as accel_ids holds it. */
 #define ACCEL_ID(vendor, device) ((uint32_t)(vendor) << 16 | (uint32_t)(device))
@@ -163,20 +163,22 @@ typedef struct {
     /* The screen's pixels drawn shown, at the display's retrace with vsync; the draws after go into
        the next frame's, whose pixels are undefined. */
     void(ACCEL_CALL *show)(bool vsync);
-    /* The next frame's pixels made the shown one's. */
-    void(ACCEL_CALL *carry)(void);
+    /* The next frame's pixels in n rectangles from r made the shown one's. */
+    void(ACCEL_CALL *carry)(const AccelRect *r, uint32_t n);
     /* Pixels r of target slot, as drawn so far, into out: bytes R, G, B and A each, rows top
        first; A 255 where the target holds none. */
     void(ACCEL_CALL *read)(uint32_t slot, AccelRect r, uint8_t *out);
-    /* The aimed target's clip filled, as the card fills fastest: its colour argb, its depth 0,
-       far, as what has them. */
-    void(ACCEL_CALL *clear)(uint32_t argb, uint8_t what);
+    /* Pixels r of the aimed target, within its clip, filled as the card fills fastest: their colour
+       argb, their depth 0, far, as what has them. */
+    void(ACCEL_CALL *clear)(AccelRect r, uint32_t argb, uint8_t what);
     /* Texture slot made w by h with levels, as texture, a byte a texel: drawn as the palette's
        colour for its index. False, no room. */
     bool(ACCEL_CALL *indexed)(uint32_t slot, uint16_t w, uint16_t h, uint8_t levels);
     /* Of the 256 colours, &HRRGGBB, an indexed texel draws as, n from first set from colours',
        the others kept. */
     void(ACCEL_CALL *palette)(const uint32_t *colours, uint32_t first, uint32_t n);
+    /* Returns once the display's next vertical retrace begins. */
+    void(ACCEL_CALL *retrace)(void);
 } AccelDriver;
 
 typedef const AccelDriver *ACCEL_CALL AccelInit(const AccelHost *host);

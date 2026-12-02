@@ -102,6 +102,7 @@ static void uploaded(
    is drawn. */
 static void shown(Tdfx *const c, const bool vsync)
 {
+    c->front_read = false;
     cmdfifo_waited(&queue);
     tdfx_put(c, SST_SWAP, vsync);
     cmdfifo_marked(&queue);
@@ -109,9 +110,9 @@ static void shown(Tdfx *const c, const bool vsync)
 
 /* As the Voodoo Graphics carries; by the frame buffer's window, the card idle after: its writes
    go by the PCI FIFO, not the command FIFO the draws after them do. */
-static void carried(Tdfx *const c)
+static void carried(Tdfx *const c, const AccelRect r)
 {
-    sst_carried(c);
+    sst_carried(c, r);
 
     if (!c->blits)
         tdfx_idle(c);

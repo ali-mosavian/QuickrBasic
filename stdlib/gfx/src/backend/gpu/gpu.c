@@ -68,6 +68,13 @@ static const uint8_t *texels(
     *pitch = (uint32_t)px->w * (index ? 1 : RGBA);
     uint8_t *const out = list_keep(l, *pitch * (uint32_t)px->h);
 
+    /* indices as they are: a row copied */
+    for (int32_t y = 0; out && index && !direct && y < px->h; y++)
+        mem_copy(out + y * *pitch, px->p + y * px->pitch, *pitch);
+
+    if (index && !direct)
+        return out;
+
     for (int32_t y = 0; out && y < px->h; y++)
         for (int32_t x = 0; x < px->w; x++) {
             uint8_t *const o = out + y * *pitch + x * (index ? 1 : RGBA);
@@ -336,6 +343,7 @@ static bool textured(Gpu *const g, const Source *const p, const uint32_t ask, Gp
 
     e->version = p->version;
     e->drawn = e->drawn || into;
+    e->fresh_bottom = into ? e->fresh_top : e->fresh_bottom;
 
     *out = (GpuSource){
         id,

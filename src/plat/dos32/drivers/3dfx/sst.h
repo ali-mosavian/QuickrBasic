@@ -88,7 +88,7 @@ extern const TdfxChip sst_chip;
 uint32_t sst_based(const Tdfx *c, uint32_t at);
 uint32_t sst_drawn_in(Tdfx *c, uint32_t buffer);
 volatile uint8_t *sst_pixels(Tdfx *c, uint32_t buffer);
-void sst_carried(Tdfx *c);
+void sst_carried(Tdfx *c, AccelRect r);
 void sst_paletted(Tdfx *c);
 /* Whether the Voodoo 2's blitter copies between the colour buffers, tried on two pixels of each:
    DOSBox-X's has none. Once the mode is laid out. */

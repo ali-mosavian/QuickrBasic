@@ -91,7 +91,6 @@ enum : uint32_t {
     COLOUR_STRIDE = 0x1F0,
     AUX_AT = 0x1F4,
     AUX_STRIDE = 0x1F8,
-    OUTSIDE = 1u << 6, /* status: not in the vertical retrace */
     BASE = 0xFFFFF0,
     /* 2D registers, PKT1's from TWO_D: clip0Min, clip0Max, dstBaseAddr and dstFormat;
        srcBaseAddr and commandExtra; srcFormat, srcSize and srcXY; dstSize, dstXY and command.
@@ -170,16 +169,10 @@ static bool laid_out(Tdfx *const c, const AccelMode *const m, const uint32_t byt
 /* The time the next vertical retrace began to *at: false, none came. */
 static bool retraced(const Tdfx *const c, uint64_t *const at)
 {
-    const AccelHost *const host = c->host;
-    const uint64_t until = host->clock_us() + TDFX_WAIT_US;
+    const bool came = tdfx_retraced(c);
 
-    while (!(tdfx_get(c, SST_STATUS) & OUTSIDE) && host->clock_us() < until)
-        ;
-    while (tdfx_get(c, SST_STATUS) & OUTSIDE && host->clock_us() < until)
-        ;
-
-    *at = host->clock_us();
-    return *at < until;
+    *at = c->host->clock_us();
+    return came;
 }
 
 /* The refresh in millihertz: 0, unknown. */
@@ -357,11 +350,11 @@ static void overlaid(Tdfx *const c, const AccelMode *const m, const uint32_t sca
 }
 
 /* By the 2D engine, behind the swap in the command FIFO. */
-static void carried(Tdfx *const c)
+static void carried(Tdfx *const c, const AccelRect r)
 {
     const uint32_t format = c->lfb_row | SIXTEEN_BITS;
-    const uint32_t at = (uint32_t)c->top << Y_AT | c->left;
-    const uint32_t size = (uint32_t)c->h << Y_AT | c->w;
+    const uint32_t at = (c->top + (uint32_t)r.y) << Y_AT | (c->left + (uint32_t)r.x);
+    const uint32_t size = (uint32_t)r.h << Y_AT | (uint32_t)r.w;
     const uint32_t clip[] = {0, CLIP_MOST, h3.at[c->shown ^ 1], format};
     const uint32_t source[] = {h3.at[c->shown], 0};
     const uint32_t from[] = {format, size, at};

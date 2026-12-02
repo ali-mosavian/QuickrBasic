@@ -4,7 +4,8 @@ defint A-Z
 option explicit
 
 from engine.datafile import OpenData, Word
-from engine.video import Flop, Mirror, NewPic, PicText, ReadZones
+from engine.video import Flop, Loaded, LoadDone, Loading, LoadPart
+from engine.video import Mirror, NewPic, PicText, ReadZones
 from engine.video import Reuse, Seal, SkipPic, Store, Unpack
 from barkley.model.images import IGLYPH, IHUD, ITILT, NGLYPH
 from barkley.model.game import Tones
@@ -49,6 +50,7 @@ end sub
 ' A group of CHARLIE.DAT's pictures, from where the file is,
 ' to the store: their count, then each and its mirror. A
 ' picture's colour 0 is clear, so its mask is passed over.
+' Each counted on the loading bar.
 private sub ReadPics (art as Store)
     dim n as integer, i as integer, k as integer
     dim masked as integer, k2 as integer
@@ -64,19 +66,27 @@ private sub ReadPics (art as Store)
         Unpack art, k
         if masked then SkipPic art
         if k2 >= 0 then Mirror art, k, k2
+        Loaded art, i, n
     next
 end sub
 
 ' Zone z's own pictures in the store, where the last zone's
-' were.
+' were: a load of its own, its bar shown, unless part of one.
 sub LoadZoneArt (art as Store, z as integer)
+    dim alone as integer
+
     if art.zone = z + 1 then exit sub
+
+    alone = Loading%(art) = 0
+    if alone then LoadPart art, 1
 
     Reuse art, z
     OpenData art.dat
     seek #art.dat.num, art.dat_at(z)
     ReadPics art
     close #art.dat.num
+
+    if alone then LoadDone art
 end sub
 
 ' The HUD's characters, each 9 by 9 over a shadow: yellow,

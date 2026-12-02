@@ -516,6 +516,7 @@ uint32_t sst_drawn_in(Tdfx *const c, const uint32_t buffer) { return side_of(c, 
 volatile uint8_t *sst_pixels(Tdfx *const c, const uint32_t buffer)
 {
     tdfx_put(c, SST_LFB_MODE, side_of(c, buffer) << LFB_READ);
+    c->front_read = false;
     return c->lfb;
 }
 
@@ -531,6 +532,8 @@ static void copied(
 {
     const bool depth = buffer == TDFX_DEPTH;
     const uint32_t w = (uint32_t)r.w;
+
+    c->front_read = false;
 
     if (back) {
         tdfx_put(c, SST_LFB_MODE, depth ? LFB_DEPTH_PAIRS : side_of(c, buffer) << LFB_WRITE);
@@ -571,6 +574,7 @@ static void wait_swaps(const Tdfx *const c)
 
 static void shown(Tdfx *const c, const bool vsync)
 {
+    c->front_read = false;
     wait_swaps(c);
     tdfx_put(c, SST_SWAP, vsync);
 }
@@ -600,6 +604,7 @@ static void blitted(
 
 bool sst_blits(Tdfx *const c)
 {
+    c->front_read = false;
     tdfx_put(c, SST_LFB_MODE, FRONT << LFB_WRITE);
     stored(c, c->lfb, MARK);
     tdfx_put(c, SST_LFB_MODE, BACK << LFB_READ | BACK << LFB_WRITE);
@@ -609,19 +614,25 @@ bool sst_blits(Tdfx *const c)
     return *(const volatile uint32_t *)c->lfb == MARK;
 }
 
-/* By the blitter; else through the frame buffer's window, pixel by pixel. */
-void sst_carried(Tdfx *const c)
+/* By the blitter; else through the frame buffer's window, a pair of pixels at a time: the card
+   idle once a frame, as nothing draws into the shown buffer. */
+void sst_carried(Tdfx *const c, const AccelRect r)
 {
+    const uint32_t left = c->left + (uint32_t)r.x, top = c->top + (uint32_t)r.y;
+
     if (c->blits) {
-        blitted(c, c->left, c->top, c->w, c->h);
+        blitted(c, left, top, (uint32_t)r.w, (uint32_t)r.h);
         return;
     }
 
-    tdfx_put(c, SST_LFB_MODE, FRONT << LFB_READ | BACK << LFB_WRITE);
-    tdfx_idle(c);
+    if (!c->front_read) {
+        tdfx_put(c, SST_LFB_MODE, FRONT << LFB_READ | BACK << LFB_WRITE);
+        tdfx_idle(c);
+        c->front_read = true;
+    }
 
-    for (uint32_t y = c->top; y < c->top + c->h; y++)
-        for (uint32_t x = c->left & ~1u; x < c->left + c->w; x += 2) {
+    for (uint32_t y = top; y < top + (uint32_t)r.h; y++)
+        for (uint32_t x = left & ~1u; x < left + (uint32_t)r.w; x += 2) {
             volatile uint8_t *const at = c->lfb + y * LFB_ROW + (x << PIXEL_AT);
             stored(c, at, *(const volatile uint32_t *)at);
         }

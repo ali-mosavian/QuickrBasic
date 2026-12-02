@@ -2,7 +2,9 @@
 defint A-Z
 option explicit
 
-from engine.video import AllotStore, CloseScreen, Flip, OpenScreen
+from engine.video import AllotStore, CloseScreen, CountFrame
+from engine.video import DrawRate, Flip, LoadDone, LoadPart
+from engine.video import OpenScreen
 from engine.input import Poll
 from engine.clock import Clock, Elapsed, Pace, Steps, STEPT
 from engine.audio import AllotDeck, FeedSong, PickSong
@@ -16,7 +18,7 @@ from barkley.model.images import NIMG
 from barkley.model.level import ZONES
 from barkley.assets.store import BuildArt
 from barkley.assets.tunes import LoadSongs, SongFor, Sudden
-from barkley.assets.palette import AllotTones
+from barkley.assets.palette import AllotTones, CWHITE
 from barkley.world.terrain.ground import LoadTables
 from barkley.world.level import AllotGround, AllotLevel
 from barkley.stage.scene import Render
@@ -24,6 +26,13 @@ from barkley.control.keys import ReadPad
 from barkley.flow.save import LoadSave
 from barkley.flow.intro import IntroDraw, IntroOver, StartIntro
 from barkley.flow.states import GoStage, ResetWorld, Tick
+
+' The start's load in parts, each its share of the bar: as
+' timed on a 486, the pictures every zone shows (10 s), the
+' intro's zone's (9 s), then the tunes and the save.
+const PART_ART = .51
+const PART_ZONE = .47
+const PART_REST = .02
 
 ' Set up, then read input, step in fixed ticks and draw,
 ' till Esc on the title.
@@ -49,12 +58,17 @@ sub Main (wd as World)
     dim now as single, last as single, c as Clock, n as integer
 
     OpenScreen wd.art
+    wd.art.bar.ink = CWHITE
+    LoadPart wd.art, PART_ART
     LoadTables wd.lv
     BuildArt wd.art, wd.tn
     LoadKinds wd.kinds, wd.dat
+    LoadPart wd.art, PART_ZONE
     StartIntro wd, g, cu()
+    LoadPart wd.art, PART_REST
     LoadSongs wd.mu
     LoadSave wd.se
+    LoadDone wd.art
 
     last = timer
     c.span = STEPT
@@ -90,6 +104,8 @@ sub Main (wd as World)
             Render wd, g, p, lo(), pt()
         end if
 
+        CountFrame wd.art
+        DrawRate wd.art, CWHITE
         Flip
     loop until g.quitting
 

@@ -88,6 +88,22 @@ static void wait_idle(const Tdfx *const c)
         calm = *c->status & c->chip->busy ? 0 : calm + 1;
 }
 
+[[gnu::noinline]]
+static bool wait_retrace(const Tdfx *const c)
+{
+    TdfxWait w = tdfx_wait(c->host);
+    bool waiting = true;
+
+    while (waiting && !(tdfx_get(c, SST_STATUS) & SST_OUTSIDE))
+        waiting = tdfx_waiting(&w);
+    while (waiting && tdfx_get(c, SST_STATUS) & SST_OUTSIDE)
+        waiting = tdfx_waiting(&w);
+
+    return waiting;
+}
+
+bool tdfx_retraced(const Tdfx *const c) { return wait_retrace(c); }
+
 void tdfx_idle(Tdfx *const c)
 {
     tdfx_put(c, SST_NOP, 0);
@@ -215,6 +231,7 @@ static void sent(Tdfx *const c)
     }
 
     c->way = &c->ways[0];
+    c->unsent = false;
 
     held_put(c, TDFX_HELD_CLIP_X, x0 << 16 | (x0 + (uint32_t)c->clip.w));
     held_put(c, TDFX_HELD_CLIP_Y, y0 << 16 | (y0 + (uint32_t)c->clip.h));
@@ -275,11 +292,14 @@ void tdfx_cleared(
     held_put(c, TDFX_HELD_CLIP_X, (uint32_t)r.x << 16 | (uint32_t)(r.x + r.w));
     held_put(c, TDFX_HELD_CLIP_Y, (uint32_t)r.y << 16 | (uint32_t)(r.y + r.h));
     tdfx_put(c, SST_COLOUR1, argb);
-    tdfx_put(c, SST_ZA_COLOUR, 0);
+
+    if (what & ACCEL_CLEAR_DEPTH)
+        tdfx_put(c, SST_ZA_COLOUR, 0);
+
     held_put(c, TDFX_HELD_FBZ, SST_CLIPPED | draw << SST_DRAW_BUFFER | writes);
     tdfx_put(c, SST_FASTFILL, 0);
     c->draw = c->chip->drawn_in(c, c->buffer);
-    sent(c);
+    c->unsent = true; /* a run of fills sends the state once, at the next draw */
 }
 
 /* A pixel of 565 as bytes R, G, B and A. */
@@ -738,6 +758,9 @@ static void ACCEL_CALL drawn(const AccelVertex *v, const uint8_t *const sides, c
 
     lent_aimed(c);
 
+    if (c->unsent)
+        sent(c);
+
     if (c->repaletted) {
         c->repaletted = false;
         c->chip->paletted(c);
@@ -768,10 +791,12 @@ static void ACCEL_CALL shown(const bool vsync)
     }
 }
 
-static void ACCEL_CALL carried(void)
+static void ACCEL_CALL carried(const AccelRect *const r, const uint32_t n)
 {
     returned(&card, true);
-    card.chip->carry(&card);
+
+    for (uint32_t i = 0; i < n; i++)
+        card.chip->carry(&card, r[i]);
 }
 
 /* Index 0's colour, its dropped bits unlike every other colour's: the chroma key's. */
@@ -840,17 +865,16 @@ paletted(const uint32_t *const colours, const uint32_t first, const uint32_t n)
         tdfx_put(c, SST_CHROMA_KEY, key);
 }
 
-static void ACCEL_CALL filled(const uint32_t argb, const uint8_t what)
+static void ACCEL_CALL filled(const AccelRect r, const uint32_t argb, const uint8_t what)
 {
     Tdfx *const c = &card;
-    const AccelRect clip = c->clip;
 
     lent_aimed(c);
 
     tdfx_cleared(
         c,
         c->buffer,
-        (AccelRect){clip.x + (int32_t)c->ox, clip.y + (int32_t)c->oy, clip.w, clip.h},
+        (AccelRect){r.x + (int32_t)c->ox, r.y + (int32_t)c->oy, r.w, r.h},
         argb,
         what
     );
@@ -900,6 +924,8 @@ static void ACCEL_CALL read_back(const uint32_t slot, const AccelRect r, uint8_t
     }
 }
 
+static void ACCEL_CALL retraced(void) { tdfx_retraced(&card); }
+
 static AccelDriver table = {
     .size = sizeof(AccelDriver),
     .abi = ACCEL_ABI,
@@ -919,6 +945,7 @@ static AccelDriver table = {
     .clear = filled,
     .indexed = indexed,
     .palette = paletted,
+    .retrace = retraced,
 };
 
 const AccelDriver *tdfx_driver(const AccelHost *const host, const TdfxFamily *const f)

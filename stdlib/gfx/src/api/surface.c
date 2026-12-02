@@ -293,7 +293,7 @@ static Pixels region(
     if (pixels && !gx_array(pixels, 1, (uint32_t)(w * h) * px_bytes(s->format)))
         return (Pixels){};
 
-    if (!g->backend->sync(g, (uint32_t)s_))
+    if (!g->backend->sync(g, (uint32_t)s_, y, y + h))
         return (Pixels){};
 
     if (writes)

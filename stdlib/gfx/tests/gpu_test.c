@@ -18,6 +18,8 @@ static GpuVertex vertices[MOST_VERTICES];
 static GpuDisc discs[MOST_VERTICES];
 static float uniforms[4]; /* the last UNIFORMS' */
 static uint8_t pixels[MOST_PIXELS * 4];
+/* The rows the last read asked for. */
+static int32_t read_rows[2];
 static QxShader language; /* the one the host takes */
 static bool down;         /* its clip space's y runs down */
 static uint8_t offered;   /* the languages the last screen asked for */
@@ -93,8 +95,10 @@ static void QX_CALL fake_read(
     uint8_t *const out
 )
 {
-    (void)texture, (void)x, (void)y;
-    memcpy(out, pixels, (size_t)(w * h * 4));
+    (void)texture;
+    memcpy(out, pixels + (size_t)(y * w + x) * 4, (size_t)(w * h * 4));
+    read_rows[0] = y;
+    read_rows[1] = y + h;
 }
 
 #define GPU_CALL(name, ...) CALL_ON(&fake, name __VA_OPT__(, ) __VA_ARGS__)
@@ -873,6 +877,34 @@ TEST(gfx_gpu_reads_back_a_draw_after_a_read)
     memcpy(pixels, (const uint8_t[]){0x65, 0x43, 0x21, 0xFF}, 4);
     CHECK(GPU_CALL("surface.point", I(SURF_SCREEN), I(0), I(0)).result.i == 0x654321);
     CHECK(plays == 2);
+}
+
+/* A read reads back its rows alone, once till the next draw. All of the root was read back:
+   MOTHLITE's 16 rows of the lake cost the whole screen, through the card's bus, a frame. */
+TEST(gfx_gpu_reads_back_the_rows_read)
+{
+    screen(S, 2, 4, 32);
+    GPU_CALL("draw.pset", I(SURF_SCREEN), F(0), F(0), I(0x123456));
+    memcpy(pixels + 2 * 2 * 4, (const uint8_t[]){0x65, 0x43, 0x21, 0xFF}, 4);
+
+    CHECK(GPU_CALL("surface.point", I(SURF_SCREEN), I(0), I(2)).result.i == 0x654321);
+    CHECK(read_rows[0] == 2 && read_rows[1] == 3);
+    CHECK(GPU_CALL("surface.point", I(SURF_SCREEN), I(1), I(2)).result.i == 0);
+    CHECK(plays == 1);
+}
+
+/* Rows the CPU wrote, not yet sent, are not read back over: the GPU's are older. */
+TEST(gfx_gpu_keeps_the_rows_the_cpu_wrote)
+{
+    screen(S, 2, 2, 32);
+    GPU_CALL("draw.pset", I(SURF_SCREEN), F(0), F(0), I(0x123456));
+
+    uint8_t in[8] = {0x77, 0x77, 0x77, 0xFF, 0x77, 0x77, 0x77, 0xFF};
+    QxArray a = gfx_array(in, 8, 1);
+
+    CHECK(!GPU_CALL("surface.write", I(SURF_SCREEN), I(0), I(1), I(2), I(1), ARRAY(&a)).error);
+    CHECK(GPU_CALL("surface.point", I(SURF_SCREEN), I(0), I(0)).result.i == 0);
+    CHECK(GPU_CALL("surface.point", I(SURF_SCREEN), I(0), I(1)).result.i == 0x777777);
 }
 
 /* Root h's depth texture's id. */

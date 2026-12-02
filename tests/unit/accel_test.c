@@ -1,6 +1,7 @@
 /* plat/dos32/accel/file.c: a driver file's IDs read, as the loader reads one for each card. */
 #include "plat/dos32/accel/accel.h"
 #include "plat/dos32/accel/cut.h"
+#include "plat/dos32/accel/owed.h"
 #include "qx/qxlist.h"
 #include <stddef.h>
 #include "dll.h"
@@ -131,6 +132,45 @@ TEST(accel_cut_meets_a_seam_where_the_texels_do)
     CHECK(met);
 }
 
+/* A sprite across a seam, mirrored: a quad each tile, its sides at the seam, each texel where the
+   whole's was. Clipped as two triangles, MOTHLITE's 320-wide pictures cost a 486 a million cycles
+   a frame. */
+TEST(accel_cut_splits_a_sprite_at_the_seams)
+{
+    const CutGrid g = {.tile_w = 256, .tile_h = 256, .across = 2, .down = 1};
+    const AccelVertex v[4] = {
+        {10, 5, 0, 1, 320, 0, 0xFFFFFFFF},
+        {330, 5, 0, 1, 0, 0, 0xFFFFFFFF},
+        {330, 25, 0, 1, 0, 20, 0xFFFFFFFF},
+        {10, 25, 0, 1, 320, 20, 0xFFFFFFFF},
+    };
+
+    cut = (typeof(cut)){};
+
+    CHECK(cut_rect(&g, v, collected, nullptr));
+    CHECK(cut.n == 2 && cut.corners[0] == 4 && cut.corners[1] == 4);
+    CHECK(cut.column[0] == 0 && cut.column[1] == 1);
+
+    /* tile 0 from x 74 to 330, its s 330 - x; tile 1 from 10 to 74, its s 74 - x; t as y - 5 */
+    const float from[] = {74, 10}, to[] = {330, 74}, at[] = {330, 74};
+
+    for (uint32_t k = 0; k < cut.n; k++) {
+        const AccelVertex *const c = cut.v[k];
+        const float turn =
+            (c[1].x - c[0].x) * (c[2].y - c[0].y) - (c[1].y - c[0].y) * (c[2].x - c[0].x);
+
+        CHECK(turn > 0); /* turned as v */
+
+        for (uint32_t i = 0; i < 4; i++) {
+            CHECK(near(c[i].x, from[k]) || near(c[i].x, to[k]));
+            CHECK(near(c[i].s, at[k] - c[i].x) && near(c[i].t, c[i].y - 5));
+        }
+    }
+
+    const AccelVertex skewed[4] = {v[0], v[1], v[2], {12, 25, 0, 1, 320, 20, 0xFFFFFFFF}};
+    CHECK(!cut_rect(&g, skewed, collected, nullptr));
+}
+
 /* A wrap of texels 4 to 12 across s 4 to 28: three periods, each moved into the first. */
 TEST(accel_cut_moves_each_period_of_a_wrap_into_the_first)
 {
@@ -212,6 +252,10 @@ static struct {
     uint32_t filled;        /* the last clear's colour */
     uint8_t what;           /* and what it cleared */
     float past, area; /* the furthest a corner lay past the screen's sides; the polygons' area */
+    uint32_t carried; /* pixels carried */
+    AccelRect clip;     /* the last aim's */
+    AccelRect fills[4]; /* each clear's pixels */
+    uint32_t nfills;
 } fake;
 
 static void called(const char c)
@@ -305,7 +349,8 @@ static void ACCEL_CALL fake_drop(uint32_t slot)
 
 static void ACCEL_CALL fake_aim(uint32_t slot, AccelRect clip)
 {
-    (void)slot, (void)clip, called('A');
+    (void)slot, called('A');
+    fake.clip = clip;
 }
 
 static void ACCEL_CALL fake_state(const AccelState *s)
@@ -332,6 +377,8 @@ static void ACCEL_CALL fake_palette(const uint32_t *colours, uint32_t first, uin
     memcpy(fake.palette + first, colours + first, n * sizeof *colours);
     fake.entries += n;
 }
+
+static void ACCEL_CALL fake_retrace(void) { called('Y'); }
 
 static void ACCEL_CALL fake_fans(const AccelVertex *v, const uint8_t *sides, uint32_t n)
 {
@@ -366,7 +413,13 @@ static void ACCEL_CALL fake_fans(const AccelVertex *v, const uint8_t *sides, uin
 
 static void ACCEL_CALL fake_show(bool vsync) { (void)vsync, called('W'); }
 
-static void ACCEL_CALL fake_carry(void) { called('C'); }
+static void ACCEL_CALL fake_carry(const AccelRect *const r, const uint32_t n)
+{
+    for (uint32_t i = 0; i < n; i++)
+        fake.carried += (uint32_t)(r[i].w * r[i].h);
+
+    called('C');
+}
 
 static void ACCEL_CALL fake_read(uint32_t slot, AccelRect r, uint8_t *out)
 {
@@ -375,11 +428,14 @@ static void ACCEL_CALL fake_read(uint32_t slot, AccelRect r, uint8_t *out)
     memset(out, 0x42, (size_t)r.w * r.h * 4);
 }
 
-static void ACCEL_CALL fake_clear(uint32_t argb, uint8_t what)
+static void ACCEL_CALL fake_clear(AccelRect r, uint32_t argb, uint8_t what)
 {
     called('L');
     fake.filled = argb;
     fake.what = what;
+
+    if (fake.nfills < 4)
+        fake.fills[fake.nfills++] = r;
 }
 
 static const AccelDriver FAKE = {
@@ -402,6 +458,7 @@ static const AccelDriver FAKE = {
     .clear = fake_clear,
     .indexed = fake_indexed,
     .palette = fake_palette,
+    .retrace = fake_retrace,
 };
 
 /* A vertex as the FIXED pipeline's attributes find it. */
@@ -532,6 +589,23 @@ static void box(
     box_at(pipe, texture, x0, y0, x1, y1, u0, u1, 255, 255);
 }
 
+/* A solid red quad as box's, its third corner a pixel further right: not along the axes. */
+static void slanted(const uint32_t pipe, const float x0, const float y0, const float x1, const float y1)
+{
+    const uint32_t at = list.nv, first = list.ni;
+    const float xs[] = {x0, x1, x1 + 1, x0}, ys[] = {y0, y0, y1, y1};
+
+    const uint32_t corners[] = {0, 1, 2, 0, 2, 3};
+
+    for (uint32_t i = 0; i < 4; i++)
+        list.v[list.nv++] = (Vertex){xs[i], ys[i], 0, 1, 0, 0, .r = 255, .a = 255};
+
+    for (uint32_t i = 0; i < 6; i++)
+        list.index[list.ni++] = at + corners[i];
+
+    PUT(QX_LIST_DRAW, pipe, VERTICES, INDICES, first, 6, 255, 0);
+}
+
 /* The list ended: its buffers, a pass into into before its draws, shown when show. */
 static bool played(const uint32_t into, const uint32_t draws_from, const bool show)
 {
@@ -613,9 +687,9 @@ TEST(accel_player_sends_a_quads_two_triangles_as_one_polygon)
 
     const uint32_t from = list.n;
 
-    box_at(SOLID, 0, 2, 4, 10, 12, 0, 0, 5, 255);
+    slanted(SOLID, 2, 4, 10, 12); /* not along the axes: not a fill */
     CHECK(played(SHOWN, from, true) && calls_of('V') == 1 && fake.sides == 4);
-    CHECK(fake.last[1].x == 10 && fake.last[1].y == 12);
+    CHECK(fake.last[1].x == 11 && fake.last[1].y == 12);
     CHECK(fake.last[2].x == 2 && fake.last[2].y == 12);
     accel_close();
 }
@@ -654,7 +728,7 @@ TEST(accel_player_cuts_a_polygon_to_the_cards_reach)
 
     const uint32_t from = list.n;
 
-    box(SOLID, 0, 0, 0, 50000, 10, 0, 0);
+    slanted(SOLID, 0, 0, 50000, 10); /* not a fill, its slant past the reach */
     box(TEXTURED, ART, 0, 20, 10, 50000, 0, 16);
     CHECK(played(SHOWN, from, true));
     CHECK(fake.past <= REACH);
@@ -816,7 +890,7 @@ TEST(accel_player_carries_a_frame_only_when_not_drawn_over)
     const uint32_t from = list.n;
 
     box(SOLID, 0, 0, 0, 8, 8, 0, 0);
-    CHECK(played(SHOWN, from, true) && calls_of('C') == 0 && calls_of('V') == 1);
+    CHECK(played(SHOWN, from, true) && calls_of('C') == 0 && calls_of('L') == 1);
 
     list.n = list.nv = list.ni = 0;
     box(SOLID, 0, 0, 0, 8, 8, 0, 0);
@@ -825,6 +899,113 @@ TEST(accel_player_carries_a_frame_only_when_not_drawn_over)
     list.n = list.nv = list.ni = 0;
     box(SOLID, 0, 0, 0, SCREEN_W, SCREEN_H, 0, 0);
     CHECK(played(SHOWN, 0, true) && calls_of('C') == 1);
+    accel_close();
+}
+
+/* Opaque draws that cover the frame together carry nothing, where they meet in a cell too. Only a
+   first draw covering all of it counted: CHARLIE's backdrop, two pastes side by side, carried the
+   whole frame, a third of a Voodoo 1's frame on a 486; then the column of cells where they met, 4%
+   of it, each pixel read from the card. */
+TEST(accel_player_carries_nothing_where_draws_that_cover_the_frame_meet)
+{
+    opened();
+    begun(1, 1);
+
+    const uint32_t from = list.n;
+
+    box(SOLID, 0, 0, 0, 8, 8, 0, 0);
+    CHECK(played(SHOWN, from, true));
+
+    list.n = list.nv = list.ni = 0;
+    box(SOLID, 0, -5, 0, 100, SCREEN_H, 0, 0);
+    box(SOLID, 0, 100, 0, SCREEN_W + 7, SCREEN_H, 0, 0);
+    CHECK(played(SHOWN, 0, true) && fake.carried == 0);
+    accel_close();
+}
+
+/* A draw that reads what is under it carries the cells it reaches, before it, and the frame's
+   rest when shown. */
+TEST(accel_player_carries_the_cells_a_draw_reads)
+{
+    opened();
+    begun(1, 1);
+
+    const uint32_t from = list.n;
+
+    box(SOLID, 0, 0, 0, 8, 8, 0, 0);
+    CHECK(played(SHOWN, from, true));
+
+    list.n = list.nv = list.ni = 0;
+    box(MASKED, ART, 3, 3, 12, 6, 0, 1);
+    CHECK(!played(SHOWN, 0, false) && fake.carried == 2 * 8 * 8);
+    CHECK(played(SHOWN, 0, true) && fake.carried == SCREEN_W * SCREEN_H);
+    accel_close();
+}
+
+/* A draw that reads part of a cell drawn in part carries only the pixels not drawn: those drawn
+   are the frame's own. */
+TEST(accel_player_carries_only_the_pixels_not_drawn)
+{
+    opened();
+    begun(1, 1);
+
+    const uint32_t from = list.n;
+
+    box(SOLID, 0, 0, 0, 8, 8, 0, 0);
+    CHECK(played(SHOWN, from, true));
+
+    list.n = list.nv = list.ni = 0;
+    box(SOLID, 0, 0, 0, 5, 8, 0, 0);
+    box(MASKED, ART, 0, 0, 8, 8, 0, 1);
+    CHECK(!played(SHOWN, 0, false) && fake.carried == 3 * 8);
+    accel_close();
+}
+
+/* A carry needed when a quarter of the frame or less is owed takes all of it, in one call: each
+   carried alone waited for the card to finish the draws before, CHARLIE's frame several times. */
+TEST(accel_player_carries_the_little_left_at_once)
+{
+    opened();
+    begun(1, 1);
+
+    const uint32_t from = list.n;
+
+    box(SOLID, 0, 0, 0, 8, 8, 0, 0);
+    CHECK(played(SHOWN, from, true));
+
+    list.n = list.nv = list.ni = 0;
+    box(SOLID, 0, 0, 0, SCREEN_W, SCREEN_H - 16, 0, 0);
+    box(MASKED, ART, 0, SCREEN_H - 8, 8, SCREEN_H, 0, 1);
+
+    const uint32_t before = calls_of('C');
+
+    CHECK(played(SHOWN, 0, true) && fake.carried == SCREEN_W * 16 && calls_of('C') == before + 1);
+    accel_close();
+}
+
+/* A frame shown again with nothing drawn since is the one on the screen: no swap, nothing carried,
+   but a refresh waited for, as a swap's would be. CHARLIE showed one so a frame in 50, and its
+   whole screen was carried, a pixel pair at a time through the frame buffer's window, 30 ms on a
+   486: its 1% low 16 fps. Not waited for, its loop, paced by its shows, spun. */
+TEST(accel_player_shows_a_frame_undrawn_as_it_is)
+{
+    opened();
+    begun(1, 1);
+
+    const uint32_t from = list.n;
+
+    box(SOLID, 0, 0, 0, 8, 8, 0, 0);
+    CHECK(played(SHOWN, from, true));
+
+    const uint32_t shows = calls_of('W');
+
+    list.n = list.nv = list.ni = 0;
+    CHECK(played(SHOWN, 0, true) && calls_of('C') == 0 && calls_of('W') == shows);
+    CHECK(calls_of('Y') == 1); /* the retrace waited for, as a swap's vsync would */
+
+    list.n = list.nv = list.ni = 0;
+    box(SOLID, 0, 0, 0, 8, 8, 0, 0);
+    CHECK(played(SHOWN, 0, true) && calls_of('C') == 1 && calls_of('W') == shows + 1);
     accel_close();
 }
 
@@ -889,7 +1070,7 @@ TEST(accel_player_draws_into_the_screen_before_its_first_show)
     CHECK(!played(SHOWN, from, false));
     list.n = list.nv = list.ni = 0;
     CHECK(played(SHOWN, 0, true));
-    CHECK(calls_of('G') == 0 && calls_of('R') == 0 && calls_of('V') == 1 && calls_of('W') == 1);
+    CHECK(calls_of('G') == 0 && calls_of('R') == 0 && calls_of('L') == 1 && calls_of('W') == 1);
     accel_close();
 }
 
@@ -969,6 +1150,42 @@ TEST(accel_player_clears_by_the_cards_fill)
     CHECK(played(SHOWN, from, true));
     CHECK(calls_of('L') == 1 && calls_of('V') == 0 && calls_of('C') == 0);
     CHECK(fake.what == ACCEL_CLEAR_COLOUR && fake.filled == 0xFFFF0000);
+    accel_close();
+}
+
+/* A batch of solid quads along the axes, as gfx sends shapes, each the card's fill over the
+   pixels whose centres lie inside: PLASMA's 69 bars a frame, at fractional rows, cost the 486 two
+   triangles' setup each, the card slower than software. One not along them is triangles, within
+   the whole clip. */
+TEST(accel_player_fills_solid_rectangles_by_the_cards_fill)
+{
+    opened();
+    begun(1, 1);
+
+    const uint32_t from = list.n, first = list.ni;
+    const float xs[] = {10, 50, 50, 10, 0, 0, 8, 8}, ys[] = {20.3f, 20.3f, 24.6f, 24.6f, 0, 8, 8, 0};
+
+    for (uint32_t q = 0; q < 2; q++) {
+        const uint32_t at = list.nv, corners[] = {0, 1, 2, 0, 2, 3};
+
+        for (uint32_t i = 0; i < 4; i++)
+            list.v[list.nv++] =
+                (Vertex){xs[4 * q + i], ys[4 * q + i], 0, 1, 0.5f, 0.5f, .r = 255, .a = 255};
+
+        for (uint32_t i = 0; i < 6; i++)
+            list.index[list.ni++] = at + corners[i];
+    }
+
+    PUT(QX_LIST_DRAW, SOLID, VERTICES, INDICES, first, 12, 255, 0);
+    slanted(SOLID, 10, 20, 50, 24);
+    CHECK(played(SHOWN, from, true));
+    CHECK(calls_of('L') == 2 && calls_of('V') == 1 && fake.filled == 0xFFFF0000);
+
+    const AccelRect *const f = fake.fills;
+
+    CHECK(f[0].x == 10 && f[0].y == 20 && f[0].w == 40 && f[0].h == 5);
+    CHECK(f[1].x == 0 && f[1].y == 0 && f[1].w == 8 && f[1].h == 8);
+    CHECK(!fake.clip.x && !fake.clip.y && fake.clip.w == SCREEN_W && fake.clip.h == SCREEN_H);
     accel_close();
 }
 
@@ -1087,6 +1304,54 @@ TEST(accel_player_draws_an_index_texture_through_each_lookup_from_its_own_tile)
     accel_close();
 }
 
+/* A lookup given again with the same words is the same lookup: its tiles are kept. CHARLIE's
+   colour cycling gave every lookup again about every 10 frames, and each texture drawn through
+   one was looked up and sent again, 3 a frame, a tenth of a 486's frame. */
+TEST(accel_player_keeps_the_tiles_of_a_lookup_given_again_unchanged)
+{
+    static uint32_t same[256];
+
+    for (uint32_t i = 0; i < 256; i++)
+        same[i] = (i + 1) & 0xFF;
+
+    opened();
+    indexed_begun(3, 1);
+
+    uint32_t from = list.n;
+
+    box(TEXTURED, INDEXED, 0, 0, 3, 1, 0, 3);
+    CHECK(played(SHOWN, from, true) && fake.state.texture == 2);
+    const uint32_t sent = calls_of('U');
+
+    list.n = list.nv = list.ni = 0;
+    PUT(QX_LIST_LOOKUP, 1, POINTER(same));
+    from = list.n;
+    box(TEXTURED, INDEXED, 0, 0, 3, 1, 0, 3);
+    CHECK(played(SHOWN, from, true) && fake.state.texture == 2);
+    CHECK(calls_of('U') == sent);
+    accel_close();
+}
+
+/* A lookup of each index to itself is none: an INDEX texture drawn through it draws from its own
+   tile. CHARLIE's lookups were all of them that, each texture's tile made and sent twice. */
+TEST(accel_player_draws_through_a_lookup_of_each_index_itself_from_its_own_tile)
+{
+    static uint32_t itself[256];
+
+    for (uint32_t i = 0; i < 256; i++)
+        itself[i] = i;
+
+    opened();
+    indexed_begun(3, 1);
+    PUT(QX_LIST_LOOKUP, 2, POINTER(itself));
+
+    const uint32_t from = list.n;
+
+    box(TEXTURED, INDEXED, 0, 0, 3, 1, 0, 3);
+    CHECK(played(SHOWN, from, true) && fake.state.texture == 1 && calls_of('I') == 1);
+    accel_close();
+}
+
 /* A mask drawn from an INDEX texture keeps the palette while its indices are on the card: its
    texels' colours are not drawn. It changed the palette, and the next draw back, each frame
    MEADOW drew its text. */
@@ -1151,8 +1416,8 @@ TEST(accel_player_sends_only_the_palette_entries_a_texture_holds)
     accel_close();
 }
 
-/* Off the screen an INDEX target holds codes: a colour's red its index as the 565 word index
-   times &H0101, a texel's looked up, the palette their codes, read back as their low byte. A
+/* Off the screen an INDEX target the card draws in (a draw the CPU does not take: at half pixels)
+   holds codes: a colour's red its index as the 565 word index times &H0101, a texel's looked up, the palette their codes, read back as their low byte. A
    blend is drawn where its alpha is at least a half, as itself. */
 TEST(accel_player_codes_indices_off_the_screen)
 {
@@ -1163,21 +1428,98 @@ TEST(accel_player_codes_indices_off_the_screen)
 
     const uint32_t from = list.n;
 
-    box_at(SOLID, 0, 0, 0, 1, 1, 0, 0, 5, 255);
-    CHECK(!played(OTHER, from, false) && fake.last[0].colour == 0xFF00A028);
+    box_at(SOLID, 0, 0, 0, 1.5f, 1, 0, 0, 5, 255);
+    CHECK(!played(OTHER, from, false) && fake.filled == 0xFF00A028);
 
     list.n = list.nv = list.ni = 0;
-    box(TEXTURED, INDEXED, 0, 0, 1, 1, 0, 1);
-    box_at(MIXED, 0, 0, 0, 1, 1, 0, 0, 7, 127);
-    CHECK(!played(OTHER, 0, false) && calls_of('V') == 2 && fake.up[2][1] == 2);
+    box(TEXTURED, INDEXED, 0, 0, 1.5f, 1, 0, 1);
+    box_at(MIXED, 0, 0, 0, 1.5f, 1, 0, 0, 7, 127);
+    CHECK(!played(OTHER, 0, false) && calls_of('V') == 1 && fake.up[2][1] == 2);
     CHECK(fake.palette[2] == 0x004010);
 
     list.n = list.nv = list.ni = 0;
-    box_at(MIXED, 0, 0, 0, 1, 1, 0, 0, 7, 128);
-    CHECK(!played(OTHER, 0, false) && calls_of('V') == 3 && fake.state.blend == ACCEL_NONE);
+    box_at(MIXED, 0, 0, 0, 1.5f, 1, 0, 0, 7, 128);
+    CHECK(!played(OTHER, 0, false) && calls_of('L') == 2 && fake.filled == 0xFF00E038);
 
     accel_read(OTHER, 0, 0, 1, 1, out);
     CHECK(out[0] == 0x08 && out[1] == 0x08 && out[2] == 0x08 && out[3] == 0x08);
+    accel_close();
+}
+
+/* A quad over pixels x0 to x1, y0 to y1, its texels one a pixel from u0, v0, drawn with pipeline
+   from texture, opaque white. */
+static void sprite_at(
+    const uint32_t pipe,
+    const uint32_t texture,
+    const float x0,
+    const float y0,
+    const float x1,
+    const float y1,
+    const float u0,
+    const float v0
+)
+{
+    const uint32_t at = list.nv, first = list.ni;
+    const float xs[] = {x0, x1, x1, x0}, ys[] = {y0, y0, y1, y1};
+    const float us[] = {u0, u0 + x1 - x0, u0 + x1 - x0, u0}, vs[] = {v0, v0, v0 + y1 - y0, v0 + y1 - y0};
+    const uint32_t corners[] = {0, 1, 2, 0, 2, 3};
+
+    for (uint32_t i = 0; i < 4; i++)
+        list.v[list.nv++] = (Vertex){xs[i], ys[i], 0, 1, us[i], vs[i], .r = 255, .g = 255, .b = 255, .a = 255};
+
+    for (uint32_t i = 0; i < 6; i++)
+        list.index[list.ni++] = at + corners[i];
+
+    PUT(QX_LIST_DRAW, pipe, VERTICES, INDICES, first, 6, 255, texture);
+}
+
+/* A picture off the screen drawn by fills and sprites along the pixels' edges is drawn on the CPU,
+   into its texels: drawn from after, it is not read back. The card drew it, and MOTHLITE's hills,
+   redrawn as they scroll, were read back over the bus, 1.7M cycles of a 486's 14M cycle frame. */
+TEST(accel_player_draws_a_picture_off_the_screen_on_the_cpu)
+{
+    uint8_t out[4 * 4];
+
+    opened();
+    indexed_begun(2, 1); /* INDEXED's texels 0 and 1, looked up as 1 and 2, keyed */
+
+    const uint32_t from = list.n;
+
+    box_at(SOLID, 0, 0, 0, 2, 2, 0, 0, 5, 255);
+    sprite_at(TEXTURED, INDEXED, 0, 0, 2, 1, 0, 0);
+    CHECK(!played(OTHER, from, false) && calls_of('V') == 0);
+
+    list.n = list.nv = list.ni = 0;
+    sprite_at(TEXTURED, OTHER, 0, 0, 2, 2, 0, 0);
+    CHECK(played(SHOWN, 0, true) && calls_of('R') == 0);
+
+    accel_read(OTHER, 0, 0, 2, 2, out);
+    CHECK(out[0] == 5 && out[4] == 2 && out[8] == 5 && out[12] == 5);
+    accel_close();
+}
+
+/* A fill carries texels a half in, as gfx's shapes do: drawn on the CPU all the same, its texels
+   unread. Sent to the card, CHARLIE's HUD was read back and tiled again each time its score
+   changed. */
+TEST(accel_player_fills_a_picture_off_the_screen_on_the_cpu_whatever_its_texels)
+{
+    uint8_t out[4];
+
+    opened();
+    indexed_begun(2, 1);
+
+    const uint32_t from = list.n;
+
+    box_at(SOLID, 0, 0, 0, 2, 2, 0.5f, 0.5f, 5, 255);
+    sprite_at(TEXTURED, INDEXED, 0, 0, 2, 1, 0, 0);
+    CHECK(!played(OTHER, from, false) && calls_of('V') == 0);
+
+    list.n = list.nv = list.ni = 0;
+    sprite_at(TEXTURED, OTHER, 0, 0, 2, 2, 0, 0);
+    CHECK(played(SHOWN, 0, true) && calls_of('R') == 0);
+
+    accel_read(OTHER, 0, 1, 1, 1, out);
+    CHECK(out[0] == 5);
     accel_close();
 }
 
@@ -1192,7 +1534,7 @@ TEST(accel_player_reads_the_shown_index_texture_as_the_nearest_indices)
     const uint32_t from = list.n;
 
     box_at(SOLID, 0, 0, 0, 1, 1, 0, 0, 3, 255);
-    CHECK(played(SHOWN, from, true) && fake.last[0].colour == 0xFF424242);
+    CHECK(played(SHOWN, from, true) && fake.filled == 0xFF424242);
 
     accel_read(SHOWN, 0, 0, 1, 1, out);
     CHECK(out[0] == 3 && out[3] == 3);

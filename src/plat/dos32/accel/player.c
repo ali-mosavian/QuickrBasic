@@ -25,6 +25,8 @@
 #include "plat/dos32/accel/accel.h"
 #include "lib/reciprocal.h"
 #include "plat/dos32/accel/indices.h"
+#include "plat/dos32/accel/owed.h"
+#include "plat/dos32/accel/soft.h"
 #include "plat/dos32/accel/texels.h"
 #include "plat/pmem.h"
 #include "qx/qxlist.h"
@@ -51,6 +53,8 @@ enum {
     ENTRY_WORDS = INDICES / ENTRY_BITS,
     MILLI = 1000,
     HALF = 128,
+    CARRIES = 32, /* rectangles carried a call */
+    OWED_REST = 4, /* a carry takes the rest owed when this share of the screen or less */
 };
 
 static_assert((int)ACCEL_COLOUR == QX_FIXED_COLOUR && (int)ACCEL_TEXEL == QX_FIXED_TEXEL);
@@ -139,12 +143,13 @@ static struct {
     bool vsync, discard; /* the screen's QX_SCREEN_VSYNC and QX_SCREEN_DISCARD */
     Ids buffers, textures, pipelines;
     uint32_t screen; /* the texture shown: NONE, none yet */
-    bool owed;       /* shown since the card's next frame was carried or drawn over */
+    owed_t owed;     /* the screen's next frame owed the shown one's pixels */
     bool shown;      /* by this play */
     uint32_t plays, serials, passes;
 
     Texture *pass; /* the draws' target: null, none */
     bool pass_deep;
+    bool pass_card; /* the pass is the card's target; else drawn on the CPU till a draw needs the card */
     AccelRect clip;
 
     /* what the driver was sent: the target aimed at (NONE, none) and its clip; the state */
@@ -268,15 +273,25 @@ static void flushed(void)
     p.batched = p.fans = 0;
 }
 
-/* The screen's next frame made the shown one's, if owed. */
+/* The screen's cells marked to carry made the shown frame's. */
+static void carried_marked(void)
+{
+    AccelRect r[CARRIES];
+
+    for (uint32_t n; (n = owed_carried(&p.owed, r, CARRIES));) {
+        flushed();
+        p.d->carry(r, n);
+    }
+}
+
+/* The screen's next frame made the shown one's where owed. */
 static void carried(void)
 {
-    if (!p.owed)
+    if (!p.owed.n)
         return;
 
-    flushed();
-    p.d->carry();
-    p.owed = false;
+    owed_read(&p.owed, (AccelRect){0, 0, p.w, p.h});
+    carried_marked();
 }
 
 /* t to be drawn in or read from: the screen's frame carried first. */
@@ -856,9 +871,11 @@ static void painted(Texture *const t, const AccelRect r)
 /* t's target's depth buffer made 0, far. */
 static void depth_cleared(const Texture *const t)
 {
-    aimed(t->target, (AccelRect){0, 0, t->w, t->h});
+    const AccelRect all = {0, 0, t->w, t->h};
+
+    aimed(t->target, all);
     flushed();
-    p.d->clear(0, ACCEL_CLEAR_DEPTH);
+    p.d->clear(all, 0, ACCEL_CLEAR_DEPTH);
 }
 
 /* t's target given back; the screen's is kept. */
@@ -1154,36 +1171,121 @@ static bool covers(
     return (omitted[0] ^ omitted[1]) == 3;
 }
 
-/* The colour of a draw that is one solid rectangle over all of its target, written alone, to *argb:
-   false, it is not one. */
-static bool filled(
+/* The x and y of the vertex of pl's layout at b: false, its w not above 0. */
+static bool placed(const Pipeline *const pl, const uint8_t *const b, float *const xy)
+{
+    uint32_t w;
+
+    const uint8_t *const at = b + pl->at[QX_FIXED_AT_POSITION];
+
+    memcpy(&w, at + 3 * sizeof(float), sizeof w);
+    memcpy(xy, at, 2 * sizeof(float));
+    return above_zero(w);
+}
+
+/* The integers v lies between. */
+static int32_t floored(const float v)
+{
+    const int32_t i = (int32_t)v;
+    return (float)i > v ? i - 1 : i;
+}
+
+static int32_t ceiled(const float v)
+{
+    const int32_t i = (int32_t)v;
+    return (float)i < v ? i + 1 : i;
+}
+
+/* r held in the clip. */
+static AccelRect clipped_to(const AccelRect r)
+{
+    const AccelRect c = p.clip;
+    const int32_t x0 = r.x > c.x ? r.x : c.x, y0 = r.y > c.y ? r.y : c.y;
+    const int32_t x1 = r.x + r.w < c.x + c.w ? r.x + r.w : c.x + c.w;
+    const int32_t y1 = r.y + r.h < c.y + c.h ? r.y + r.h : c.y + c.h;
+
+    return x0 < x1 && y0 < y1 ? (AccelRect){x0, y0, x1 - x0, y1 - y0} : (AccelRect){};
+}
+
+/* The screen's cells a draw into it needs carried before it marked, its polygons in turn: one
+   that writes every pixel of a cell draws it, one that reads it or writes some of it needs it.
+   Opaque, a polygon writes each pixel it covers; a rectangle along the axes, every pixel whole
+   inside it. */
+static void owed_by(
     const Pipeline *const pl,
     const Buffer *const vb,
     const Buffer *const ib,
     const uint32_t first,
     const uint32_t count,
-    uint32_t *const argb
+    const AccelBlend blend
 )
 {
     const Vertices f = vertices_of(pl, vb);
+    const bool opaque = blend == ACCEL_NONE && !(pl->flags & QX_FIXED_KEY) &&
+                        !(pl->depth & ACCEL_DEPTH_TEST);
 
-    AccelVertex v;
+    for (uint32_t i = 0; i + 3 <= count && p.owed.n;) {
+        const uint32_t at = first + i;
+        const bool four = i + 6 <= count && index_at(ib, at + 3) == index_at(ib, at) &&
+                          index_at(ib, at + 4) == index_at(ib, at + 2);
+        const uint32_t n = four ? QUAD : 3;
+        const uint32_t corner[QUAD] = {
+            index_at(ib, at),
+            index_at(ib, at + 1),
+            index_at(ib, at + 2),
+            four ? index_at(ib, at + 5) : 0,
+        };
+        float xy[QUAD][2];
+        bool ok = true;
 
-    if (count != TWO || pl->source != ACCEL_COLOUR || pl->depth ||
-        !covers(pl, vb, ib, first, count))
-        return false;
+        i += four ? TWO : 3;
 
-    for (uint32_t i = 0; i < TWO; i++) {
-        fetched(pl, vertex_at(&f, index_at(ib, first + i)), &v); /* covers fetched each */
+        for (uint32_t k = 0; k < n && ok; k++) {
+            const uint8_t *const b = vertex_at(&f, corner[k]);
+            ok = b && placed(pl, b, xy[k]);
+        }
 
-        if (i && v.colour != *argb)
-            return false;
+        if (!ok) { /* a corner past the vertices or behind the eye: anywhere */
+            owed_read(&p.owed, p.clip);
+            continue;
+        }
 
-        *argb = v.colour;
+        float x0 = xy[0][0], x1 = x0, y0 = xy[0][1], y1 = y0;
+
+        for (uint32_t k = 1; k < n; k++) {
+            x0 = xy[k][0] < x0 ? xy[k][0] : x0;
+            x1 = xy[k][0] > x1 ? xy[k][0] : x1;
+            y0 = xy[k][1] < y0 ? xy[k][1] : y0;
+            y1 = xy[k][1] > y1 ? xy[k][1] : y1;
+        }
+
+        /* a rectangle along the axes: each corner at one of the four, all four met */
+        uint32_t seen = 0;
+
+        for (uint32_t k = 0; k < n && four; k++) {
+            const bool right = xy[k][0] == x1, bottom = xy[k][1] == y1;
+
+            if ((right || xy[k][0] == x0) && (bottom || xy[k][1] == y0))
+                seen |= 1u << (right | bottom << 1);
+        }
+
+        /* the pixels it may reach, and those whole inside it */
+        const int32_t ax = floored(x0), ay = floored(y0);
+        const int32_t bx = ceiled(x1), by = ceiled(y1);
+
+        if (opaque && seen == 0xF) {
+            const int32_t cx = ceiled(x0), cy = ceiled(y0);
+            const int32_t dx = floored(x1), dy = floored(y1);
+
+            owed_written(&p.owed, clipped_to((AccelRect){cx, cy, dx - cx, dy - cy}));
+
+            /* on whole pixels: none it may reach but those it writes */
+            if (cx == ax && cy == ay && dx == bx && dy == by)
+                continue;
+        }
+
+        owed_read(&p.owed, clipped_to((AccelRect){ax, ay, bx - ax, by - ay}));
     }
-
-    *argb = indices_colour(*argb, p.colours, held_by(p.pass));
-    return true;
 }
 
 /* t's grid for a draw of flags, its wrap rectangle r: the card's own wrap where it can, the
@@ -1421,7 +1523,13 @@ static void op_pass(const QxListEntry *const e)
 
     p.pass = nullptr;
 
-    if (!t || t->depth || !targeted(t, deep))
+    if (!t || t->depth)
+        return;
+
+    /* an INDEX texture the card is not ahead in is drawn on the CPU while it can be */
+    p.pass_card = !t->index || deep || t->target == ACCEL_SCREEN || (t->target != NONE && t->ahead);
+
+    if (p.pass_card && !targeted(t, deep))
         return;
 
     t->passed = ++p.passes;
@@ -1450,6 +1558,49 @@ static void op_clip(const QxListEntry *const e)
     p.clip = (AccelRect){x0, y0, x1 > x0 ? x1 - x0 : 0, y1 > y0 ? y1 - y0 : 0};
 }
 
+/* The first pixel whose centre is at or past f, f's bits under 2 to the 18th: f snapped to the
+   card's sixteenths by one add, not a 486's float to integer, its control word set and reset. */
+static int32_t first_pixel(const float f)
+{
+    const float snapped = f + 786432.0f; /* 1.5 * 2^19: its last bit a sixteenth */
+    uint32_t b;
+
+    memcpy(&b, &snapped, sizeof b);
+    return ((int32_t)(b & 0x7FFFFF) - (1 << 22) + 7) >> 4; /* centre i at 16 i + 8 */
+}
+
+/* The pixels, clipped, quad v fills as one colour along the axes, to *r: false, not one. Told by
+   the bits, the FPU spared. */
+static bool filled_rect(const AccelVertex v[QUAD], AccelRect *const r)
+{
+    enum : uint32_t { ONE = 0x3F800000, FAR = 0x48800000, MAGNITUDE = 0x7FFFFFFF }; /* 1's, 2^18's */
+
+    uint32_t x[QUAD], y[QUAD], q;
+
+    for (uint32_t i = 0; i < QUAD; i++) {
+        memcpy(&x[i], &v[i].x, sizeof *x);
+        memcpy(&y[i], &v[i].y, sizeof *y);
+        memcpy(&q, &v[i].q, sizeof q);
+
+        if (q != ONE || v[i].colour != v[0].colour || (x[i] & MAGNITUDE) >= FAR ||
+            (y[i] & MAGNITUDE) >= FAR)
+            return false;
+    }
+
+    const bool across = x[0] == x[3] && x[1] == x[2] && y[0] == y[1] && y[2] == y[3];
+    const bool down = x[0] == x[1] && x[2] == x[3] && y[0] == y[3] && y[1] == y[2];
+
+    if (!across && !down)
+        return false;
+
+    const int32_t xa = first_pixel(v[0].x), xb = first_pixel(v[2].x);
+    const int32_t ya = first_pixel(v[0].y), yb = first_pixel(v[2].y);
+    const int32_t x0 = xa < xb ? xa : xb, y0 = ya < yb ? ya : yb;
+
+    *r = clipped_to((AccelRect){x0, y0, (xa < xb ? xb : xa) - x0, (ya < yb ? yb : ya) - y0});
+    return true;
+}
+
 /* The draw's count indices from first, triangles of pipeline pl from texture t, or its tile l
    through a lookup, at alpha, into the pass holding held, blending as blend. An INDEX texel's alone
    unless blended, LINEAR not across a key a filter would mix; a colour as the pass holds it. */
@@ -1468,6 +1619,8 @@ static void triangles_drawn(
 {
     const bool index = t && t->index, texel = pl->source == ACCEL_TEXEL;
     const bool alone = index && texel && (blend == ACCEL_NONE || blend == ACCEL_KEEP);
+    /* a quad of one colour along the axes, opaque, is the card's fill: no triangles' setup */
+    const bool fills = pl->source == ACCEL_COLOUR && blend == ACCEL_NONE && !pl->depth;
     const uint8_t cut = index && pl->flags & QX_FIXED_KEY ? ACCEL_LINEAR : 0;
 
     const Vertices f = vertices_of(pl, vb);
@@ -1545,6 +1698,21 @@ static void triangles_drawn(
         for (uint32_t k = 0; k < m && !texel; k++)
             v[k].colour = indices_colour(v[k].colour, p.colours, held);
 
+        AccelRect fill;
+
+        if (fills && m == QUAD && ok == 0xF && filled_rect(v, &fill)) {
+            const uint32_t argb = v[0].colour;
+
+            unroomed();
+
+            if (fill.w) {
+                flushed();
+                p.d->clear(fill, argb, ACCEL_CLEAR_COLOUR);
+            }
+
+            continue;
+        }
+
         if (v != kept && ok == (1u << n) - 1 && cut_inside(&band, v, m)) {
             shortened(m);
             continue;
@@ -1553,6 +1721,12 @@ static void triangles_drawn(
         if (v != kept) { /* a corner not fetched or past the band: each triangle alone */
             unroomed();
             memcpy(kept, v, n * sizeof *v);
+        }
+
+        /* a sprite across tiles: cut at their seams by its sides, not clipped as triangles */
+        if (t && !whole && m == QUAD && ok == 0xF && cut_rect(&g, kept, piece, &c)) {
+            ready = false;
+            continue;
         }
 
         for (uint32_t k = 0; k < m - 2; k++) {
@@ -1577,6 +1751,193 @@ static void triangles_drawn(
     }
 }
 
+/* A rectangle along the pixels' edges a draw's quad is: its pixels r, held in the clip, and its
+   texels' first, s and t, stepping back along x when flip_x, along y when flip_y, one a pixel. */
+typedef struct {
+    AccelRect r;
+    int32_t s, t;
+    bool flip_x, flip_y;
+    uint32_t colour;
+} SoftQuad;
+
+static bool whole_number(const float f) { return (float)(int32_t)f == f; }
+
+/* The quad of corners v, a, b, c, d round, as a SoftQuad of texels from a texture w by h, or a
+   colour when w is 0, its texels unread: false, not one (along the axes, at whole pixels and
+   texels, one to one, flat and in the texture). */
+static bool soft_quad(const AccelVertex v[QUAD], const uint32_t w, const uint32_t h, SoftQuad *const q)
+{
+    const AccelVertex *at[QUAD] = {};
+    float x0 = v[0].x, x1 = x0, y0 = v[0].y, y1 = y0;
+
+    for (uint32_t i = 0; i < QUAD; i++) {
+        if (v[i].q != 1 || v[i].colour != v[0].colour || !whole_number(v[i].x) ||
+            !whole_number(v[i].y) || (w && (!whole_number(v[i].s) || !whole_number(v[i].t))))
+            return false;
+
+        x0 = v[i].x < x0 ? v[i].x : x0;
+        x1 = v[i].x > x1 ? v[i].x : x1;
+        y0 = v[i].y < y0 ? v[i].y : y0;
+        y1 = v[i].y > y1 ? v[i].y : y1;
+    }
+
+    for (uint32_t i = 0; i < QUAD; i++) {
+        const bool right = v[i].x == x1, bottom = v[i].y == y1;
+
+        if ((!right && v[i].x != x0) || (!bottom && v[i].y != y0) || at[right | bottom << 1])
+            return false;
+
+        at[right | bottom << 1] = &v[i];
+    }
+
+    const AccelRect whole = {(int32_t)x0, (int32_t)y0, (int32_t)(x1 - x0), (int32_t)(y1 - y0)};
+    const AccelRect r = clipped_to(whole);
+
+    *q = (SoftQuad){r, 0, 0, false, false, v[0].colour};
+
+    if (!w || !r.w)
+        return true;
+
+    const float ds = at[1]->s - at[0]->s, dt = at[2]->t - at[0]->t;
+
+    if (at[2]->s != at[0]->s || at[3]->s != at[1]->s || at[1]->t != at[0]->t ||
+        at[3]->t != at[2]->t || (ds != x1 - x0 && ds != x0 - x1) || (dt != y1 - y0 && dt != y0 - y1))
+        return false;
+
+    q->flip_x = ds < 0;
+    q->flip_y = dt < 0;
+    q->s = (int32_t)at[0]->s + (q->flip_x ? -1 - (r.x - whole.x) : r.x - whole.x);
+    q->t = (int32_t)at[0]->t + (q->flip_y ? -1 - (r.y - whole.y) : r.y - whole.y);
+
+    const int32_t s_end = q->s + (q->flip_x ? 1 - r.w : r.w - 1);
+    const int32_t t_end = q->t + (q->flip_y ? 1 - r.h : r.h - 1);
+
+    return q->s >= 0 && s_end >= 0 && q->s < (int32_t)w && s_end < (int32_t)w && q->t >= 0 &&
+           t_end >= 0 && q->t < (int32_t)h && t_end < (int32_t)h;
+}
+
+/* The draw's quads, a, b, c and a, c, d by their indices, from the n-th on as SoftQuads, each to
+   each: false, one is not, or not a quad. */
+static bool soft_quads(
+    const Pipeline *const pl,
+    const Buffer *const vb,
+    const Buffer *const ib,
+    const uint32_t first,
+    const uint32_t count,
+    const Texture *const src,
+    SoftQuad *const out,
+    const bool keep
+)
+{
+    const Vertices f = vertices_of(pl, vb);
+
+    if (count % TWO)
+        return false;
+
+    for (uint32_t i = 0; i < count; i += TWO) {
+        const uint32_t at = first + i;
+        const uint32_t corner[QUAD] = {
+            index_at(ib, at), index_at(ib, at + 1), index_at(ib, at + 2), index_at(ib, at + 5)};
+        AccelVertex v[QUAD];
+        SoftQuad q;
+
+        if (index_at(ib, at + 3) != corner[0] || index_at(ib, at + 4) != corner[2] ||
+            fetched_all(&f, corner, QUAD, vertex_at(&f, corner[0]), v) != 0xF ||
+            !soft_quad(v, src ? src->w : 0, src ? src->h : 0, &q))
+            return false;
+
+        if (keep)
+            out[i / TWO] = q;
+    }
+
+    return true;
+}
+
+/* A draw into the pass, an INDEX texture the card is not ahead in, drawn into its texels on the
+   CPU: each quad a rectangle along the pixels' edges filled with its colour's index, its red, or
+   an INDEX texture's texels copied one to one through the lookup. Blended into indices, it draws
+   where its alpha is at least a half, as itself, as the card does into codes. False, not such a
+   draw, or no memory: nothing drawn. */
+static bool soft_drawn(
+    const Pipeline *const pl,
+    const Buffer *const vb,
+    const Buffer *const ib,
+    const uint32_t first,
+    const uint32_t count,
+    Texture *const src,
+    const uint32_t alpha
+)
+{
+    enum { MOST = 64 };
+
+    Texture *const into = p.pass;
+    const bool texel = pl->source == ACCEL_TEXEL;
+    const bool blended = pl->blend == ACCEL_MIX || pl->blend == ACCEL_ADD;
+    SoftQuad q[MOST];
+
+    if (pl->blend == ACCEL_KEEP || pl->depth || pl->source == ACCEL_MASK ||
+        pl->flags & ~(QX_FIXED_KEY | QX_FIXED_LINEAR) || count / TWO > MOST ||
+        (texel && (!src || !src->index || src->depth || src == into)))
+        return false;
+
+    if (blended && alpha < HALF)
+        return true;
+
+    if ((texel && !pulled(src)) || !soft_quads(pl, vb, ib, first, count, texel ? src : nullptr, q, true))
+        return false;
+
+    uint16_t *const to = texels_of(into);
+    uint16_t *const from = texel ? texels_of(src) : nullptr;
+
+    if (!to || (texel && !from))
+        return false;
+
+    const uint32_t *const lookup = p.lookups && p.given[p.looked] ? p.lookups[p.looked] : nullptr;
+    uint8_t through[INDICES];
+
+    for (uint32_t i = 0; lookup && i < INDICES; i++)
+        through[i] = (uint8_t)lookup[i];
+
+    const soft_texels_t dst = {to, into->w, into->h}, s = {from, texel ? src->w : 0, texel ? src->h : 0};
+
+    for (uint32_t k = 0; k < count / TWO; k++) {
+        const AccelRect r = q[k].r;
+
+        if (!r.w)
+            continue;
+
+        if (texel)
+            soft_copied(&dst, r, &s, q[k].s, q[k].t, q[k].flip_x, q[k].flip_y,
+                        lookup ? through : nullptr, pl->flags & QX_FIXED_KEY);
+        else {
+            const uint8_t index = (uint8_t)(q[k].colour >> 16);
+
+            soft_filled(&dst, r, index);
+            into->indices[index / ENTRY_BITS] |= 1u << index % ENTRY_BITS;
+        }
+
+        dirtied(into, r.y, r.y + r.h);
+    }
+
+    /* the indices src holds, through the lookup: without one, as they are, a word at a time */
+    for (uint32_t w = 0; texel && w < ENTRY_WORDS; w++) {
+        if (!lookup) {
+            into->indices[w] |= src->indices[w];
+            continue;
+        }
+
+        for (uint32_t b = src->indices[w]; b; b &= b - 1) {
+            const uint8_t i = through[w * ENTRY_BITS + (uint32_t)__builtin_ctz(b)];
+            into->indices[i / ENTRY_BITS] |= 1u << i % ENTRY_BITS;
+        }
+    }
+
+    into->changes++;
+    into->blank = false;
+    dropped(into); /* the card's target, if any, behind its texels now */
+    return true;
+}
+
 static void op_draw(const QxListEntry *const e)
 {
     const uint32_t *const a = e->arg;
@@ -1592,6 +1953,17 @@ static void op_draw(const QxListEntry *const e)
         ((uint64_t)first + count) * sizeof(uint32_t) > ib->n)
         return;
 
+    if (!p.pass_card) {
+        if (soft_drawn(pl, vb, ib, first, count, t, alpha)) {
+            return;
+        }
+
+        if (!targeted(into, false))
+            return;
+
+        p.pass_card = true;
+    }
+
     /* into codes a blend is drawn where its alpha is at least a half, as itself */
     const IndicesHeld held = held_by(into);
     const bool coded = held == HELD_CODES,
@@ -1602,27 +1974,26 @@ static void op_draw(const QxListEntry *const e)
         (texel && (!t || t->depth || !pulled(t) || !tiled(t))))
         return;
 
-    if (pl->blend != ACCEL_KEEP && into->target == ACCEL_SCREEN && p.owed) {
+    if (pl->blend != ACCEL_KEEP && into->target == ACCEL_SCREEN && p.owed.n) {
         if (covers(pl, vb, ib, first, count))
-            p.owed = false;
+            owed_none(&p.owed);
         else
-            carried();
+            owed_by(pl, vb, ib, first, count, blend);
+
+        /* little left owed: all of it carried with these, one wait on the card, none tracked */
+        if (p.owed.carry && p.owed.n <= (uint32_t)p.owed.across * p.owed.down / OWED_REST) {
+            owed_read(&p.owed, (AccelRect){0, 0, p.w, p.h});
+        }
+
+        carried_marked();
     }
 
     aimed(into->target, p.clip);
 
-    uint32_t argb;
+    const bool looked = t && t->index && pl->source == ACCEL_TEXEL;
+    const Looked *const l = looked ? looked_through(t, held, pl->flags & QX_FIXED_KEY) : nullptr;
 
-    if (!texel && filled(pl, vb, ib, first, count, &argb)) {
-        flushed();
-        p.d->clear(argb, ACCEL_CLEAR_COLOUR);
-    } else {
-        const bool looked = t && t->index && pl->source == ACCEL_TEXEL;
-        const Looked *const l =
-            looked ? looked_through(t, held, pl->flags & QX_FIXED_KEY) : nullptr;
-
-        triangles_drawn(pl, vb, ib, first, count, t, l, (uint8_t)alpha, blend, held);
-    }
+    triangles_drawn(pl, vb, ib, first, count, t, l, (uint8_t)alpha, blend, held);
 
     if (pl->blend != ACCEL_KEEP) {
         into->ahead = true;
@@ -1642,10 +2013,21 @@ static void op_show(const QxListEntry *const e)
     if (!t || t->target != ACCEL_SCREEN)
         return;
 
+    /* nothing drawn since the last show: the frame on the screen is this one, the next retrace
+       waited for with vsync, as its swap would, the draws' pace kept */
+    if (!p.discard && !p.owed.carry && p.owed.n == (uint32_t)p.owed.across * p.owed.down) {
+        if (p.vsync)
+            p.d->retrace();
+
+        p.shown = true;
+        return;
+    }
+
     carried(); /* shown again undrawn: the next frame, undefined till carried */
     flushed();
     p.d->show(p.vsync);
-    p.owed = !p.discard;
+    if (!p.discard)
+        owed_shown(&p.owed);
     p.shown = true;
 }
 
@@ -1653,6 +2035,16 @@ static void op_show(const QxListEntry *const e)
 static void words_taken(uint32_t *const to, const uint32_t *const a)
 {
     memcpy(to, qx_list_pointer(a), INDICES * sizeof *to);
+}
+
+/* Whether lookup takes each index to itself. */
+static bool itself(const uint32_t *const lookup)
+{
+    for (uint32_t i = 0; i < INDICES; i++)
+        if (lookup[i] != i)
+            return false;
+
+    return true;
 }
 
 static void op_lookup(const QxListEntry *const e)
@@ -1667,8 +2059,12 @@ static void op_lookup(const QxListEntry *const e)
         if (!p.lookups && !(p.lookups = zeroed(QX_LIST_LOOKUPS * sizeof *p.lookups)))
             return;
 
-        words_taken(p.lookups[id], e->arg + 1);
-        p.given[id] = ++p.gives;
+        /* the same words given again: the same lookup, its tiles kept */
+        if (!p.given[id] || memcmp(p.lookups[id], words, sizeof p.lookups[id])) {
+            words_taken(p.lookups[id], e->arg + 1);
+            /* each index itself: none, each texture drawn from its own tiles */
+            p.given[id] = itself(p.lookups[id]) ? 0 : ++p.gives;
+        }
     }
 
     p.looked = id;
@@ -1725,6 +2121,14 @@ bool accel_open(
     p.screen = p.aimed = NONE;
     p.colourings = 1;
 
+    uint8_t *const cells = zeroed(owed_bytes(w, h));
+
+    if (!cells) {
+        accel_close();
+        return false;
+    }
+
+    owed_open(&p.owed, w, h, cells);
     return true;
 }
 
@@ -1741,6 +2145,7 @@ void accel_close(void)
     pmem_free(p.scratch);
     pmem_free(p.memo);
     pmem_free(p.lookups);
+    pmem_free(p.owed.cells);
     memset(&p, 0, sizeof p);
 }
 

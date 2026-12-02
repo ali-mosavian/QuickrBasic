@@ -35,4 +35,9 @@ typedef void CutPiece(void *ctx, uint32_t column, uint32_t row, const AccelVerte
 /* Triangle v's pieces to piece: the triangle itself when it lies in the band, in one tile, and its
    texels in one period of each wrap. Each corner's q is above 0. */
 void cut_triangle(const CutGrid *g, const AccelVertex v[3], CutPiece *piece, void *ctx);
+
+/* Quad v's pieces to piece, as cut_triangle's, when it is a rectangle along the axes in the band,
+   flat (q 1, one z and colour), its texels along the axes too and no wrap to cut: cut at the
+   tiles' seams by its sides alone, a quad each. False, it is not one: nothing cut. */
+bool cut_rect(const CutGrid *g, const AccelVertex v[4], CutPiece *piece, void *ctx);
 #endif

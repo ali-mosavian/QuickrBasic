@@ -33,7 +33,10 @@ sub Pace (d as single, c as Clock)
 
     c.frames = c.frames + 1
 
-    if d < 3 * c.span or c.frames < 3 then
+    ' a stall is three frames long, but never under three
+    ' steps: else a span learnt as none takes every frame for
+    ' one, and is never learnt again
+    if d < 3 * c.span or d < 3 * STEPT or c.frames < 3 then
         a = 1 / c.frames
         if a < .005 then a = .005
         c.span = c.span + (d - c.span) * a

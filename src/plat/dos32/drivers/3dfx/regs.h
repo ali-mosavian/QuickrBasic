@@ -77,7 +77,8 @@ enum : uint32_t {
 };
 
 /* status: the FIFO's room, and what is busy. */
-enum : uint32_t { SST_ROOM = 0x3F, SST_FBI_BUSY = 0x80, SST_BUSY = 0x380 };
+/* SST_OUTSIDE: not in the vertical retrace. */
+enum : uint32_t { SST_ROOM = 0x3F, SST_OUTSIDE = 0x40, SST_FBI_BUSY = 0x80, SST_BUSY = 0x380 };
 
 /* fbzMode; CHROMA, the chroma key's test: a pixel whose texel is its colour not drawn. */
 enum : uint32_t {
