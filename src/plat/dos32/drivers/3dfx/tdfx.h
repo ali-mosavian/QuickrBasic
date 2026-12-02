@@ -88,7 +88,7 @@ typedef struct {
    - drawn_in: the draws aimed at colour buffer `buffer`, fbzMode's draw buffer for it;
    - pixels: where buffer's row 0 is read, lfb_row bytes a row, once the card is idle;
    - show: buffer shown ^ 1 shown, at the retrace with vsync;
-   - carry: the next frame made the shown one's;
+   - carry: r of the next frame, in the screen's pixels, made the shown one's;
    - paletted: after TMU0's palette is written, what holds texels looked up in it flushed;
    - corners: room for n corners to the setup unit, three a triangle or one fan, each the words
      Tdfx's way's corner picks, read by the card as they are written there: null, put_corners
@@ -112,7 +112,7 @@ typedef struct {
     uint32_t (*drawn_in)(Tdfx *c, uint32_t buffer);
     volatile uint8_t *(*pixels)(Tdfx *c, uint32_t buffer);
     void (*show)(Tdfx *c, bool vsync);
-    void (*carry)(Tdfx *c);
+    void (*carry)(Tdfx *c, AccelRect r);
     void (*paletted)(Tdfx *c);
     uint32_t *(*corners)(Tdfx *c, uint32_t n, bool fan);
     void (*put_corners)(Tdfx *c, const uint32_t *v, uint32_t n, bool fan);
@@ -172,6 +172,7 @@ struct Tdfx {
     uint16_t w, h, left, top; /* the screen, and its place in the mode */
     uint32_t shown;           /* the colour buffer shown */
     bool blits;               /* the family's open finds: a carry is the card's blit (sst.c) */
+    bool front_read; /* lfbMode a carry's, the card idle since the show: no wait to carry (sst.c) */
     TdfxSpace memory, below;  /* texture memory's bytes; buffer 0's rows below the screen */
     TdfxTexture textures[ACCEL_TEXTURES];
     TdfxTarget targets[ACCEL_TARGETS];
@@ -191,6 +192,7 @@ struct Tdfx {
        worked out, coloured; the way the registers are set for; color0's word */
     TdfxWay ways[2];
     bool coloured;
+    bool unsent; /* a fill's clip and fbzMode set: the state's sent again before a draw */
     const TdfxWay *way;
     uint32_t colour0;
     uint32_t placed;                 /* the texture TMU0's registers place: ACCEL_TEXTURES, none */
@@ -230,6 +232,8 @@ static inline void tdfx_fenced(const Tdfx *const c)
 
 /* The card idle: its FIFO empty and nothing drawing. */
 void tdfx_idle(Tdfx *c);
+/* The display's next vertical retrace begun: false, none came within TDFX_WAIT_US. */
+bool tdfx_retraced(const Tdfx *c);
 /* The FBI idle, nothing written to the FIFO: as the PCI FIFO may take no writes. */
 void tdfx_idle_fbi(const Tdfx *c);
 /* Pixels r of colour buffer `buffer` fast filled, as what has them: their colour argb, their depth

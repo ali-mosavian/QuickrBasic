@@ -325,3 +325,106 @@ void cut_triangle(
 
     stepped(&c, &p, 0, 0, 0);
 }
+
+/* The seams along one axis a span of texels a to b crosses, b under a when flipped, drawn at
+   pixels pa to pb: each tile's piece, k its tile, from texels sa to sb at pixels xa to xb. Past
+   the edge tiles, the card holds their edges. */
+typedef struct {
+    int32_t first, last;
+    float a, b, pa, pb, size;
+} Seams;
+
+static Seams seams_of(const float a, const float b, const float pa, const float pb,
+                      const uint16_t size, const uint16_t cells)
+{
+    const float lo = a < b ? a : b, hi = a < b ? b : a;
+    int32_t first = floored(lo / size), last = -floored(-hi / size) - 1;
+
+    first = first < 0 ? 0 : first >= cells ? cells - 1 : first;
+    last = last < first ? first : last >= cells ? cells - 1 : last;
+    return (Seams){first, last, a, b, pa, pb, size};
+}
+
+/* Tile k's piece: its texels from *s0 to *s1, at pixels *p0 to *p1, in the span's direction. */
+static void seam_piece(const Seams *const m, const int32_t k, float *const s0, float *const s1,
+                       float *const p0, float *const p1)
+{
+    const bool up = m->a <= m->b;
+    const float lo = k > m->first ? (float)k * m->size : (up ? m->a : m->b);
+    const float hi = k < m->last ? (float)(k + 1) * m->size : (up ? m->b : m->a);
+    const float from = up ? lo : hi, to = up ? hi : lo;
+    const float per = m->b != m->a ? (m->pb - m->pa) / (m->b - m->a) : 0;
+
+    *s0 = from - (float)k * m->size;
+    *s1 = to - (float)k * m->size;
+    *p0 = m->b != m->a ? m->pa + (from - m->a) * per : m->pa;
+    *p1 = m->b != m->a ? m->pa + (to - m->a) * per : m->pb;
+}
+
+bool cut_rect(const CutGrid *const g, const AccelVertex v[4], CutPiece *const piece, void *const ctx)
+{
+    if (g->wrap_s || g->wrap_t || !cut_inside(&g->band, v, 4))
+        return false;
+
+    float x0 = v[0].x, x1 = x0, y0 = v[0].y, y1 = y0;
+
+    for (uint32_t i = 0; i < 4; i++) {
+        if (v[i].q != 1 || v[i].z != v[0].z || v[i].colour != v[0].colour)
+            return false;
+
+        x0 = v[i].x < x0 ? v[i].x : x0;
+        x1 = v[i].x > x1 ? v[i].x : x1;
+        y0 = v[i].y < y0 ? v[i].y : y0;
+        y1 = v[i].y > y1 ? v[i].y : y1;
+    }
+
+    /* each corner one of the four, by its right and bottom bits */
+    const AccelVertex *at[4] = {};
+
+    for (uint32_t i = 0; i < 4; i++) {
+        const bool right = v[i].x == x1, bottom = v[i].y == y1;
+
+        if ((!right && v[i].x != x0) || (!bottom && v[i].y != y0) || at[right | bottom << 1])
+            return false;
+
+        at[right | bottom << 1] = &v[i];
+    }
+
+    /* s along x alone, t along y alone */
+    if (at[0]->s != at[2]->s || at[1]->s != at[3]->s || at[0]->t != at[1]->t ||
+        at[2]->t != at[3]->t)
+        return false;
+
+    const Seams across = seams_of(at[0]->s, at[1]->s, x0, x1, g->tile_w, g->across);
+    const Seams down = seams_of(at[0]->t, at[2]->t, y0, y1, g->tile_h, g->down);
+    /* the pieces turn as v does */
+    const float turn = (v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[1].y - v[0].y) * (v[2].x - v[0].x);
+
+    for (int32_t row = down.first; row <= down.last; row++)
+        for (int32_t column = across.first; column <= across.last; column++) {
+            float sa, sb, xa, xb, ta, tb, ya, yb;
+
+            seam_piece(&across, column, &sa, &sb, &xa, &xb);
+            seam_piece(&down, row, &ta, &tb, &ya, &yb);
+
+            const AccelVertex c = v[0];
+            AccelVertex q[4] = {c, c, c, c};
+
+            q[0].x = q[3].x = xa, q[1].x = q[2].x = xb;
+            q[0].y = q[1].y = ya, q[2].y = q[3].y = yb;
+            q[0].s = q[3].s = sa, q[1].s = q[2].s = sb;
+            q[0].t = q[1].t = ta, q[2].t = q[3].t = tb;
+
+            const float own = (xb - xa) * (yb - ya);
+
+            if ((own > 0) != (turn > 0)) {
+                const AccelVertex k = q[1];
+                q[1] = q[3];
+                q[3] = k;
+            }
+
+            piece(ctx, (uint32_t)column, (uint32_t)row, q, 4);
+        }
+
+    return true;
+}

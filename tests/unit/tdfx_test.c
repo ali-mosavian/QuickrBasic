@@ -1200,7 +1200,7 @@ TEST(tdfx_h3_carries_a_frame_on_the_card)
     memcpy(h3.frame + H3_BUFFER + first, &red, sizeof red);
     memcpy(h3.frame + H3_BUFFER + last, &red, sizeof red);
     d->show(false);
-    d->carry();
+    d->carry(&(AccelRect){0, 0, 320, 240}, 1);
     CHECK(loaded(h3.frame + first) == 0);
     h3_played();
     CHECK(!memcmp(h3.frame + first, &red, 2) && !memcmp(h3.frame + last, &red, 2));
@@ -1783,6 +1783,59 @@ TEST(tdfx_driver_sends_one_colour_as_colour0)
     d->close();
 }
 
+/* The shown frame is read for a carry once the card is idle after its show, and nothing draws into
+   it till the next: idle after each carry, CHARLIE's 486 waited 131k cycles a frame on its draws. */
+TEST(tdfx_sst_waits_once_a_frame_to_carry)
+{
+    static const TdfxFamily fake = {"fake", &sst_chip, false, fake_open, fake_close};
+    static const uint32_t UNWAITED = 0xDEADBEEF;
+
+    AccelCard card;
+    const AccelDriver *const d = tdfx_driver(&FAKE_HOST, &fake);
+    uint8_t pixel[4];
+
+    CHECK(d && d->open(&(PciFunction){}, 320, 240, &card));
+    d->show(false);
+    d->carry(&(AccelRect){0, 0, 8, 8}, 1);
+    CHECK(word_at(SST_NOP) == 0);
+    memcpy(card_memory + SST_NOP, &UNWAITED, sizeof UNWAITED);
+    d->carry(&(AccelRect){8, 0, 8, 8}, 1);
+    CHECK(word_at(SST_NOP) == UNWAITED);
+    d->show(false);
+    d->carry(&(AccelRect){0, 0, 8, 8}, 1);
+    CHECK(word_at(SST_NOP) == 0);
+    d->read(ACCEL_SCREEN, (AccelRect){0, 0, 1, 1}, pixel);
+    memcpy(card_memory + SST_NOP, &UNWAITED, sizeof UNWAITED);
+    d->carry(&(AccelRect){8, 0, 8, 8}, 1);
+    CHECK(word_at(SST_NOP) == 0);
+    d->close();
+}
+
+/* A fill is the clip and fbzMode set for it, the state's sent again only before the next draw: a
+   run of fills sending it after each, PLASMA's 69 bars a frame cost the 486 more than the
+   triangles they replaced. */
+TEST(tdfx_driver_sends_the_state_again_after_fills_at_the_next_draw)
+{
+    static const TdfxFamily fake = {"fake", &sst_chip, false, fake_open, fake_close};
+
+    AccelCard card;
+    const AccelDriver *const d = tdfx_driver(&FAKE_HOST, &fake);
+
+    CHECK(d && d->open(&(PciFunction){}, 320, 240, &card));
+    d->aim(ACCEL_SCREEN, (AccelRect){0, 0, 320, 240});
+    d->state(&MIXED);
+
+    const uint32_t clip = word_at(SST_CLIP_X), fbz = word_at(SST_FBZ_MODE);
+
+    d->clear((AccelRect){10, 20, 40, 5}, 0xFF0000, ACCEL_CLEAR_COLOUR);
+    d->clear((AccelRect){12, 30, 40, 5}, 0x00FF00, ACCEL_CLEAR_COLOUR);
+    CHECK(word_at(SST_CLIP_X) == (12u << 16 | 52) && word_at(SST_CLIP_Y) == (30u << 16 | 35));
+    CHECK(word_at(SST_COLOUR1) == 0x00FF00);
+    triangles_to(d, TRIANGLE, 3);
+    CHECK(word_at(SST_CLIP_X) == clip && word_at(SST_FBZ_MODE) == fbz);
+    d->close();
+}
+
 /* By the setup unit, each corner's colour, one or not: the mode and corners carry it, color0 left
    alone, as the unit works out a colour's gradients itself. */
 TEST(tdfx_cvg_sends_one_colour_by_its_corners)
@@ -2274,7 +2327,7 @@ TEST(tdfx_cvg_carries_a_frame_by_its_blitter)
 
     CHECK(d && d->open(&(PciFunction){}, 320, 240, &card));
     d->show(false);
-    d->carry();
+    d->carry(&(AccelRect){0, 0, 320, 240}, 1);
     CHECK(word_at(0x2C0) == 160 && word_at(0x2C4) == 0 && word_at(0x2C8) == (20u << 16 | 20));
     CHECK(word_at(0x2E0) == (120u << 16 | 160) && word_at(0x2E4) == (120u << 16 | 160));
     CHECK(word_at(0x2E8) == (239u << 16 | 319) && word_at(0x2EC) == 0xCCCC);
@@ -2293,7 +2346,7 @@ TEST(tdfx_cvg_carries_by_the_cpu_without_a_blitter)
     CHECK(d && d->open(&(PciFunction){}, 320, 240, &card) && !blitter_found);
     memset(card_memory + 0x2C0, 0, 0x40);
     d->show(false);
-    d->carry();
+    d->carry(&(AccelRect){0, 0, 320, 240}, 1);
     CHECK(!blitted_at(0x2C0) && !blitted_at(0x2E8) && !blitted_at(0x2F8));
     d->close();
 }
