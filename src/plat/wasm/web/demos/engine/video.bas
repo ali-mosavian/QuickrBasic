@@ -8,6 +8,33 @@ option disable draw
 from gfx import display, surface, draw
 from engine.datafile import DataFile, Word
 
+' The frame rate shown, of the last frames kept: held, each
+' one's bucket of length in turn, slot the next's place, n
+' how many; count, the frames in each bucket; last, when the
+' last was drawn; due, when the numbers are next taken; fps
+' and low, the median's rate and the 1% low's.
+type Rate
+    held() as integer
+    count() as integer
+    slot as integer
+    n as integer
+    last as double
+    due as double
+    fps as integer
+    low as integer
+end type
+
+' The loading bar: done, its share filled before this part;
+' part, this part's share, 0 while nothing loads; w and t,
+' its width and the time when last shown; ink, its colour.
+type Bar
+    done as single
+    part as single
+    w as integer
+    t as double
+    ink as integer
+end type
+
 ' The screen and the pictures. canvas: the surface drawn and
 ' flipped. pic: each picture's surface, drawn as turn says,
 ' FLIP_X and FLIP_Y; made where it is its own, not its
@@ -15,7 +42,8 @@ from engine.datafile import DataFile, Word
 ' zone's. A zone's own come after them, own their numbers:
 ' zone, whose are there, one more than its number; dat_at,
 ' where each zone's start in the data file; dat, the file
-' they are in.
+' they are in. rate and bar: the frame rate and the loading
+' bar shown.
 type Store
     canvas as long
     pic() as long
@@ -28,11 +56,25 @@ type Store
     zone as integer
     dat_at() as long
     dat as DataFile
+    rate as Rate
+    bar as Bar
 end type
 
 const SW = 320
 const SH = 200
 private const TWO_PI = 6.283185
+' the frames the rate is of; its buckets of length, each
+' BUCKET seconds, the last holding all longer; and how
+' often it is taken, in seconds
+private const NRATE = 256
+private const NBUCKET = 400
+private const BUCKET = .00025
+private const RATE_EVERY = .5
+' the loading bar's width, where it is, and how often it is
+' shown at most, in seconds
+private const BARW = 200
+private const BARY = 100
+private const BAR_EVERY = .2
 
 ' The screen opened: 320 by 200 by 256 colours, each frame
 ' shown at the screen's refresh.
@@ -46,6 +88,120 @@ end sub
 
 ' Shows the frame drawn; the next is drawn over it.
 sub Flip
+    display.flip
+end sub
+
+' A new picture drawn: its length after the last kept, the
+' numbers shown taken twice a second.
+sub CountFrame (art as Store)
+    dim now as double, n as integer
+
+    now = display.clock
+    if art.rate.last > 0 then Keep art.rate, now - art.rate.last
+    art.rate.last = now
+
+    n = art.rate.n
+    if now < art.rate.due or n = 0 then exit sub
+
+    art.rate.due = now + RATE_EVERY
+    art.rate.fps = RateAt%(art.rate, n \ 2)
+    art.rate.low = RateAt%(art.rate, n - 1 - n \ 100)
+end sub
+
+' The median's frame rate and the 1% low's at the screen's
+' top right, in colour c.
+sub DrawRate (art as Store, c as integer)
+    dim s as string
+
+    s = ltrim$(str$(art.rate.fps)) + " FPS  1% " + _
+        ltrim$(str$(art.rate.low))
+    Txt art, 1, 41 - len(s), s, c
+end sub
+
+' A frame d seconds long kept, in place of the oldest once
+' NRATE are.
+private sub Keep (r as Rate, d as double)
+    dim b as integer
+
+    b = NBUCKET - 1
+    if d < NBUCKET * BUCKET then b = int(d / BUCKET)
+
+    if r.n = NRATE then
+        r.count(r.held(r.slot)) = r.count(r.held(r.slot)) - 1
+    else
+        r.n = r.n + 1
+    end if
+
+    r.held(r.slot) = b
+    r.count(b) = r.count(b) + 1
+    r.slot = (r.slot + 1) mod NRATE
+end sub
+
+' The rate of the frame k from the shortest kept, at its
+' bucket's middle.
+private function RateAt% (r as Rate, k as integer)
+    dim b as integer, seen as integer
+
+    for b = 0 to NBUCKET - 1
+        seen = seen + r.count(b)
+        if seen > k then exit for
+    next
+
+    if b = NBUCKET then b = NBUCKET - 1
+    RateAt% = cint(1 / ((b + .5) * BUCKET))
+end function
+
+' The next part of a load, share of the bar: the screen
+' shows the bar filled to where the last part ended.
+sub LoadPart (art as Store, share as single)
+    if art.bar.part = 0 then art.bar.w = -1
+
+    art.bar.done = art.bar.done + art.bar.part
+    art.bar.part = share
+    DrawBar art, art.bar.done
+end sub
+
+' i of the part's n done: the bar shown filled that far, when
+' a little time has passed. Nothing while nothing loads.
+sub Loaded (art as Store, i as integer, n as integer)
+    if art.bar.part = 0 or n = 0 then exit sub
+    if display.clock < art.bar.t + BAR_EVERY then exit sub
+
+    DrawBar art, art.bar.done + art.bar.part * i / n
+end sub
+
+' The load over: the next starts from an empty bar.
+sub LoadDone (art as Store)
+    art.bar.done = 0
+    art.bar.part = 0
+end sub
+
+function Loading% (art as Store)
+    Loading% = art.bar.part > 0
+end function
+
+' The loading screen, its bar filled to share of it: shown
+' when wider than last shown.
+private sub DrawBar (art as Store, share as single)
+    dim w as integer, x as integer, c as integer
+
+    w = cint(BARW * share)
+    if w <= art.bar.w then exit sub
+
+    art.bar.w = w
+    art.bar.t = display.clock
+    x = (SW - BARW) \ 2
+    c = art.bar.ink
+    draw.clear art.canvas, 0
+    draw.text art.canvas, (SW - 56) \ 2, BARY - 16, "LOADING", c
+    draw.rect art.canvas, x - 2, BARY - 2, x + BARW + 1, BARY + 9, _
+        c, 0
+
+    if w > 0 then
+        draw.rect art.canvas, x, BARY, x + w - 1, BARY + 7, c, _
+            draw.FILL
+    end if
+
     display.flip
 end sub
 
@@ -289,6 +445,8 @@ sub AllotStore (art as Store, n as integer, zones as integer)
     redim art.made(n)
     redim art.own(n)
     redim art.dat_at(zones - 1)
+    redim art.rate.held(NRATE - 1)
+    redim art.rate.count(NBUCKET - 1)
 end sub
 
 ' Picture k from the data file, made a surface: a run-length
