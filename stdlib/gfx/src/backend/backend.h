@@ -37,8 +37,8 @@ typedef struct {
     void (*stop)(Gx *g);
     /* The count since the last call, zeroed. */
     BackendCount (*counted)(Gx *g);
-    /* h's pixels current for the CPU: false, raised. */
-    bool (*sync)(Gx *g, uint32_t h);
+    /* Rows top to bottom of h current for the CPU: false, raised. */
+    bool (*sync)(Gx *g, uint32_t h, int32_t top, int32_t bottom);
     /* Rows top to bottom of the root h written by the CPU. */
     void (*wrote)(Gx *g, uint32_t h, int32_t top, int32_t bottom);
     /* h, a surface, freed. */

@@ -637,12 +637,12 @@ static void screen_flip(Gx *const g)
     gpu_play(gpu(g), true);
 }
 
-static bool sync(Gx *const g, const uint32_t h)
+static bool sync(Gx *const g, const uint32_t h, const int32_t top, const int32_t bottom)
 {
-    uint32_t root_h = h;
-    const Surface *const root = surf_root(&g->surfaces, surf_get(&g->surfaces, h), &root_h);
-    const Pixels px = surf_pixels(&g->surfaces, root);
-    return gpu_sync(gpu(g), px, root_h) || gx_fail(ERR_MEMORY);
+    const Source s = surf_source(&g->surfaces, h);
+
+    return gpu_sync(gpu(g), &s, s.at.y + top, s.at.y + bottom) ||
+           gx_fail(ERR_MEMORY);
 }
 
 static void stop(Gx *const g)
@@ -667,7 +667,7 @@ static void screen_close(Gx *const g)
         const GpuTexture *const e = &gp->textures[slot];
 
         if (e->drawn && e->handle != SURF_SCREEN && surf_get(&g->surfaces, e->handle))
-            sync(g, e->handle);
+            sync(g, e->handle, 0, surf_get(&g->surfaces, e->handle)->h);
     }
 
     stop(g);

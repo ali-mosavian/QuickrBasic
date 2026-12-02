@@ -11,7 +11,8 @@
  * on a fixed host indices still. An 8-bit canvas is shown as it is, its colours made again at a
  * flip after row 0 changed; a fixed host's through COLOURS, sent when row 0 changed. The
  * palette's texture holds its rows, then row 0's map (palette.h), sent when a draw needs it. A root
- * drawn into is ahead on the GPU (drawn) until gpu_sync reads it back. A draw reads its texture and
+ * drawn into is ahead on the GPU (drawn) until gpu_sync reads it back, by the rows asked for: those
+ * stay the CPU's till the GPU draws in it again. A draw reads its texture and
  * the palette. A texture keeps the rows the CPU wrote since it was sent (gpu_wrote), so it sends
  * only those. A root drawn into with depth has a depth texture too (gpu_depth), made on that first
  * draw, which every pass into it keeps after. A MIPMAP draw's source has a texture of its own with
@@ -69,6 +70,7 @@ typedef struct {
     uint32_t page;          /* its page's texture; 0 its own */
     uint16_t x, y;          /* its place in the page */
     int32_t top, bottom;    /* the rows the CPU wrote since version was sent */
+    int32_t fresh_top, fresh_bottom; /* rows read back since the GPU last drew in it */
     bool drawn;             /* the GPU drew in it since it was read back */
     bool depth;             /* its depth texture made */
     uint32_t matched;       /* fixed, a direct root's indices: row 0's changes they are of, and 1 */
@@ -197,8 +199,8 @@ bool gpu_discs(Gpu *g, const GpuCall *t, const GpuDisc *v, uint32_t n);
 void gpu_play(Gpu *g, bool show);
 /* h's texture: null, none made. */
 GpuTexture *gpu_made(Gpu *g, uint32_t h);
-/* The root h, whose pixels are px, read back if the GPU drew in it: false, no memory. */
-bool gpu_sync(Gpu *g, Pixels px, uint32_t h);
+/* Rows top to bottom of s's root read back if the GPU drew in them since: false, no memory. */
+bool gpu_sync(Gpu *g, const Source *s, int32_t top, int32_t bottom);
 /* h, a root, freed: its texture with it. */
 void gpu_forget(Gpu *g, uint32_t h);
 /* The count since the last call, zeroed. */

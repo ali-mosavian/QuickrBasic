@@ -178,9 +178,9 @@ static BackendCount counted(Gx *const g)
     return (BackendCount){};
 }
 
-static bool sync(Gx *const g, const uint32_t h)
+static bool sync(Gx *const g, const uint32_t h, const int32_t top, const int32_t bottom)
 {
-    (void)g, (void)h;
+    (void)g, (void)h, (void)top, (void)bottom;
     return true;
 }
 

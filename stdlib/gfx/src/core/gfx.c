@@ -172,7 +172,8 @@ bool gx_draw(
 {
     /* MIPMAP's levels are made from the source's texels: read back first */
     return gx_check(g, dst, c, allowed, where) &&
-           (!(c->flags & GFX_DRAW_MIPMAP) || !c->source || g->backend->sync(g, c->source)) &&
+           (!(c->flags & GFX_DRAW_MIPMAP) || !c->source ||
+            g->backend->sync(g, c->source, 0, surf_get(&g->surfaces, c->source)->h)) &&
            gx_begin(g, dst, c, where);
 }
 
