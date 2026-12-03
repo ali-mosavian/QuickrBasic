@@ -758,8 +758,8 @@ ret: /* RETURN to a GOSUB's frame; a stop, an event's frame, none: flow_return's
     goto next;
 
 pcall: /* PCALL proc n npar body: the frame at the arguments, n local cells zeroed below it, pushed,
-          into the body; a stop, a limit: flow_pcall's */
-    if (v->stop)
+          into the body; a stop, a limit, a profile's count: flow_pcall's */
+    if (v->stop || S->prof.on)
         goto slow;
 
     {
@@ -1637,7 +1637,7 @@ void exec_call(Session *const S)
 {
     const uint8_t k = exec_u8(&S->vm);
 
-    if (S->prof.on)
+    if (S->prof.on && k != K_NCALL) /* NCALL times itself, as its procedure */
         exec_timed(S, calls[k], PROF_KEYWORD | k);
     else
         calls[k](S);

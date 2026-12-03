@@ -11,6 +11,7 @@ apart they were. The list is a tree of call paths: the module's code
 as (module), under it each procedure it called, under that each one
 that procedure called. A row's times are that path's:
 
+    Calls   the calls made along the path, counted
     Total   the time with the procedures it called
     Self    the time in its own lines
 

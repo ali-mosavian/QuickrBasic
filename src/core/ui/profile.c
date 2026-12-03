@@ -28,10 +28,11 @@
 #include "util/grow.h"
 
 enum {
-    NAME_COLS = 36, /* a row: the name, then each time's ms and % */
-    MS_COLS   = 10,
-    PCT_COLS  = 7,
-    ROW_SIZE  = NAME_COLS + 2 * (MS_COLS + PCT_COLS) + 1,
+    NAME_COLS  = 27, /* a row: the name, the calls, then each time's ms and % */
+    CALLS_COLS = 9,
+    MS_COLS    = 10,
+    PCT_COLS   = 7,
+    ROW_SIZE   = NAME_COLS + CALLS_COLS + 2 * (MS_COLS + PCT_COLS) + 1,
 };
 enum : uint32_t { NOLINE = UINT32_MAX,
                   NONE   = UINT32_MAX };
@@ -41,6 +42,7 @@ enum : uint32_t { NOLINE = UINT32_MAX,
 typedef struct tnode_t {
     uint32_t proc, line, parent, child, next;
     uint64_t total, self;
+    uint32_t calls;
     bool     open, recursive;
 } tnode_t;
 
@@ -64,8 +66,8 @@ static struct {
 } pf;
 
 static const char u_prof[] = "Profile", u_goto[] = "&Go To", u_all[] = "&Expand All",
-                  u_head[]  = "Procedure                             Total ms      %   Self ms      %",
-                  u_chead[] = "Procedure, then the calls into it      Self ms      %";
+                  u_head[]  = "Procedure                      Calls  Total ms      %   Self ms      %",
+                  u_chead[] = "Procedure, then its callers    Calls   Self ms      %";
 
 static bool all_press(uint8_t why);
 static bool order_press(uint8_t why);
@@ -121,6 +123,17 @@ column(char *d, const uint64_t v, const char *const unit, const uint32_t cols)
 
     memcpy(d, t, len);
     return d + len;
+}
+
+/* calls right-aligned in CALLS_COLS at d, blank none; past them. */
+static char *
+count(char *const d, const uint32_t calls)
+{
+    char           t[16];
+    const uint32_t len = calls ? (uint32_t) (dtxt_cpy(dtxt_dec(t, (int32_t) calls), "") - t) : 0;
+    memset(d, ' ', CALLS_COLS - len);
+    memcpy(d + CALLS_COLS - len, t, len);
+    return d + CALLS_COLS;
 }
 
 /* ns nanoseconds in milliseconds and as a share of all; past them. */
@@ -228,16 +241,19 @@ build(Session *const S)
                 return false;
 
             pf.nodes[pf.of[i]].total += q->total;
+            pf.nodes[pf.of[i]].calls += q->calls;
             pf.nodes[pf.of[i]].self += q->self;
             pf.nodes[pf.of[i]].recursive |= q->recursive;
             continue;
         }
 
-        for (uint32_t up = i, at = 0; q->self && up != PROF_NONE; up = p->nodes[up].parent) {
+        for (uint32_t up = i, at = 0; (q->self || q->calls) && up != PROF_NONE;
+             up = p->nodes[up].parent) {
             if ((at = child(at, p->nodes[up].proc)) == NONE)
                 return false;
 
             pf.nodes[at].total += q->self;
+            pf.nodes[at].calls += q->calls;
         }
     }
 
@@ -301,7 +317,8 @@ text(Session *const S)
         char *const    t   = pf.text + k * ROW_SIZE;
         memcpy(t, row, len < NAME_COLS ? len : NAME_COLS);
         memset(t + len, ' ', len < NAME_COLS ? NAME_COLS - len : 0);
-        char *e                                    = times(t + NAME_COLS, n->total, all);
+        char *e                                    = count(t + NAME_COLS, n->calls);
+        e                                          = times(e, n->total, all);
         *(pf.callers ? e : times(e, n->self, all)) = 0;
     }
 

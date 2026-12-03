@@ -18,8 +18,8 @@
  * A native call (a runtime service, a keyword's statement, an extension's procedure) is timed by
  * its dispatcher while profiling is on: the timer's periods before and after it (prof_call). The
  * time before is a sample of its caller's; the time during, of a leaf under its caller's path,
- * the call's own node. A call within a call (an extension's procedure, called by its keyword) takes
- * its time first: the outer one finds none left.
+ * the call's own node. A call within a call takes its time first: the outer one finds none left.
+ * Each call, a procedure's (prof_enter) or a native one, is counted on its path's node.
  */
 #ifndef CORE_VM_PROFILE_H
 #define CORE_VM_PROFILE_H
@@ -50,6 +50,7 @@ typedef struct prof_node_t {
     uint32_t parent, proc;
     uint64_t self, total;
     uint32_t seen;
+    uint32_t calls;     /* made along this path, counted at each */
     bool     recursive; /* a call of its procedure, deeper, folded into it */
 } prof_node_t;
 
@@ -79,9 +80,11 @@ typedef struct prof_t {
    procedure, line or path not counted. */
 void prof_sample(prof_t *p, const Vm *vm, uint32_t periods);
 /* A native call's leaf (a procedure's number, PROF_SERVICE or PROF_KEYWORD | its own) ran with the
-   timer at before, then after, under vm's calls: the time to before its caller's, then to after its
-   own; SF_PROF taken. Nothing when no period passed in it. */
+   timer at before, then after, under vm's calls: counted; the time to before its caller's, then to
+   after its own; SF_PROF taken. No time when no period passed in it. */
 void prof_call(prof_t *p, Vm *vm, uint32_t leaf, uint32_t before, uint32_t after);
+/* A procedure's call, vm's top frame just pushed: counted on its path. */
+void prof_enter(prof_t *p, const Vm *vm);
 /* The run goes on, the timer at periods: the time before not sampled. */
 void prof_resume(prof_t *p, uint32_t periods);
 /* No samples. */

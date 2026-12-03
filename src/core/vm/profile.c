@@ -161,8 +161,8 @@ on_path(const prof_t *const p, uint32_t node, const uint32_t proc)
 }
 
 /* Sample stamp's weight w added to the path of vm's calls, then leaf's (PROF_NONE none): each
-   node's total once, the last's self. */
-static void
+   node's total once, the last's self. The last node, PROF_NONE out of memory. */
+static uint32_t
 path_add(prof_t *const p, const Vm *const vm, const uint32_t leaf, const uint32_t stamp,
          const uint64_t w)
 {
@@ -184,7 +184,7 @@ path_add(prof_t *const p, const Vm *const vm, const uint32_t leaf, const uint32_
 
         if (past && (proc == PROF_NONE || i > vm_nframes(vm))) {
             n->self += w;
-            return;
+            return node;
         }
 
         const uint32_t up = on_path(p, node, proc);
@@ -194,6 +194,24 @@ path_add(prof_t *const p, const Vm *const vm, const uint32_t leaf, const uint32_
 
         node = up != PROF_NONE ? up : child(p, node, proc);
     }
+
+    return PROF_NONE;
+}
+
+/* A call of vm's path's last, then leaf's (PROF_NONE none), counted. */
+static void
+called(prof_t *const p, const Vm *const vm, const uint32_t leaf)
+{
+    const uint32_t node = path_add(p, vm, leaf, 0, 0); /* no time: no stamp needed */
+
+    if (node != PROF_NONE)
+        p->nodes[node].calls++;
+}
+
+void
+prof_enter(prof_t *const p, const Vm *const vm)
+{
+    called(p, vm, PROF_NONE);
 }
 
 /* A sample, the timer at periods, of vm's calls, then leaf's (PROF_NONE none). */
@@ -237,6 +255,7 @@ prof_call(prof_t *const p, Vm *const vm, const uint32_t leaf, const uint32_t bef
           const uint32_t after)
 {
     const uint32_t to_before = before - p->last, to_after = after - p->last; /* they wrap */
+    called(p, vm, leaf);
 
     if (!to_after) /* none, or an inner call's taken */
         return;

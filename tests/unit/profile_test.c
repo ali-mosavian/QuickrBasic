@@ -134,7 +134,30 @@ TEST(prof_times_a_native_call)
     prof_clear(&p);
 }
 
-enum { NAME_AT = 36 }; /* a row's first time */
+/* Each call counted on its path's node: a procedure's as its frame is pushed, a native one's under
+   its caller's. */
+TEST(prof_counts_calls)
+{
+    Frame          frames[] = { call_of(3), call_of(5) };
+    Vm             vm       = { .frames = frames, .ftop = frames + 1 };
+    prof_t         p        = { .period = 10 };
+    const uint32_t line     = PROF_SERVICE | 7;
+
+    prof_enter(&p, &vm);
+    prof_enter(&p, &vm);
+    vm.ftop = frames + 2;
+    prof_enter(&p, &vm);
+    prof_call(&p, &vm, line, 0, 0);
+
+    CHECK(p.nodes[path_of(&p, (uint32_t[]) { 3 }, 1)].calls == 2);
+    CHECK(p.nodes[path_of(&p, (uint32_t[]) { 3, 5 }, 2)].calls == 1);
+    CHECK(p.nodes[path_of(&p, (uint32_t[]) { 3, 5, line }, 3)].calls == 1);
+    CHECK(!p.samples && !p.ns); /* counted, no time */
+    prof_clear(&p);
+}
+
+enum { CALLS_AT = 27,
+       NAME_AT  = 36 }; /* a row's calls, its first time */
 
 /* Row k of list l, trailing spaces kept. */
 static const char *
@@ -238,7 +261,7 @@ looping(Session *const S, const uint32_t line)
    monotonic clock: TIMER's, the wall clock, can step, and once ended the loop at 227 ms.
    The tree: the module, Outer under it, Busy under Outer once opened, TIMER's calls under Busy;
    callers first, TIMER, Busy under it. Once a native call's time was its caller's own: Busy's
-   self was TIMER's 270 ms. The gutter's most is the busy line, lines with no samples blank. */
+   self was TIMER's 270 ms. Outer and Busy called once, TIMER each time round. The gutter's most is the busy line, lines with no samples blank. */
 TEST(prof_samples_a_run_finely)
 {
     const uint64_t wall = profiled_run(S, ".3");
@@ -253,6 +276,8 @@ TEST(prof_samples_a_run_finely)
     CHECK(strstr(row(l, 0), " ms") && strstr(row(l, 0), "100.0%"));
     CHECK(l->key(l, '*') && !strncmp(row(l, 2), "    - Busy ", 11));
     CHECK(!strncmp(row(l, 3), "        timer ", 14)); /* TIMER's own time, not Busy's */
+    CHECK(atoi(row(l, 1) + CALLS_AT) == 1 && atoi(row(l, 2) + CALLS_AT) == 1);
+    CHECK(atoi(row(l, 3) + CALLS_AT) > 1000); /* TIMER each time round the loop */
     CHECK(atof(row(l, 3) + NAME_AT) > 0.8 * atof(row(l, 2) + NAME_AT));
     l->sel = 1;
     CHECK(l->key(l, '-') && !strncmp(row(l, 1), "  + Outer ", 10) && l->sel == 1);

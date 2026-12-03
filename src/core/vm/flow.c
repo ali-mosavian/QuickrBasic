@@ -572,6 +572,9 @@ static void call_into(
     };
 
     S->strg.tmp_floor = S->strg.tmp_used;
+
+    if (S->prof.on)
+        prof_enter(&S->prof, vm);
 }
 
 /* PCALL proc n body: the frame at the arguments on the data stack, its n locals' cells below it
