@@ -14,9 +14,11 @@ that procedure called. A row's times are that path's:
     Total   the time with the procedures it called
     Self    the time in its own lines
 
-Each is in milliseconds and as a share of the whole. A call into an
-extension, or a wait for a key, counts for the procedure that made it.
-A procedure calling itself is one row, marked (recursive).
+Each is in milliseconds and as a share of the whole. A native call is
+a row of its own under the procedure that made it: a graphics or sound
+statement (line, put, play), a statement or function the runtime does
+(timer, sleep, input), or an extension's procedure. A procedure calling
+itself is one row, marked (recursive).
 
     Right, +        open the row, or go to its first row under it
     Left, -         close the row, or go to the row it is under

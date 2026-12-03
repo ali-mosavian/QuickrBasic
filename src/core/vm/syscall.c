@@ -23,4 +23,22 @@ static Handler *const calls[SC_N] = {
 #include "vm/syscalls.def"
 };
 
-void sysc_call(Session *const S) { calls[exec_u8(&S->vm)](S); }
+void sysc_call(Session *const S)
+{
+    const uint8_t n = exec_u8(&S->vm);
+
+    if (S->prof.on)
+        exec_timed(S, calls[n], PROF_SERVICE | n);
+    else
+        calls[n](S);
+}
+
+const char *sysc_name(const uint8_t n)
+{
+    static const char *const names[SC_N] = {
+#define SC(name, h) [SC_##name] = #name,
+#include "vm/syscalls.def"
+    };
+
+    return n < SC_N && names[n] ? names[n] : "?";
+}

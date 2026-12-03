@@ -303,6 +303,10 @@ uint8_t exec_opflags(const uint8_t *op);
 /* ex_brk: the STOP check found vm.stop or the platform's flags set. true: the op is not to run,
    vm.ip moved (an event's GOSUB, or the IDE's step back at the op); false: go on. BREAK raises. */
 bool exec_brk(Session *S);
+/* Keyword statement k's name, as ops.def names it (K_*); "?" none. */
+const char *exec_call_name(uint8_t k);
+/* Native call h run while profiling: its time a sample of leaf's (vm/profile.h prof_call). */
+void exec_timed(Session *S, void (*h)(Session *S), uint32_t leaf);
 /* arr_r1: element sub, size bytes each, of the 1-D array the X.A1 op at vm.ip names; frame: an
    X.A1F's, the array in the frame. Subscript out of range past a word. */
 Addr exec_elem1(Session *S, int32_t sub, uint32_t size, bool frame);

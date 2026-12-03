@@ -24,6 +24,7 @@
 #include "ui/text.h"
 #include "ui/uimain.h"
 #include "ui/view.h"
+#include "vm/syscall.h"
 #include "util/grow.h"
 
 enum {
@@ -132,6 +133,17 @@ times(char *d, const uint64_t ns, const uint64_t all)
 
 /* Procedure proc's name at d, as the call stack names it, and its first text line to *line; past
    it. */
+/* s in lower case at d, as the editor lists keywords; past it. */
+static char *
+lower(char *d, const char *s)
+{
+    while (*s)
+        *d++ = (char) (*s >= 'A' && *s <= 'Z' ? *s++ + 'a' - 'A' : *s++);
+
+    *d = 0;
+    return d;
+}
+
 static char *
 name(Session *const S, char *const d, const uint32_t proc, uint32_t *const line)
 {
@@ -139,10 +151,14 @@ name(Session *const S, char *const d, const uint32_t proc, uint32_t *const line)
 
     if (!proc)
         return dtxt_cpy(d, "(module)");
+    if (proc & (PROF_SERVICE | PROF_KEYWORD)) /* a native call's: its keyword */
+        return lower(d, proc & PROF_SERVICE ? sysc_name((uint8_t) proc) : exec_call_name((uint8_t) proc));
 
     const Proc *const p = blok_proc(&S->blok, proc);
     uint32_t          tl;
 
+    if (p->native) /* an extension's: no lines */
+        return spel_name(S, d, p->name, SPEL_MODULE);
     if (!lmap_of(S, p->first, &tl))
         return dtxt_cpy(d, "?");
 

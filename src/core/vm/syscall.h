@@ -9,4 +9,7 @@ typedef enum : uint8_t {
 #include "vm/syscalls.def"
     SC_N
 } Syscall;
+
+/* Service n's name, as syscalls.def names it; "?" none. */
+const char *sysc_name(uint8_t n);
 #endif

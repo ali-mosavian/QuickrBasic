@@ -111,6 +111,31 @@ TEST(prof_counts_lines_and_paths)
     CHECK(!prof_line(&p, 40) && !p.nnodes);
 }
 
+/* A native call's time: before it its caller's self, during it a leaf's under the caller's path;
+   an outer call around one already taken adds none; SF_PROF taken. */
+TEST(prof_times_a_native_call)
+{
+    Frame          frames[] = { call_of(3) };
+    Vm             vm       = { .frames = frames, .ftop = frames + 1, .line = 40, .stop = SF_PROF };
+    prof_t         p        = { .period = 10 };
+    const uint32_t line     = PROF_SERVICE | 7;
+
+    prof_resume(&p, 0);
+    prof_call(&p, &vm, line, 2, 5);
+    prof_call(&p, &vm, PROF_KEYWORD | 1, 1, 5); /* around it */
+
+    const uint32_t three = path_of(&p, (uint32_t[]) { 3 }, 1);
+    const uint32_t leaf  = path_of(&p, (uint32_t[]) { 3, line }, 2);
+    CHECK(p.samples == 2 && p.ns == 50 && !(vm.stop & SF_PROF));
+    CHECK(three != PROF_NONE && p.nodes[three].self == 20 && p.nodes[three].total == 50);
+    CHECK(leaf != PROF_NONE && p.nodes[leaf].self == 30 && p.nodes[leaf].total == 30);
+    CHECK(prof_proc(&p, 3).self == 20 && prof_proc(&p, 3).total == 50);
+    CHECK(prof_proc(&p, 0).self == 0 && prof_proc(&p, 0).total == 50);
+    prof_clear(&p);
+}
+
+enum { NAME_AT = 36 }; /* a row's first time */
+
 /* Row k of list l, trailing spaces kept. */
 static const char *
 row(const DlogList *const l, const uint32_t k)
@@ -197,7 +222,7 @@ busiest(Session *const S, double *const most, uint32_t *const shown)
 static bool
 looping(Session *const S, const uint32_t line)
 {
-    static LineBuf b = { .grows = true };
+    static LineBuf b    = { .grows = true };
     const uint32_t n    = text_record(S, lmap_off(S, line), &b);
     uint32_t       lead = 0;
 
@@ -211,8 +236,9 @@ looping(Session *const S, const uint32_t line)
    tick gave a sample each 55 ms. Its time is the timer's periods, late ones too: samples times the
    nominal period, which macOS's late wakes missed by a third, once read 198 ms. Checked against a
    monotonic clock: TIMER's, the wall clock, can step, and once ended the loop at 227 ms.
-   The tree: the module, Outer under it, Busy under Outer once opened; callers first, Busy, Outer
-   under it. The gutter's most is the busy line, lines with no samples blank. */
+   The tree: the module, Outer under it, Busy under Outer once opened, TIMER's calls under Busy;
+   callers first, TIMER, Busy under it. Once a native call's time was its caller's own: Busy's
+   self was TIMER's 270 ms. The gutter's most is the busy line, lines with no samples blank. */
 TEST(prof_samples_a_run_finely)
 {
     const uint64_t wall = profiled_run(S, ".3");
@@ -223,17 +249,18 @@ TEST(prof_samples_a_run_finely)
     CHECK(S->prof.ns <= wall + 1000000 && S->prof.ns >= wall - wall / 10);
     CHECK(strstr(uprof_summary(S), " samples in ") && strstr(uprof_summary(S), " us"));
     DlogList *l = uprof_list(S, false);
-    CHECK(l && l->n == 2);
-    CHECK(!strncmp(row(l, 0), "- (module) ", 11) && !strncmp(row(l, 1), "  + Outer ", 10));
+    CHECK(l && !strncmp(row(l, 0), "- (module) ", 11) && !strncmp(row(l, 1), "  + Outer ", 10));
     CHECK(strstr(row(l, 0), " ms") && strstr(row(l, 0), "100.0%"));
-    CHECK(l->key(l, '*') && l->n == 3 && !strncmp(row(l, 2), "      Busy ", 11));
+    CHECK(l->key(l, '*') && !strncmp(row(l, 2), "    - Busy ", 11));
+    CHECK(!strncmp(row(l, 3), "        timer ", 14)); /* TIMER's own time, not Busy's */
+    CHECK(atof(row(l, 3) + NAME_AT) > 0.8 * atof(row(l, 2) + NAME_AT));
     l->sel = 1;
-    CHECK(l->key(l, '-') && l->n == 2 && l->sel == 1);
+    CHECK(l->key(l, '-') && !strncmp(row(l, 1), "  + Outer ", 10) && l->sel == 1);
     CHECK(l->key(l, SCAN_LEFT << 8) && l->sel == 0); /* closed: to its parent */
 
     l = uprof_list(S, true);
-    CHECK(l && !strncmp(row(l, 0), "+ Busy ", 7));
-    CHECK(l->key(l, SCAN_RIGHT << 8) && !strncmp(row(l, 1), "  + Outer ", 10));
+    CHECK(l && !strncmp(row(l, 0), "+ timer ", 8));
+    CHECK(l->key(l, SCAN_RIGHT << 8) && !strncmp(row(l, 1), "  + Busy ", 9));
     CHECK(l->key(l, SCAN_RIGHT << 8) && l->sel == 1); /* open: to its first child */
     uprof_list(S, false);
 

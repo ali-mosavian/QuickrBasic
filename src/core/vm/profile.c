@@ -160,10 +160,11 @@ on_path(const prof_t *const p, uint32_t node, const uint32_t proc)
     return PROF_NONE;
 }
 
-/* Sample stamp's weight w added to the path of vm's calls: each node's total once, the last's
-   self. */
+/* Sample stamp's weight w added to the path of vm's calls, then leaf's (PROF_NONE none): each
+   node's total once, the last's self. */
 static void
-path_add(prof_t *const p, const Vm *const vm, const uint32_t stamp, const uint64_t w)
+path_add(prof_t *const p, const Vm *const vm, const uint32_t leaf, const uint32_t stamp,
+         const uint64_t w)
 {
     uint32_t node = child(p, PROF_NONE, 0);
 
@@ -178,12 +179,15 @@ path_add(prof_t *const p, const Vm *const vm, const uint32_t stamp, const uint64
         for (; i < vm_nframes(vm) && !frame_is_call(&vm->frames[i]); i++)
             ;
 
-        if (i == vm_nframes(vm)) {
+        const bool     past = i >= vm_nframes(vm);
+        const uint32_t proc = past ? leaf : vm->frames[i].call.proc;
+
+        if (past && (proc == PROF_NONE || i > vm_nframes(vm))) {
             n->self += w;
             return;
         }
 
-        const uint32_t proc = vm->frames[i].call.proc, up = on_path(p, node, proc);
+        const uint32_t up = on_path(p, node, proc);
 
         if (up != PROF_NONE)
             p->nodes[up].recursive = true;
@@ -192,8 +196,9 @@ path_add(prof_t *const p, const Vm *const vm, const uint32_t stamp, const uint64
     }
 }
 
-void
-prof_sample(prof_t *const p, const Vm *const vm, const uint32_t periods)
+/* A sample, the timer at periods, of vm's calls, then leaf's (PROF_NONE none). */
+static void
+sample(prof_t *const p, const Vm *const vm, const uint32_t periods, const uint32_t leaf)
 {
     const uint32_t stamp = ++p->samples;
     const uint64_t w     = (uint64_t) (periods - p->last) * p->period; /* it wraps */
@@ -204,6 +209,13 @@ prof_sample(prof_t *const p, const Vm *const vm, const uint32_t periods)
     if (vm->line != DLINE)
         map_add(&p->lines, vm->line, stamp, w);
 
+    if (leaf != PROF_NONE) { /* the self a native call's; a procedure's own counted */
+        if (leaf < PROF_KEYWORD)
+            count(p, leaf, stamp, w, true);
+
+        inner = false;
+    }
+
     for (uint32_t i = vm_nframes(vm); i-- > 0;)
         if (frame_is_call(&vm->frames[i])) {
             count(p, vm->frames[i].call.proc, stamp, w, inner);
@@ -211,7 +223,29 @@ prof_sample(prof_t *const p, const Vm *const vm, const uint32_t periods)
         }
 
     count(p, 0, stamp, w, inner);
-    path_add(p, vm, stamp, w);
+    path_add(p, vm, leaf, stamp, w);
+}
+
+void
+prof_sample(prof_t *const p, const Vm *const vm, const uint32_t periods)
+{
+    sample(p, vm, periods, PROF_NONE);
+}
+
+void
+prof_call(prof_t *const p, Vm *const vm, const uint32_t leaf, const uint32_t before,
+          const uint32_t after)
+{
+    const uint32_t to_before = before - p->last, to_after = after - p->last; /* they wrap */
+
+    if (!to_after) /* none, or an inner call's taken */
+        return;
+
+    if (to_before && to_before < to_after)
+        sample(p, vm, before, PROF_NONE);
+
+    sample(p, vm, after, leaf);
+    vm->stop &= (uint8_t) ~SF_PROF;
 }
 
 void

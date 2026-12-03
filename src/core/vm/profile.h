@@ -14,6 +14,12 @@
  * found by an index of the same kind. Its self and total are the path's, so a procedure called
  * from two places has a node under each. A call of a procedure already on the path folds into
  * that procedure's node, marked recursive: a recursion's depth makes no nodes.
+ *
+ * A native call (a runtime service, a keyword's statement, an extension's procedure) is timed by
+ * its dispatcher while profiling is on: the timer's periods before and after it (prof_call). The
+ * time before is a sample of its caller's; the time during, of a leaf under its caller's path,
+ * the call's own node. A call within a call (an extension's procedure, called by its keyword) takes
+ * its time first: the outer one finds none left.
  */
 #ifndef CORE_VM_PROFILE_H
 #define CORE_VM_PROFILE_H
@@ -47,7 +53,11 @@ typedef struct prof_node_t {
     bool     recursive; /* a call of its procedure, deeper, folded into it */
 } prof_node_t;
 
-enum : uint32_t { PROF_NONE = UINT32_MAX };
+enum : uint32_t {
+    PROF_NONE    = UINT32_MAX,
+    PROF_SERVICE = 0x80000000, /* | a runtime service's number (vm/syscall.h): a leaf's procedure */
+    PROF_KEYWORD = 0x40000000, /* | a keyword statement's (K_*, exec.h) */
+};
 
 typedef struct prof_t {
     bool         on;
@@ -68,6 +78,10 @@ typedef struct prof_t {
 /* A sample of the run vm is in, the timer at periods (pclk_sampled). Out of memory: a new
    procedure, line or path not counted. */
 void prof_sample(prof_t *p, const Vm *vm, uint32_t periods);
+/* A native call's leaf (a procedure's number, PROF_SERVICE or PROF_KEYWORD | its own) ran with the
+   timer at before, then after, under vm's calls: the time to before its caller's, then to after its
+   own; SF_PROF taken. Nothing when no period passed in it. */
+void prof_call(prof_t *p, Vm *vm, uint32_t leaf, uint32_t before, uint32_t after);
 /* The run goes on, the timer at periods: the time before not sampled. */
 void prof_resume(prof_t *p, uint32_t periods);
 /* No samples. */

@@ -1633,4 +1633,29 @@ void exec_s_join(Session *const S)
 }
 
 /* CALL k: routine k. */
-void exec_call(Session *const S) { calls[exec_u8(&S->vm)](S); }
+void exec_call(Session *const S)
+{
+    const uint8_t k = exec_u8(&S->vm);
+
+    if (S->prof.on)
+        exec_timed(S, calls[k], PROF_KEYWORD | k);
+    else
+        calls[k](S);
+}
+
+const char *exec_call_name(const uint8_t k)
+{
+    static const char *const names[K_N] = {
+#define K(name, h) #name,
+#include "vm/ops.def"
+    };
+
+    return k < K_N ? names[k] : "?";
+}
+
+void exec_timed(Session *const S, void (*const h)(Session *S), const uint32_t leaf)
+{
+    const uint32_t before = pclk_sampled();
+    h(S);
+    prof_call(&S->prof, &S->vm, leaf, before, pclk_sampled());
+}

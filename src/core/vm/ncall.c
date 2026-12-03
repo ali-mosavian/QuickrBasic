@@ -17,6 +17,7 @@
 #include "mem/array.h"
 #include "mem/loc.h"
 #include "mem/string.h"
+#include "plat/pclk.h"
 #include "plat/pmem.h"
 
 /* The array whose ArrSlot is at a, as an entry sees it: none yet, no elements. */
@@ -66,7 +67,8 @@ void ncal_call(Session *const S)
     if (vm->stop && exec_brk(S)) /* a Break, or an event's handler first: this op again after */
         return;
 
-    const Proc *const p = blok_proc(&S->blok, (uint32_t)exec_popi(vm));
+    const uint32_t proc = (uint32_t)exec_popi(vm);
+    const Proc *const p = blok_proc(&S->blok, proc);
     const uint16_t npar = p->npar;
     QxArg args[npar + 1];
     QxArray arrays[npar + 1];
@@ -120,7 +122,11 @@ void ncal_call(Session *const S)
     };
 
     S->natv.why[0] = 0; /* this call's reason, should it give one */
+    const uint32_t before = S->prof.on ? pclk_sampled() : 0;
     p->native->fn(&call.c);
+
+    if (S->prof.on)
+        prof_call(&S->prof, vm, proc, before, pclk_sampled());
     vm->sp += 2 * npar;
 
     if (call.c.error)
