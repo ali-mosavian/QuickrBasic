@@ -149,7 +149,7 @@ dos-zip: $(DOS_EXE) $(DOS_GAMES) $(DOS_MODULES)
 
 # ---- The tests ----
 
-TOOLS_TEST := tools/cfmt_test.py tools/basic_src_test.py tools/libcalls_test.py tools/gas2coff_test.py tools/conformance_test.py tools/mkhelp_test.py tools/golden_test.py tools/qbx_test.py tools/fillers_test.py tools/reciprocal_test.py tools/mac_test_test.py tools/gfx_test_test.py tools/qr_test_test.py tools/dosship_test.py tools/fcompare_test.py tools/fround_test.py
+TOOLS_TEST := tools/cfmt_test.py tools/basic_src_test.py tools/libcalls_test.py tools/gas2coff_test.py tools/conformance_test.py tools/mkhelp_test.py tools/golden_test.py tools/qbx_test.py tools/fillers_test.py tools/reciprocal_test.py tools/mac_test_test.py tools/gfx_test_test.py tools/qr_test_test.py tools/dosship_test.py tools/fcompare_test.py tools/fround_test.py tools/unit_inputs_test.py
 test: $(DOS_EXE) | $(DOSBOX_BIN)
 	sh tests/gen/dfa.sh
 	sh tests/gen/messages.sh
@@ -467,7 +467,7 @@ build/host/unit_tests: $(build/host_OBJ) $(UNIT_UI_OBJ) $(UNIT_OBJ) $(GFX_UNIT_O
 	build/host/obj/plat/dos32/drivers/3dfx/setup.o \
 	build/host/obj/plat/dos32/drivers/3dfx/space.o build/host/obj/plat/dos32/drivers/3dfx/sst.o \
 	build/host/obj/plat/dos32/drivers/3dfx/tdfx.o build/host/obj/plat/dos32/drivers/3dfx/voodoo3.o \
-	build/host/test.hlp
+	build/host/test.hlp | build/host/lib/gfx.qbx build/host/lib/.stdlib # the tests read these
 	$(HOST_CC) $(filter-out %.hlp,$^) -lm $(HOST_DL) -o $@
 build/host/golden/dump.o: tests/golden/dump.c
 	@mkdir -p $(@D)
