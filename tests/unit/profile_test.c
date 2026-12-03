@@ -198,8 +198,13 @@ static bool
 looping(Session *const S, const uint32_t line)
 {
     static LineBuf b = { .grows = true };
-    const uint32_t n = text_record(S, lmap_off(S, line), &b);
-    return n > 8 && !memcmp(b.text, "do: loop", 8);
+    const uint32_t n    = text_record(S, lmap_off(S, line), &b);
+    uint32_t       lead = 0;
+
+    while (lead < n && b.text[lead] == ' ')
+        lead++;
+
+    return n > lead + 8 && !memcmp(b.text + lead, "do: loop", 8);
 }
 
 /* A run of a third of a second at least, nearly all in Busy, sampled at 10 kHz, where the 18.2 Hz
