@@ -6,7 +6,7 @@
  * thread is SDL's: each frame it draws plat/view's frame of the screen, or gfx's canvas the GPU
  * drew (player.c; QB_GFX=soft draws it in pages instead). SIGINT and SIGALRM are the
  * IDE thread's, the STOP key and the tick, as on the host; Ctrl+C in the window is SIGINT too.
- * Started from Finder (in /), it works in ~/Documents/QuickrBasic, the demos copied there.
+ * Started from Finder (in /), it works in ~/Documents/QuickrBasic, the demos refreshed there.
  * A test's, a time T a frame's number or seconds as Ns (1.5s):
  * - QB_KEYS: BIOS keys in hex, typed at KEYS_FRAMES, or at T as T:key; FFFF the STOP key.
  * - QB_MOUSE: T:X,Y[:B], the mouse at pixel X,Y at T, its buttons B (1 left, 2 right, 4 middle), 0
@@ -23,6 +23,7 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
+#include "plat/host/demos.h"
 #include "plat/host/host.h"
 #include "plat/pmou.h"
 #include "plat/view/view.h"
@@ -173,54 +174,7 @@ static void mouse(const char *m, const uint32_t now, const Shown *const f)
     }
 }
 
-/* The files of folder from, and of its folders, copied to folder to where missing: the demos and the modules
-   they import, which sit in a folder beside them. */
-static void copy_demos(const char *const from, const char *const to)
-{
-    DIR *const dir = opendir(from);
-    struct dirent *e;
-
-    while (dir && (e = readdir(dir))) {
-        char at[4096], on[4096], buf[8192];
-        struct stat st;
-        size_t n;
-
-        if (e->d_name[0] == '.')
-            continue;
-
-        snprintf(at, sizeof at, "%s/%s", from, e->d_name);
-        snprintf(on, sizeof on, "%s/%s", to, e->d_name);
-
-        if (stat(at, &st))
-            continue;
-
-        if (S_ISDIR(st.st_mode)) {
-            mkdir(on, 0755);
-            copy_demos(at, on);
-            continue;
-        }
-
-        if (!stat(on, &st))
-            continue;
-
-        FILE *const in = fopen(at, "rb");
-        FILE *const out = in ? fopen(on, "wb") : nullptr;
-
-        while (out && (n = fread(buf, 1, sizeof buf, in)) > 0)
-            fwrite(buf, 1, n, out);
-
-        if (out)
-            fclose(out);
-
-        if (in)
-            fclose(in);
-    }
-
-    if (dir)
-        closedir(dir);
-}
-
-/* Finder's start, in /: ~/Documents/QuickrBasic, the app's demos copied in where missing. */
+/* Finder's start, in /: ~/Documents/QuickrBasic, the app's demos refreshed there (demos.h). */
 static void home(void)
 {
     char at[4096], to[4096];
@@ -241,7 +195,7 @@ static void home(void)
         return;
 
     snprintf(at, sizeof at, "%sdemos", base);
-    copy_demos(at, to);
+    demos_refresh(at, to);
 }
 
 /* The frame to path as a PPM: gfx's canvas, if the GPU shows one. */
