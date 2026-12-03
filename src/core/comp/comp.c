@@ -1219,7 +1219,7 @@ void comp_astype(Comp *const C)
 
     if (p[1] == M_VAR) { /* AS a TYPE; the line checked alone: one declared */
         if (C->check && !symb_name(C->symb, comp_nameof(p + 1))->rec)
-            synerr(C);
+            fault_error(C->fault, E_TND);
 
         C->p = decl_item(p + 1);
         return;

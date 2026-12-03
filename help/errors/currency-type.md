@@ -1,5 +1,5 @@
 # User-defined type not defined
-keys: User-defined type not defined, ~User-defined type not defined /CURRENCY, TYPE not defined
+keys: User-defined type not defined, ~User-defined type not defined /CURRENCY, TYPE not defined, error 245
 
 An AS clause names a type that no TYPE statement defines.
 

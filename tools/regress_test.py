@@ -968,7 +968,7 @@ CASES |= {
     "func_as_record_whole": (bas(*VEC, "print Mk(2)", "function Mk (x!) as Vec", "end function"),
                              ".BAS:5: Type mismatch\r\n  print Mk(2)\r\n            ^", None),
     "func_as_no_type": (bas("function Mk (x!) as Nope", "end function"),
-                        ".BAS:1: Syntax error\r\n  function Mk (x!) as Nope\r\n                      ^", None),
+                        ".BAS:1: TYPE not defined\r\n  function Mk (x!) as Nope\r\n                      ^", None),
     "func_as_suffix": (bas("print h%(5)", "function h% (x) as integer", "end function"),
                        ".BAS:2: Syntax error\r\n  function h% (x) as integer\r\n                  ^", None),
 }
@@ -1404,8 +1404,8 @@ CASES |= {
 # either name still works; the statement is its line's first, at module level. PRIVATE only before SUB, FUNCTION,
 # CONST or TYPE, PUBLIC only after DIM and before a name.
 CASES |= {
-    "import_words": (bas("private = 1: public = 2", "dim public(3), x as public", "print private; public",
-                         "type public", " a as integer", "end type", "private const k = 4: print k",
+    "import_words": (bas("private = 1: public = 2", "type public", " a as integer", "end type",
+                         "dim public(3), x as public", "print private; public", "private const k = 4: print k",
                          "sub s", " private const j = 1", "end sub"),
                      "IMPORT_W.BAS:9: Syntax error", None),
     "import_names": (bas("import = 5: from = 2: print import; from", "import(1) = 3: print import(1)"),
@@ -1638,6 +1638,27 @@ def recipes(page: Path) -> dict[str, tuple[tuple, str]]:
 # The IMPORT examples page's: a recipe no longer printing what the page says.
 EXAMPLES = recipes(ROOT / "help/ext/import-examples.md")
 
+
+# An AS clause naming no TYPE was taken in silence: a field of it had no size (LEN 0, a GET of its
+# record read nothing, its array's elements 0), a variable of it was a default one. BC's name for
+# it: TYPE not defined. `ubyte` is Quickr's name, none here.
+CASES |= {
+    "type_undefined_dim": (bas("dim z as nosuchtype", "print len(z)"), ".BAS:1: TYPE not defined", None),
+    "type_undefined_array": (bas("dim a(3) as nosuchtype", "print 1"), ".BAS:1: TYPE not defined", None),
+    "type_undefined_field": (bas("type R", " x as integer", " y as nosuchtype", "end type", "dim r as R",
+                                 "print len(r)"), ".BAS:3: TYPE not defined", None),
+    "type_undefined_field_array": (bas("type B", " bytes(7) as ubyte", "end type", "dim b as B", "print len(b)"),
+                                   ".BAS:2: TYPE not defined", None),
+    "type_undefined_param": (bas("print 1", "end", "sub s (p as nosuchtype)", "end sub"),
+                             ".BAS:3: TYPE not defined", None),
+    "type_undefined_later": (bas("dim q as Pt", "type Pt", " x as integer", "end type", "print len(q)"),
+                             ".BAS:1: TYPE not defined", None),
+    "type_undefined_shared": (bas("print 1", "end", "sub s", " shared v as nosuchtype", "end sub"),
+                              ".BAS:4: TYPE not defined", None),
+    "type_defined": (bas("type Pt", " x as integer", " b(7) as byte", "end type", "declare sub s (p as Pt)",
+                         "dim q as Pt, a(2) as Pt", "s q", "end", "sub s (p as Pt)", " print len(p)", "end sub"),
+                     " 12 \r\n", "ERROR"),
+}
 
 # Typed at the prompt, not run as a file.
 REPL = {
