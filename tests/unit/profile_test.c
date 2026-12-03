@@ -1,5 +1,6 @@
 /* The profiler: its samples counted by procedure, a run sampled at the host's rate, and the
    Profile box's rows. */
+#include <stdio.h>
 #include <stdlib.h>
 #include <time.h>
 #include <string.h>
@@ -7,10 +8,13 @@
 #include "plat/host/host.h"
 #include "plat/pkey.h"
 #include "session.h"
+#include "ui/draw.h"
+#include "ui/linemap.h"
 #include "ui/profile.h"
 #include "ui/screen.h"
 #include "ui/text.h"
 #include "ui/uimain.h"
+#include "ui/window.h"
 #include "edfix.h"
 #include "unit.h"
 
@@ -142,22 +146,21 @@ now_ns(void)
     return (uint64_t) t.tv_sec * 1000000000 + (uint64_t) t.tv_nsec;
 }
 
-/* A run of a third of a second at least, nearly all in Busy, sampled at 10 kHz, where the 18.2 Hz
-   tick gave a sample each 55 ms. Its time is the timer's periods, late ones too: samples times the
-   nominal period, which macOS's late wakes missed by a third, once read 198 ms. Checked against a
-   monotonic clock: TIMER's, the wall clock, can step, and once ended the loop at 227 ms.
-   Outer's calls are (module)'s and Busy; the gutter's most is the busy line, lines with no samples
-   blank. */
-TEST(prof_samples_a_run_finely)
+/* main.bas run profiled in the editor: the module calls Outer, Outer calls Busy, Busy loops for
+   seconds; the run's time. */
+static uint64_t
+profiled_run(Session *const S, const char *const seconds)
 {
+    char t[200];
+    snprintf(t, sizeof t,
+             "DECLARE SUB Busy ()\r\nDECLARE SUB Outer ()\r\nOuter\r\n"
+             "SUB Busy\r\nt! = TIMER\r\nDO: LOOP UNTIL TIMER - t! > %s\r\nEND SUB\r\n"
+             "SUB Outer\r\nBusy\r\nEND SUB\r\n",
+             seconds);
     fx_open_program(S, "");
-    fx_write_file("main.bas",
-                  "DECLARE SUB Busy ()\r\nDECLARE SUB Outer ()\r\nOuter\r\n"
-                  "SUB Busy\r\nt! = TIMER\r\nDO: LOOP UNTIL TIMER - t! > .3\r\nEND SUB\r\n"
-                  "SUB Outer\r\nBusy\r\nEND SUB\r\n");
+    fx_write_file("main.bas", t);
     uimn_open(S, fx_path_of("main.bas"));
     session_profile(S, true);
-    CHECK(S->prof.period == 100000);
     S->cons.capture = CAP_SBUF;
     host_key_push(FX_ENTER); /* the end's key */
     headless_set_stdout_is_screen(1);
@@ -168,6 +171,48 @@ TEST(prof_samples_a_run_finely)
     pkey_flush();
     S->cons.capture = 0;
     session_profile(S, false);
+    return wall;
+}
+
+/* The text line with the gutter's most, that share to *most, the lines with any to *shown. */
+static uint32_t
+busiest(Session *const S, double *const most, uint32_t *const shown)
+{
+    uint32_t best = 0;
+    *most         = 0;
+    *shown        = 0;
+
+    for (uint32_t i = 0; i < uimn.text.all; i++) {
+        const char *const t = gutter_text(S, i);
+        const double      v = atof(t);
+        *shown += *t != 0;
+
+        if (v > *most)
+            *most = v, best = i;
+    }
+
+    return best;
+}
+
+/* Text line line is Busy's loop. */
+static bool
+looping(Session *const S, const uint32_t line)
+{
+    static LineBuf b = { .grows = true };
+    const uint32_t n = text_record(S, lmap_off(S, line), &b);
+    return n > 8 && !memcmp(b.text, "do: loop", 8);
+}
+
+/* A run of a third of a second at least, nearly all in Busy, sampled at 10 kHz, where the 18.2 Hz
+   tick gave a sample each 55 ms. Its time is the timer's periods, late ones too: samples times the
+   nominal period, which macOS's late wakes missed by a third, once read 198 ms. Checked against a
+   monotonic clock: TIMER's, the wall clock, can step, and once ended the loop at 227 ms.
+   Outer's calls are (module)'s and Busy; the gutter's most is the busy line, lines with no samples
+   blank. */
+TEST(prof_samples_a_run_finely)
+{
+    const uint64_t wall = profiled_run(S, ".3");
+    CHECK(S->prof.period == 100000);
 
     CHECK(S->prof.samples > 300); /* 3000 at the rate, a loaded machine's tenth */
     /* the run less its start, plus fires before it delivered late: 0.25 ms seen */
@@ -181,21 +226,65 @@ TEST(prof_samples_a_run_finely)
     CHECK(calls_with(S, "  called by (module)", "  calls Busy"));
     CHECK(calls_with(S, "  called by Outer", nullptr));
 
-    static LineBuf b    = { .grows = true };
-    uint32_t       best = 0, shown = 0;
-    double         most = 0;
-
-    for (uint32_t i = 0; i < uimn.text.all; i++) {
-        const char *const t = gutter_text(S, i);
-        const double      v = atof(t);
-        shown += *t != 0;
-
-        if (v > most)
-            most = v, best = i;
-    }
-
+    double         most;
+    uint32_t       shown;
+    const uint32_t best = busiest(S, &most, &shown);
     CHECK(most >= 90);
-    CHECK(text_get(S, best, &b) > 8 && !memcmp(b.text, "do: loop", 8));
+    CHECK(looping(S, best));
     CHECK(shown <= 3); /* the busy line, a share of the run's start on the first, few others */
+    fx_done(S, files);
+}
+
+/* Alt+C on Busy, the most first, then Alt+G on its caller: Outer shown. */
+TEST(prof_calls_box_goes_to_a_caller)
+{
+    profiled_run(S, ".05");
+    host_key_push(FX_ALT_C);
+    host_key_push(FX_ALT_G);
+    host_term_set_shift(PKEY_ALT); /* a hotkey's Alt held */
+    uprof_view(S);
+    host_term_set_shift(0);
+    static LineBuf b = { .grows = true };
+    const uint32_t n = text_get(S, uimn.ed.line, &b); /* the view's line */
+    CHECK(n >= 9 && !memcmp(b.text, "sub Outer", 9));
+    pkey_flush();
+    fx_done(S, files);
+}
+
+/* Once the gutter showed the whole text's lines past a view's end: a SUB's shares under the
+   module's code. */
+TEST(prof_gutter_is_blank_past_the_views_lines)
+{
+    profiled_run(S, ".05");
+    uimn.gutter = UPROF_GUTTER;
+    wind_layout();
+    draw_all(S);
+    scrn_flip();
+    const UiEdit *const e    = &uimn.ed;
+    bool                pct  = false;
+    const uint32_t      past = uimn.text.n > e->top ? uimn.text.n - e->top : 0;
+
+    for (uint32_t r = past; r < e->rows; r++)
+        for (uint8_t c = 0; c < UPROF_GUTTER; c++)
+            pct |= (char) host_cell(0, (uint8_t) (e->row0 + r), (uint8_t) (e->x + 1 + c)) == '%';
+
+    CHECK(past < e->rows && !pct);
+    uimn.gutter = 0;
+    wind_layout();
+    fx_done(S, files);
+}
+
+/* Once an edit after a run moved the shares off their lines: the samples' program lines had
+   moved with the edit. A line inserted at the top: the busy line's share one line down. */
+TEST(prof_gutter_follows_an_edit)
+{
+    profiled_run(S, ".05");
+    double         most;
+    uint32_t       shown;
+    const uint32_t best = busiest(S, &most, &shown);
+    CHECK(uimn.text.first == 0);
+    text_insert(S, 0, (const uint8_t *) "' x", 3);
+    const uint32_t moved = busiest(S, &most, &shown);
+    CHECK(moved == best + 1 && looping(S, moved) && most >= 90);
     fx_done(S, files);
 }

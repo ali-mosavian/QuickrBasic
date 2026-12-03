@@ -186,7 +186,13 @@ static void draw_row(Session *const S, const uint16_t r)
     const uint32_t line = r + e->top;
 
     if (e->gutter)
-        uprof_gutter(S, row, (uint8_t)(e->x + 1), e->gutter, line + uimn.text.first);
+        uprof_gutter(
+            S,
+            row,
+            (uint8_t)(e->x + 1),
+            e->gutter,
+            line < uimn.text.n ? line + uimn.text.first : UINT32_MAX
+        );
 
     if (line >= uimn.text.n) {
         scrn_fill(row, col, SL_ED, ' ', e->width);

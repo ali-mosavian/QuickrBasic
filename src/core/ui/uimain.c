@@ -1152,6 +1152,8 @@ static void erred(Session *const S, const uint8_t code)
 /* What ended a run, st: its end, else its error. */
 static void ran(Session *const S, const Status st)
 {
+    uprof_ran(S);
+
     if (st == ST_OK)
         ended(S);
     else
@@ -1609,6 +1611,7 @@ void uimn_init(Session *const S)
     build_tree();
     undo_init();
     jumps_init(); /* after undo's hook */
+    uprof_init();
     uimn.on = true;
     LineBuf *const lines[] = {&uimn.edline, &uimn.line, &uimn.build, &uimn.split};
 

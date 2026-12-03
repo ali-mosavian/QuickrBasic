@@ -9,7 +9,8 @@
  * the procedure's callers and callees, each with the time of its calls; Enter on one shows its own.
  *
  * The gutter's shares are by text line: the samples' program lines mapped to their text lines
- * (lmap_of: a Quickr run's copies to their origin), made again when the samples or the text change.
+ * (lmap_of: a Quickr run's copies to their origin) when a run returns, while those are the
+ * text's; an edit moves program lines, so after it the shares move with their text lines.
  */
 #include "ui/profile.h"
 #include "session.h"
@@ -60,8 +61,9 @@ static struct {
     char      summary[80];
     char      root[80]; /* the Calls box's procedure */
     char      sort[16];
-    uint64_t *gutter; /* by text line */
-    uint32_t  gutter_cap, gutter_samples, gutter_gen;
+    uint64_t *gutter; /* gutter_n, by text line */
+    uint32_t  gutter_cap, gutter_n;
+    void (*was)(Session *S, uint32_t line, uint8_t e); /* uimn.text.edits before ours */
 } pf;
 
 static const char u_prof[] = "Profile", u_calls[] = "Calls", u_goto[] = "&Go To",
@@ -366,29 +368,54 @@ uprof_view(Session *const S)
     }
 }
 
-/* The gutter's shares by text line, made again when the samples or the text changed. false: no
-   memory. */
-static bool
-gutter_shares(Session *const S)
+void
+uprof_ran(Session *const S)
 {
-    const prof_t *const p = &S->prof;
+    pf.gutter_n = 0;
 
-    if (pf.gutter && pf.gutter_samples == p->samples && pf.gutter_gen == uimn.text.gen)
-        return true;
     if (!GROW(pf.gutter, pf.gutter_cap, uimn.text.all + 1))
-        return false;
+        return;
 
     memset(pf.gutter, 0, pf.gutter_cap * sizeof *pf.gutter);
     uint32_t at = 0, line, tl;
     uint64_t ns;
 
-    while (prof_line_next(p, &at, &line, &ns))
+    while (prof_line_next(&S->prof, &at, &line, &ns))
         if (lmap_of(S, line, &tl) && tl < pf.gutter_cap)
             pf.gutter[tl] += ns;
 
-    pf.gutter_samples = p->samples;
-    pf.gutter_gen     = uimn.text.gen;
-    return true;
+    pf.gutter_n = uimn.text.all;
+}
+
+/* Text line line's change e: the shares moved with the lines; none when out of memory. */
+static void
+edited(Session *const S, const uint32_t line, const uint8_t e)
+{
+    if (pf.was)
+        pf.was(S, line, e);
+
+    const bool in = e == TE_INSERTED, out = e == TE_DELETING;
+
+    if ((!in && !out) || line >= pf.gutter_n + in)
+        return;
+    if (in && !GROW(pf.gutter, pf.gutter_cap, pf.gutter_n + 1)) {
+        pf.gutter_n = 0;
+        return;
+    }
+
+    const uint32_t from = in ? line : line + 1, to = in ? line + 1 : line;
+    memmove(pf.gutter + to, pf.gutter + from, (pf.gutter_n - from) * sizeof *pf.gutter);
+    pf.gutter_n = in ? pf.gutter_n + 1 : pf.gutter_n - 1;
+
+    if (in)
+        pf.gutter[line] = 0;
+}
+
+void
+uprof_init(void)
+{
+    pf.was          = uimn.text.edits;
+    uimn.text.edits = edited;
 }
 
 void
@@ -397,7 +424,7 @@ uprof_gutter(Session *const S, const uint8_t row, const uint8_t col, const uint8
 {
     scrn_fill(row, col, SL_ED, ' ', cols);
 
-    if (!S->prof.ns || !gutter_shares(S) || line >= pf.gutter_cap || !pf.gutter[line])
+    if (!S->prof.ns || line >= pf.gutter_n || !pf.gutter[line])
         return;
 
     char           t[16];
