@@ -977,6 +977,12 @@ static bool lst_key(Widget *const w, Session *const S, uint16_t key)
         return false;
 
     DlogCtl *const c = ctl_of(w);
+
+    if (c->list->key && c->list->key(c->list, key)) {
+        ended(GO_SET, c, c->list->sel);
+        return true;
+    }
+
     uint32_t sel = 0;
     const uint8_t go = list_key(c, (uint8_t)(key >> 8), &sel);
     ended(go, c, sel);

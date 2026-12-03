@@ -7,8 +7,13 @@
  * so a late wake costs nothing and no clock is read, and a long native call or a wait for a key is
  * its caller's. The innermost procedure on the call stack adds the weight to its self; each
  * procedure on the stack to its total, once however deep it recurs. Procedure 0 is the module: its
- * total is the whole. The running line adds it too, and each call on the stack, caller to callee,
- * once a sample: maps keyed by the line and by the pair, open-addressed, grown at half full.
+ * total is the whole. The running line adds it too, in a map keyed by the line, open-addressed,
+ * grown at half full.
+ *
+ * The call stack is a path in a tree from the module down: a node by its parent and procedure,
+ * found by an index of the same kind. Its self and total are the path's, so a procedure called
+ * from two places has a node under each. A call of a procedure already on the path folds into
+ * that procedure's node, marked recursive: a recursion's depth makes no nodes.
  */
 #ifndef CORE_VM_PROFILE_H
 #define CORE_VM_PROFILE_H
@@ -33,6 +38,17 @@ typedef struct prof_map_t {
     uint32_t     cap, used;
 } prof_map_t;
 
+/* A call path's node: its parent's (PROF_NONE the module's), its procedure, and the path's
+   nanoseconds: in its own lines, and with its calls; seen, the sample that last added to total. */
+typedef struct prof_node_t {
+    uint32_t parent, proc;
+    uint64_t self, total;
+    uint32_t seen;
+    bool     recursive; /* a call of its procedure, deeper, folded into it */
+} prof_node_t;
+
+enum : uint32_t { PROF_NONE = UINT32_MAX };
+
 typedef struct prof_t {
     bool         on;
     uint32_t     period;  /* the sampling timer's, ns; 0 none on this platform */
@@ -42,11 +58,15 @@ typedef struct prof_t {
     prof_proc_t *procs;   /* by procedure number, nprocs of them */
     uint32_t     nprocs;
     prof_map_t   lines; /* by the program line */
-    prof_map_t   calls; /* by caller << 32 | callee */
+    prof_node_t *nodes; /* the call tree, nnodes of them, the module's first; a parent before
+                           its children */
+    uint32_t  nnodes, nodes_cap;
+    uint32_t *index; /* a node + 1 by its parent and procedure, 0 empty; index_cap */
+    uint32_t  index_cap;
 } prof_t;
 
 /* A sample of the run vm is in, the timer at periods (pclk_sampled). Out of memory: a new
-   procedure's not counted. */
+   procedure, line or path not counted. */
 void prof_sample(prof_t *p, const Vm *vm, uint32_t periods);
 /* The run goes on, the timer at periods: the time before not sampled. */
 void prof_resume(prof_t *p, uint32_t periods);
@@ -59,7 +79,5 @@ uint64_t prof_line(const prof_t *p, uint32_t line);
 /* The lines from slot *at on: the next one's program line and nanoseconds, *at past it; false
    none. */
 bool prof_line_next(const prof_t *p, uint32_t *at, uint32_t *line, uint64_t *ns);
-/* The calls from slot *at on: the next one's caller, callee and nanoseconds, *at past it; false
-   none. */
-bool prof_call_next(const prof_t *p, uint32_t *at, uint32_t *caller, uint32_t *callee, uint64_t *ns);
+
 #endif

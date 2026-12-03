@@ -54,24 +54,28 @@ TEST(prof_counts_self_and_total)
     CHECK(!p.samples && !prof_proc(&p, 3).total);
 }
 
-/* The call from caller to callee's time, 0 none. */
-static uint64_t
-call_ns(const prof_t *const p, const uint32_t caller, const uint32_t callee)
+/* The node of the path from the module through procs, n of them; PROF_NONE none. */
+static uint32_t
+path_of(const prof_t *const p, const uint32_t *const procs, const uint32_t n)
 {
-    uint32_t at = 0, a, b;
-    uint64_t ns;
+    uint32_t node = p->nnodes ? 0 : PROF_NONE;
 
-    while (prof_call_next(p, &at, &a, &b, &ns))
-        if (a == caller && b == callee)
-            return ns;
+    for (uint32_t k = 0; k < n && node != PROF_NONE; k++) {
+        uint32_t c = PROF_NONE;
 
-    return 0;
+        for (uint32_t i = 0; i < p->nnodes && c == PROF_NONE; i++)
+            if (p->nodes[i].parent == node && p->nodes[i].proc == procs[k])
+                c = i;
+
+        node = c;
+    }
+
+    return node;
 }
 
-/* Each sample's time to its line, and to each call on the stack, caller to callee, once: 3 calls
-   5 calls 3 again counts 3 to 5 and 5 to 3, and the module to 3, as many times as there are
-   samples. */
-TEST(prof_counts_lines_and_calls)
+/* Each sample's time to its line, and to its call path: 3 calls 5 calls 3 again folds into 3's
+   node, marked recursive, the time its self; 5's node under 3 has the deeper sample's total. */
+TEST(prof_counts_lines_and_paths)
 {
     Frame  frames[] = { call_of(3), call_of(5), call_of(3) };
     Vm     vm       = { .frames = frames, .ftop = frames + 3, .line = 40 };
@@ -86,40 +90,35 @@ TEST(prof_counts_lines_and_calls)
     prof_sample(&p, &vm, 4);
 
     CHECK(prof_line(&p, 40) == 10 && prof_line(&p, 80) == 20 && prof_line(&p, 9) == 0);
-    CHECK(call_ns(&p, 0, 3) == 40 && call_ns(&p, 3, 5) == 10 && call_ns(&p, 5, 3) == 10);
-    CHECK(call_ns(&p, 3, 3) == 0 && call_ns(&p, 0, 5) == 0);
+    const uint32_t three = path_of(&p, (uint32_t[]) { 3 }, 1);
+    const uint32_t five  = path_of(&p, (uint32_t[]) { 3, 5 }, 2);
+    CHECK(p.nnodes == 3 && p.nodes[0].total == 40 && p.nodes[0].self == 0);
+    CHECK(three != PROF_NONE && p.nodes[three].total == 40 && p.nodes[three].self == 40);
+    CHECK(p.nodes[three].recursive);
+    CHECK(five != PROF_NONE && p.nodes[five].total == 10 && p.nodes[five].self == 0);
 
-    for (uint32_t line = 100; line < 1100; line++) { /* grown, nothing lost */
-        vm.line = line;
-        prof_sample(&p, &vm, 5);
+    for (uint32_t proc = 100; proc < 1100; proc++) { /* grown, nothing lost */
+        frames[0] = call_of(proc);
+        vm.line   = proc;
+        vm.ftop   = frames + 1;
+        prof_sample(&p, &vm, 5 + proc);
     }
 
-    CHECK(prof_line(&p, 40) == 10 && prof_line(&p, 1099) == 0 && p.lines.used == 1002);
+    CHECK(prof_line(&p, 40) == 10 && prof_line(&p, 1099) == 10 && p.lines.used == 1002);
+    CHECK(p.nnodes == 1003 && path_of(&p, (uint32_t[]) { 1099 }, 1) != PROF_NONE);
+    CHECK(p.nodes[path_of(&p, (uint32_t[]) { 3, 5 }, 2)].total == 10);
     prof_clear(&p);
-    CHECK(!prof_line(&p, 40) && !call_ns(&p, 0, 3));
+    CHECK(!prof_line(&p, 40) && !p.nnodes);
 }
 
-/* The first procedure's Calls rows: caller, then callee; with no callee, caller alone. */
-static const DlogList *
-calls_with(Session *const S, const char *const caller, const char *const callee)
+/* Row k of list l, trailing spaces kept. */
+static const char *
+row(const DlogList *const l, const uint32_t k)
 {
-    for (uint32_t i = 0; i < S->prof.nprocs; i++) {
-        const DlogList *const l = uprof_calls(S, i);
-
-        if (!l || !l->n)
-            continue;
-
-        const bool a = strstr(l->items, caller);
-        const bool b = callee && l->n == 2 && strstr(l->items + l->size, callee);
-
-        if (a && (callee ? b : l->n == 1))
-            return l;
-    }
-
-    return nullptr;
+    return k < l->n ? l->items + k * l->size : "";
 }
 
-/* Text line line's gutter as the screen shows it, trailing spaces cut. */
+/* Text line line's share as the gutter shows it, spaces cut; the heat and edge not. */
 static const char *
 gutter_text(Session *const S, const uint32_t line)
 {
@@ -128,7 +127,7 @@ gutter_text(Session *const S, const uint32_t line)
     uprof_gutter(S, 0, 0, UPROF_GUTTER, line);
     scrn_flip();
 
-    for (uint8_t c = 0; c < UPROF_GUTTER; c++)
+    for (uint8_t c = 0; c < UPROF_GUTTER - 2; c++)
         s[n++] = (char) host_cell(0, 0, c);
 
     while (n && s[n - 1] == ' ')
@@ -207,8 +206,8 @@ looping(Session *const S, const uint32_t line)
    tick gave a sample each 55 ms. Its time is the timer's periods, late ones too: samples times the
    nominal period, which macOS's late wakes missed by a third, once read 198 ms. Checked against a
    monotonic clock: TIMER's, the wall clock, can step, and once ended the loop at 227 ms.
-   Outer's calls are (module)'s and Busy; the gutter's most is the busy line, lines with no samples
-   blank. */
+   The tree: the module, Outer under it, Busy under Outer once opened; callers first, Busy, Outer
+   under it. The gutter's most is the busy line, lines with no samples blank. */
 TEST(prof_samples_a_run_finely)
 {
     const uint64_t wall = profiled_run(S, ".3");
@@ -217,14 +216,21 @@ TEST(prof_samples_a_run_finely)
     CHECK(S->prof.samples > 300); /* 3000 at the rate, a loaded machine's tenth */
     /* the run less its start, plus fires before it delivered late: 0.25 ms seen */
     CHECK(S->prof.ns <= wall + 1000000 && S->prof.ns >= wall - wall / 10);
-    const DlogList *const l = uprof_list(S, false);
-    CHECK(l && l->n == 3);
-    CHECK(!strncmp(l->items, "Busy ", 5));
-    CHECK(strstr(l->items, " ms") && strstr(l->items, "%"));
     CHECK(strstr(uprof_summary(S), " samples in ") && strstr(uprof_summary(S), " us"));
+    DlogList *l = uprof_list(S, false);
+    CHECK(l && l->n == 2);
+    CHECK(!strncmp(row(l, 0), "- (module) ", 11) && !strncmp(row(l, 1), "  + Outer ", 10));
+    CHECK(strstr(row(l, 0), " ms") && strstr(row(l, 0), "100.0%"));
+    CHECK(l->key(l, '*') && l->n == 3 && !strncmp(row(l, 2), "      Busy ", 11));
+    l->sel = 1;
+    CHECK(l->key(l, '-') && l->n == 2 && l->sel == 1);
+    CHECK(l->key(l, SCAN_LEFT << 8) && l->sel == 0); /* closed: to its parent */
 
-    CHECK(calls_with(S, "  called by (module)", "  calls Busy"));
-    CHECK(calls_with(S, "  called by Outer", nullptr));
+    l = uprof_list(S, true);
+    CHECK(l && !strncmp(row(l, 0), "+ Busy ", 7));
+    CHECK(l->key(l, SCAN_RIGHT << 8) && !strncmp(row(l, 1), "  + Outer ", 10));
+    CHECK(l->key(l, SCAN_RIGHT << 8) && l->sel == 1); /* open: to its first child */
+    uprof_list(S, false);
 
     double         most;
     uint32_t       shown;
@@ -235,15 +241,14 @@ TEST(prof_samples_a_run_finely)
     fx_done(S, files);
 }
 
-/* Alt+C on Busy, the most first, then Alt+G on its caller: Outer shown. */
-TEST(prof_calls_box_goes_to_a_caller)
+/* Expand All with *, Down to Outer, Enter: Go To shows Outer. */
+TEST(prof_box_goes_to_a_node)
 {
     profiled_run(S, ".05");
-    host_key_push(FX_ALT_C);
-    host_key_push(FX_ALT_G);
-    host_term_set_shift(PKEY_ALT); /* a hotkey's Alt held */
+    host_key_push('*');
+    host_key_push(FX_DOWN);
+    host_key_push(FX_ENTER);
     uprof_view(S);
-    host_term_set_shift(0);
     static LineBuf b = { .grows = true };
     const uint32_t n = text_get(S, uimn.ed.line, &b); /* the view's line */
     CHECK(n >= 9 && !memcmp(b.text, "sub Outer", 9));

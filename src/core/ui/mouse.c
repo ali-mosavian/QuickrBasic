@@ -177,7 +177,11 @@ static void edit_click(Session *const S, const uint8_t w, const uint8_t row, con
     if (col <= e->x)
         return;
 
-    const uint8_t c0 = edit_textcol(e); /* the gutter's: the text's first column */
+    const uint8_t c0 = edit_textcol(e); /* past the gutter: the text's first column */
+
+    if (col < c0)
+        return;
+
     const uint8_t c = col > c0 ? (uint8_t)(col - c0) : 0; /* the text's column */
     if (c == (uint8_t)e->width) {
         if (m->event == MS_PRESS)

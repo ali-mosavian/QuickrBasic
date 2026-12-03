@@ -93,6 +93,105 @@ count(prof_t *const p, const uint32_t proc, const uint32_t stamp, const uint64_t
     }
 }
 
+/* Node parent's child for proc's index slot: the empty one it would take if none. */
+static uint32_t *
+index_slot(const prof_t *const p, const uint32_t parent, const uint32_t proc)
+{
+    uint32_t i = map_home((uint64_t) parent << 32 | proc, p->index_cap);
+
+    for (; p->index[i]; i = (i + 1) & (p->index_cap - 1)) {
+        const prof_node_t *const n = &p->nodes[p->index[i] - 1];
+
+        if (n->parent == parent && n->proc == proc)
+            break;
+    }
+
+    return &p->index[i];
+}
+
+/* p's index with twice the slots, or its first, made from the nodes. false: no memory. */
+static bool
+index_grow(prof_t *const p)
+{
+    const uint32_t  cap   = p->index_cap ? 2 * p->index_cap : MAP_LEAST;
+    uint32_t *const index = pmem_resize(nullptr, cap * sizeof *index);
+
+    if (!index)
+        return false;
+
+    memset(index, 0, cap * sizeof *index);
+    pmem_free(p->index);
+    p->index     = index;
+    p->index_cap = cap;
+
+    for (uint32_t i = 0; i < p->nnodes; i++)
+        *index_slot(p, p->nodes[i].parent, p->nodes[i].proc) = i + 1;
+
+    return true;
+}
+
+/* Node parent's child for proc, made if new; PROF_NONE out of memory. */
+static uint32_t
+child(prof_t *const p, const uint32_t parent, const uint32_t proc)
+{
+    if (2 * (p->nnodes + 1) > p->index_cap && !index_grow(p))
+        return PROF_NONE;
+
+    uint32_t *const s = index_slot(p, parent, proc);
+
+    if (*s)
+        return *s - 1;
+    if (!GROW(p->nodes, p->nodes_cap, p->nnodes + 1))
+        return PROF_NONE;
+
+    p->nodes[p->nnodes] = (prof_node_t) { .parent = parent, .proc = proc };
+    *s                  = ++p->nnodes;
+    return p->nnodes - 1;
+}
+
+/* The node of proc on the path from node up, PROF_NONE none. */
+static uint32_t
+on_path(const prof_t *const p, uint32_t node, const uint32_t proc)
+{
+    for (; node != PROF_NONE; node = p->nodes[node].parent)
+        if (p->nodes[node].proc == proc)
+            return node;
+
+    return PROF_NONE;
+}
+
+/* Sample stamp's weight w added to the path of vm's calls: each node's total once, the last's
+   self. */
+static void
+path_add(prof_t *const p, const Vm *const vm, const uint32_t stamp, const uint64_t w)
+{
+    uint32_t node = child(p, PROF_NONE, 0);
+
+    for (uint32_t i = 0; node != PROF_NONE; i++) {
+        prof_node_t *const n = &p->nodes[node];
+
+        if (n->seen != stamp) {
+            n->seen = stamp;
+            n->total += w;
+        }
+
+        for (; i < vm_nframes(vm) && !frame_is_call(&vm->frames[i]); i++)
+            ;
+
+        if (i == vm_nframes(vm)) {
+            n->self += w;
+            return;
+        }
+
+        const uint32_t proc = vm->frames[i].call.proc, up = on_path(p, node, proc);
+
+        if (up != PROF_NONE)
+            p->nodes[up].recursive = true;
+
+        node = up != PROF_NONE ? up : child(p, node, proc);
+    }
+}
+
 void
 prof_sample(prof_t *const p, const Vm *const vm, const uint32_t periods)
 {
@@ -102,30 +201,17 @@ prof_sample(prof_t *const p, const Vm *const vm, const uint32_t periods)
     p->last              = periods;
     p->ns += w;
 
-    uint32_t callee = 0; /* the call inside the one found next, inner true none */
-
     if (vm->line != DLINE)
         map_add(&p->lines, vm->line, stamp, w);
 
-    for (uint32_t i = vm_nframes(vm); i-- > 0;) {
-        const Frame *const f = &vm->frames[i];
-
-        if (!frame_is_call(f))
-            continue;
-
-        count(p, f->call.proc, stamp, w, inner);
-
-        if (!inner)
-            map_add(&p->calls, (uint64_t) f->call.proc << 32 | callee, stamp, w);
-
-        callee = f->call.proc;
-        inner  = false;
-    }
+    for (uint32_t i = vm_nframes(vm); i-- > 0;)
+        if (frame_is_call(&vm->frames[i])) {
+            count(p, vm->frames[i].call.proc, stamp, w, inner);
+            inner = false;
+        }
 
     count(p, 0, stamp, w, inner);
-
-    if (!inner)
-        map_add(&p->calls, callee, stamp, w);
+    path_add(p, vm, stamp, w);
 }
 
 void
@@ -140,7 +226,10 @@ prof_clear(prof_t *const p)
     p->samples = 0;
     p->ns      = 0;
     map_clear(&p->lines);
-    map_clear(&p->calls);
+    p->nnodes = 0;
+
+    if (p->index)
+        memset(p->index, 0, p->index_cap * sizeof *p->index);
 
     if (p->procs)
         memset(p->procs, 0, p->nprocs * sizeof *p->procs);
@@ -181,19 +270,5 @@ prof_line_next(const prof_t *const p, uint32_t *const at, uint32_t *const line, 
         return false;
 
     *line = (uint32_t) key;
-    return true;
-}
-
-bool
-prof_call_next(const prof_t *const p, uint32_t *const at, uint32_t *const caller,
-               uint32_t *const callee, uint64_t *const ns)
-{
-    uint64_t key;
-
-    if (!map_next(&p->calls, at, &key, ns))
-        return false;
-
-    *caller = (uint32_t) (key >> 32);
-    *callee = (uint32_t) key;
     return true;
 }

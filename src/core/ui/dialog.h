@@ -26,14 +26,18 @@ enum : uint8_t { DLOG_PRESS = 0, DLOG_MOVED = 1, DLOG_ENTER = 2 };
 typedef bool (*DlogHook)(uint8_t why);
 
 /* TLIST: a dialog's list. */
-typedef struct {
+typedef struct DlogList DlogList;
+/* A list's own keys, before its moves: true taken, its items and selection made again. */
+typedef bool (*DlogListKey)(DlogList *l, uint16_t key);
+struct DlogList {
     uint32_t n;   /* its items */
     uint32_t sel; /* the one selected */
     uint32_t top; /* the first shown */
     char *items;  /* n items, size bytes each, 0-ended */
     uint32_t size;
     bool columns; /* down, then across: as many columns as the box fits of the widest */
-} DlogList;
+    DlogListKey key; /* nullptr none */
+};
 
 /* TCTL */
 typedef struct {
