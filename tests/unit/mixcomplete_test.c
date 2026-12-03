@@ -309,6 +309,23 @@ TEST(mixcomplete_qb_main_follows_a_quickr_modules_edits)
     fx_done(S, files);
 }
 
+static const char qb_listing[] = "FROM geo IMPORT area, Spot\n"
+                                 "DIM s AS Spot\n"
+                                 "IMPORT shapes\n"
+                                 "total = 1\n"
+                                 "PRINT total\n";
+
+/* A Quickr module made wrong mid-edit took its exports from a QBasic program's lines: the
+   editor's redeclare raised the FROM's Name not exported with no boundary, as it would an AS
+   clause's TYPE not defined: the IDE's top took it, the lines after left undeclared. */
+TEST(mixcomplete_qb_main_outlives_a_quickr_module_made_wrong)
+{
+    open_with(S, qb_listing);
+    fx_typed_over(S, fx_line_of(S, "    return 1"), "    return \"x\"");
+    CHECK(offers(S, "print total", "a = shapes.", "Area")); /* past both lines: declared */
+    fx_done(S, files);
+}
+
 /* An edit to a QBasic module's exports reached a Quickr program's completion only at the next
    run: a SUB and a TYPE field renamed were offered by their old names. */
 TEST(mixcomplete_qr_main_follows_a_qbasic_modules_edits)
