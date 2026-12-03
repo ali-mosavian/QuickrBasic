@@ -92,14 +92,26 @@ void fx_done(Session *const S, const char *const *const names)
 /* The text line, from the whole text's first, that is text, as LIST spells it; ~0 none. */
 uint32_t fx_line_of(Session *const S, const char *const text)
 {
-    for (uint32_t line = 0; line < uimn.text.all; line++) {
-        const uint32_t n = text_record(S, lmap_off(S, line), &uimn.build);
-
-        if (n == strlen(text) && !memcmp(uimn.build.text, text, n))
+    for (uint32_t line = 0; line < uimn.text.all; line++)
+        if (fx_lead_of(S, line, text) != ~0u)
             return line;
-    }
 
     return ~0u;
+}
+
+uint32_t fx_lead_of(Session *const S, const uint32_t line, const char *const text)
+{
+    const uint32_t n = text_record(S, lmap_off(S, line), &uimn.build);
+    const uint32_t len = (uint32_t)strlen(text);
+    uint32_t lead = 0;
+
+    if (n == len && !memcmp(uimn.build.text, text, n))
+        return 0;
+
+    while (lead < n && uimn.build.text[lead] == ' ')
+        lead++;
+
+    return n - lead == len && !memcmp(uimn.build.text + lead, text, len) ? lead : ~0u;
 }
 
 /* Text line line typed over with text and entered, as the editor's Enter does: edit_commit's
@@ -136,14 +148,15 @@ void fx_cursor_on(Session *const S, const char *const text, const char *const wo
     const uint32_t line = fx_line_of(S, text);
     CHECK(line != ~0u);
     edit_load(S, view_goline(S, line));
-    uimn.edline.col = fx_col_of(text, word);
+    uimn.edline.col = (uint16_t)(fx_lead_of(S, line, text) + fx_col_of(text, word));
 }
 
 /* The cursor on the first `word` of the line spelled `text`. */
 bool fx_cursor_at(Session *const S, const char *const text, const char *const word)
 {
-    return uimn.text.first + uimn.ed.line == fx_line_of(S, text) &&
-           uimn.edline.col == fx_col_of(text, word);
+    const uint32_t line = fx_line_of(S, text);
+    return line != ~0u && uimn.text.first + uimn.ed.line == line &&
+           uimn.edline.col == fx_lead_of(S, line, text) + fx_col_of(text, word);
 }
 
 void fx_key(Session *const S, const uint16_t key, const uint8_t flags)

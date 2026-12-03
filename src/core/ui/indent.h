@@ -35,4 +35,21 @@ void indt_enter(
     uint16_t *self,
     uint16_t *next
 );
+
+enum { INDT_OPEN = 255 }; /* the blocks a flow keeps open */
+
+/* A text's lines listed one after another: the blocks open so far, each one's kind and its line's
+   indent, and the next line's indent. Zeroed: before the first line. */
+typedef struct {
+    struct {
+        uint8_t kind;
+        uint16_t at;
+    } open[INDT_OPEN];
+    uint32_t n;
+    uint16_t next;
+} IndtFlow;
+
+/* The indent of the line's n characters of text listed after the lines f has had, as Enter would
+   give it below them already listed; f past it. ls's dialect alone. */
+uint16_t indt_flow(IndtFlow *f, const IndtLines *ls, const uint8_t *text, uint16_t n);
 #endif

@@ -288,6 +288,35 @@ static int32_t indt_start(const IndtLines *const ls, const uint32_t line, const 
     return -1;
 }
 
+/* The indent of the line after one at self with blocks ev, nev of them: a step in for each block
+   it leaves open, a middle at its start opening its own. */
+static uint16_t indt_next(const Ev *const ev, const uint32_t nev, const uint16_t self)
+{
+    int32_t level = 0;
+
+    for (uint32_t i = 0; i < nev; i++) {
+        const bool first = !i && ev[i].lead; /* its block's start's place taken already */
+
+        if (ev[i].what == DBK_OPEN || (ev[i].what == DBK_MID && first))
+            level++;
+        else if (ev[i].what == DBK_END && !first)
+            level--;
+    }
+
+    const int32_t in = self + level * INDT_STEP;
+    return (uint16_t)(in > 0 ? in : 0);
+}
+
+/* The innermost block of kind k open in f, -1 none. */
+static int32_t indt_open_of(const IndtFlow *const f, const uint8_t k)
+{
+    for (uint32_t i = f->n; i--;)
+        if (f->open[i].kind == k)
+            return (int32_t)i;
+
+    return -1;
+}
+
 void indt_enter(
     const IndtLines *const ls,
     const uint32_t line,
@@ -308,17 +337,40 @@ void indt_enter(
             *self = (uint16_t)(at + (ev[0].inset && ev[0].what == DBK_MID ? INDT_STEP : 0));
     }
 
-    int32_t level = 0;
+    *next = indt_next(ev, nev, *self);
+}
 
-    for (uint32_t i = 0; i < nev; i++) {
-        const bool first = !i && ev[i].lead; /* its block's start's place taken already */
+uint16_t indt_flow(
+    IndtFlow *const f,
+    const IndtLines *const ls,
+    const uint8_t *const text,
+    const uint16_t n
+)
+{
+    Ev ev[NEV];
+    const uint32_t nev = indt_blocks(ls, text, n, ev);
+    uint16_t self = f->next;
 
-        if (ev[i].what == DBK_OPEN || (ev[i].what == DBK_MID && first))
-            level++;
-        else if (ev[i].what == DBK_END && !first)
-            level--;
+    if (nev && ev[0].lead && ev[0].what != DBK_OPEN) { /* an end, a middle: back to its start */
+        const int32_t k = indt_open_of(f, ev[0].kind);
+
+        if (k >= 0)
+            self =
+                (uint16_t)(f->open[k].at + (ev[0].inset && ev[0].what == DBK_MID ? INDT_STEP : 0));
     }
 
-    const int32_t in = *self + level * INDT_STEP;
-    *next = (uint16_t)(in > 0 ? in : 0);
+    for (uint32_t i = 0; i < nev; i++) {
+        const int32_t k = ev[i].what == DBK_END ? indt_open_of(f, ev[i].kind) : -1;
+
+        if (k >= 0) { /* closed: out of the open ones */
+            memmove(&f->open[k], &f->open[k + 1], (f->n - (uint32_t)k - 1) * sizeof f->open[0]);
+            f->n--;
+        } else if (ev[i].what == DBK_OPEN && f->n < INDT_OPEN) {
+            f->open[f->n].kind = ev[i].kind;
+            f->open[f->n++].at = self;
+        }
+    }
+
+    f->next = indt_next(ev, nev, self);
+    return self;
 }

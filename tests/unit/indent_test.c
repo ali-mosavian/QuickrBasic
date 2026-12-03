@@ -75,3 +75,55 @@ TEST(indent_middles)
     CHECK(enter(sel, 3, "        CASE 2", 4, 8));
     CHECK(enter(sel, 3, "        END SELECT", 0, 0));
 }
+
+/* The lines' indents as listed, one after another from the first: each line's as Enter would give
+   it below the ones before, already listed. */
+static bool flowed(const char *const *const text, const uint16_t *const want)
+{
+    IndtFlow f = {};
+    const IndtLines ls = {.d = &dialect_qbasic};
+
+    for (uint32_t i = 0; text[i]; i++)
+        if (indt_flow(&f, &ls, (const uint8_t *)text[i], (uint16_t)strlen(text[i])) != want[i])
+            return false;
+
+    return true;
+}
+
+/* A file's lines as they were typed, flat: each block a step in, a SUB's body too; an end and a
+   middle at their start's; a CASE a step in from its SELECT; a line's own DO: LOOP opens
+   nothing. */
+TEST(indent_flows_a_flat_text)
+{
+    static const char *const text[] = {
+        "DO",
+        "x = 1",
+        "LOOP",
+        "SUB Render (n%)",
+        "FOR i% = 1 TO n%",
+        "IF i% THEN",
+        "s$ = STR$(i%)",
+        "ELSE",
+        "DO: LOOP",
+        "END IF",
+        "SELECT CASE i%",
+        "CASE 1",
+        "PRINT",
+        "END SELECT",
+        "NEXT",
+        "END SUB",
+        "PRINT",
+        nullptr,
+    };
+    static const uint16_t want[] = {0, 4, 0, 0, 4, 8, 12, 8, 12, 8, 8, 12, 16, 8, 4, 0, 0};
+    CHECK(flowed(text, want));
+}
+
+/* Lines already indented otherwise: listed the same. */
+TEST(indent_flows_over_any_indent)
+{
+    static const char *const text[] =
+        {"      FOR i = 1 TO 3", "PRINT i", "  NEXT", " x = 1", nullptr};
+    static const uint16_t want[] = {0, 4, 0, 0};
+    CHECK(flowed(text, want));
+}

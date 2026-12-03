@@ -455,3 +455,36 @@ TEST(editor_keeps_a_native_module_s_lines_from_each_key)
 
     fx_done(S, (const char *[]){"main.bas", "gfx.bas", "nat.qbx", nullptr});
 }
+
+/* Text line i's leading spaces as listed. */
+static uint16_t lead_of(Session *const S, const uint32_t i)
+{
+    static LineBuf b = {.grows = true};
+    const uint32_t n = text_record(S, lmap_off(S, i), &b);
+    uint16_t k = 0;
+
+    while (k < n && b.text[k] == ' ')
+        k++;
+
+    return k;
+}
+
+/* A file read flat was listed flat: a SUB's FOR at its SUB's column. Each line now at its
+   blocks' indent; a numbered line's indent as read. */
+TEST(editor_indents_a_listed_file)
+{
+    fx_open_program(S, "");
+    fx_write_file(
+        "main.bas",
+        "DECLARE SUB Render (n%)\r\nRender 3\r\nSUB Render (n%)\r\nFOR i% = 1 TO n%\r\n"
+        "s$ = STR$(i%)\r\n10 PRINT s$\r\n        NEXT\r\nEND SUB\r\n"
+    );
+    uimn_open(S, fx_path_of("main.bas"));
+    static const uint16_t want[] = {0, 0, 0, 4, 8, 0, 4, 0};
+
+    for (uint32_t i = 0; i < 8; i++)
+        CHECK(lead_of(S, i) == want[i]);
+
+    CHECK(!uimn.text.unsaved); /* listed as read: no change to save */
+    fx_done(S, (const char *[]){"main.bas", "gfx.bas", nullptr});
+}

@@ -49,6 +49,7 @@
 #include "util/grow.h"
 #include "session.h"
 #include "ui/edit.h"
+#include "ui/indent.h"
 #include "ui/linemap.h"
 #include "comp/comp.h"
 #include "comp/lexer.h"
@@ -70,6 +71,8 @@ static struct {
     uint32_t pos; /* buf's next byte, its bytes */
     uint32_t cnt;
     uint32_t lines; /* text_read's */
+    const Dialect *d; /* text_read's file's */
+    IndtFlow flow;    /* its lines' blocks so far */
     uint8_t buf[RDSZ];
 } io;
 
@@ -595,8 +598,27 @@ static bool next(uint8_t *const c)
 
 /* The line read, len long in uimn.build, stored: as edit_canon tokenized and spelled it, else
    made again. */
-static void read_line(Session *const S, const uint32_t len)
+/* The line's n characters in uimn.build at the indent its blocks give it below the lines read
+   (indent.h); a numbered line's, and one past LNMAX, as read. Its length. */
+static uint32_t relead(Session *const S, const uint32_t n)
 {
+    const IndtLines ls = {.d = io.d, .f = &S->fault};
+    const uint16_t lead = indt_lead(uimn.build.text, (uint16_t)n);
+    const uint16_t want = indt_flow(&io.flow, &ls, uimn.build.text, (uint16_t)n);
+    const uint32_t len = n - lead + want;
+
+    if (want == lead || (lead < n && is_digit(uimn.build.text[lead])) || len > LNMAX)
+        return n;
+
+    uint8_t *const t = edit_lb_need(S, &uimn.build, len);
+    memmove(t + want, t + lead, n - lead);
+    memset(t, ' ', want);
+    return len;
+}
+
+static void read_line(Session *const S, uint32_t len)
+{
+    len = relead(S, len);
     uint8_t *const text = uimn.build.text;
     uint32_t lexed;
 
@@ -692,6 +714,8 @@ uint16_t text_read(Session *const S, const char *const name)
     io.pos = io.cnt = 0;
     renew(S);
     io.lines = 0;
+    io.d = d;
+    io.flow = (IndtFlow){};
     uint32_t n = 0; /* the line's characters, its column */
     srcr_phys_start(&S->srcr.cont);
     uint8_t c;

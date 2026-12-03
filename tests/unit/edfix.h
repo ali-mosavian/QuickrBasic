@@ -48,6 +48,8 @@ void fx_open_program(Session *S, const char *gfx);
 void fx_done(Session *S, const char *const *names);
 /* The text line, from the whole text's first, that is text, as LIST spells it; ~0 none. */
 uint32_t fx_line_of(Session *S, const char *text);
+/* Text line line's indent when it is text past it, or text itself (0); ~0 neither. */
+uint32_t fx_lead_of(Session *S, uint32_t line, const char *text);
 /* Text line line typed over with text and entered, as the editor's Enter does: edit_commit's
    answer, false a syntax error (the line kept as typed). */
 bool fx_typed_over(Session *S, uint32_t line, const char *text);
