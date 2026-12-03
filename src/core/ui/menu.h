@@ -65,6 +65,7 @@ enum : uint8_t {
     ACT_REDO,
     ACT_PROF, /* Debug: Profile On; View: Profile... */
     ACT_PROFVIEW,
+    ACT_PROFGUT, /* View: Profile Gutter */
 };
 static_assert(ACT_TH2 == 33 && ACT_NONE == 41);
 

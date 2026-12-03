@@ -265,8 +265,18 @@ typedef struct {
     uint16_t row0;         /* ed_r0: the first text row */
     uint16_t rows;         /* ed_rows: text rows */
     uint8_t x;             /* ed_x: the frame's first column */
-    uint16_t width;        /* ed_tw: the text's columns, the frame's less 2 */
+    uint8_t gutter;        /* the profile gutter's columns, between the frame and the text */
+    uint16_t width;        /* ed_tw: the text's columns, the frame's less 2 and the gutter */
 } UiEdit;
+
+/* Edit window e's text's first screen column: past its frame and its gutter. */
+static inline uint8_t edit_textcol(const UiEdit *const e)
+{
+    return (uint8_t)(e->x + 1 + e->gutter);
+}
+
+/* Edit window e's columns inside its frame: the gutter's and the text's. */
+static inline uint16_t edit_inner(const UiEdit *const e) { return e->gutter + e->width; }
 
 /* A window: its rows, an edit window's state while not active (TWIN). */
 typedef struct {
@@ -319,6 +329,7 @@ typedef struct {
     uint8_t dp_col;   /* the debug pane's first column */
     bool tip_mouse;   /* dp.tt_ms: the tooltip by the mouse, else by the cursor */
     bool stopped;     /* ud.stopd: stopped, CONT goes on (not after END) */
+    uint8_t gutter;   /* View, Profile Gutter's columns (ui/profile.c), 0 none */
 
     /* Before the big arrays: dialog.c's static tables point at these, and llrm-cc's
        object writer keeps only 16 bits of a data pointer's offset. */

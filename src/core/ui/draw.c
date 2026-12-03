@@ -26,6 +26,7 @@
 #include "ui/debugpane.h"
 #include "ui/edit.h"
 #include "ui/debuginline.h"
+#include "ui/profile.h"
 #include "ui/errors.h"
 #include "ui/findbar.h"
 #include "ui/pairs.h"
@@ -88,7 +89,7 @@ void draw_edit_cursor(Widget *const w)
 #endif
     scrn_cursor(
         (uint8_t)(uimn.ed.line - uimn.ed.top + uimn.ed.row0),
-        (uint8_t)(uimn.edline.col - uimn.ed.left + 1 + uimn.ed.x)
+        (uint8_t)(uimn.edline.col - uimn.ed.left + edit_textcol(&uimn.ed))
     );
 }
 
@@ -181,8 +182,11 @@ static void sel_row(const uint8_t row, const uint8_t col, const uint32_t line)
 static void draw_row(Session *const S, const uint16_t r)
 {
     const UiEdit *const e = &uimn.ed;
-    const uint8_t row = (uint8_t)(r + e->row0), col = e->x + 1;
+    const uint8_t row = (uint8_t)(r + e->row0), col = edit_textcol(e);
     const uint32_t line = r + e->top;
+
+    if (e->gutter)
+        uprof_gutter(S, row, (uint8_t)(e->x + 1), e->gutter, line + uimn.text.first);
 
     if (line >= uimn.text.n) {
         scrn_fill(row, col, SL_ED, ' ', e->width);
@@ -228,7 +232,7 @@ static void draw_vbar(const UiEdit *const e)
     if (e->rows < 3)
         return;
 
-    const uint8_t row = (uint8_t)e->row0, col = (uint8_t)(e->x + e->width + 1);
+    const uint8_t row = (uint8_t)e->row0, col = (uint8_t)(edit_textcol(e) + e->width);
     scrn_fill(row, col, SL_BAR, GLYPH_UP, 1);
 
     for (uint16_t i = 1; i < e->rows - 1; i++)
@@ -248,12 +252,12 @@ static void draw_hbar(void)
     const uint8_t row = (uint8_t)(e->row0 + e->rows);
     uint8_t c = scrn_fill(row, e->x, SL_ED, GLYPH_V, 1);
     c = scrn_fill(row, c, SL_BAR, GLYPH_LEFT, 1);
-    c = scrn_fill(row, c, SL_BAR, GLYPH_SHADE, e->width - 2);
+    c = scrn_fill(row, c, SL_BAR, GLYPH_SHADE, edit_inner(e) - 2);
     c = scrn_fill(row, c, SL_BAR, GLYPH_RIGHT, 1);
     scrn_fill(row, c, SL_ED, GLYPH_V, 1);
     const uint32_t end = (uint16_t)(e->left + e->width);   /* the columns to the window's end, */
     const uint32_t span = end < SPAN_MIN ? SPAN_MIN : end; /* SPAN_MIN at least */
-    const uint32_t thumb = (uint32_t)e->left * (uint16_t)(e->width - 3) / span;
+    const uint32_t thumb = (uint32_t)e->left * (uint16_t)(edit_inner(e) - 3) / span;
     scrn_fill(row, (uint8_t)((uint8_t)thumb + 2 + e->x), SL_THB, ' ', 1);
 }
 
@@ -261,7 +265,7 @@ void draw_edit(Session *const S, const bool ina)
 {
     inactive = ina;
     const UiEdit *const e = &uimn.ed;
-    const uint8_t row = (uint8_t)(e->row0 - 1), width = (uint8_t)(e->width + 2);
+    const uint8_t row = (uint8_t)(e->row0 - 1), width = (uint8_t)(edit_inner(e) + 2);
     scrn_box(row, e->x, (uint8_t)(e->rows + 2), width, SL_ED, nullptr);
     const char *const file = view_file(S, uimn.ed.view);                  /* its name or Untitled */
     const char *const proc = uimn.ed.view ? view_name(uimn.ed.view) : ""; /* ":" its procedure */
@@ -301,19 +305,19 @@ void draw_edit(Session *const S, const bool ina)
     const uint8_t last = (uint8_t)(e->row0 + e->rows);
 
     if (uimn.pane_on) /* by the pane: no bars, the border on down; the pane's line its place */
-        scrn_fill(last, scrn_fill(last, e->x, SL_ED, GLYPH_V, 1), SL_ED, ' ', e->width);
+        scrn_fill(last, scrn_fill(last, e->x, SL_ED, GLYPH_V, 1), SL_ED, ' ', edit_inner(e));
     else if (has_focus()) { /* the bars: the window with the focus */
         draw_vbar(e);
         draw_hbar();
     } else
-        scrn_fill(last, e->x + 1, SL_ED, ' ', e->width);
+        scrn_fill(last, e->x + 1, SL_ED, ' ', edit_inner(e));
 
     inactive = false;
 }
 
 void draw_seam(const UiEdit *const e, const bool bar)
 {
-    const uint8_t col = (uint8_t)(e->x + e->width + 1);
+    const uint8_t col = (uint8_t)(edit_textcol(e) + e->width);
     scrn_fill((uint8_t)(e->row0 - 1), col, SL_ED, GLYPH_T_DOWN, 1);
 
     for (uint16_t r = 0; r <= e->rows; r++) /* its rows and the bottom one */

@@ -1,10 +1,15 @@
-/* View, Profile...: the procedures the profiled runs spent their time in (vm/profile.h).
+/* View, Profile...: the procedures the profiled runs spent their time in (vm/profile.h); its
+ * Calls box; and the edit windows' gutter, each line's share.
  *
  * # How it works
- * The rows are made from the session's samples when the box opens: each procedure that has any,
+ * The rows are made from the session's samples when a box opens: each procedure that has any,
  * named as the call stack names it, then its time and share in its own lines (self) and with its
- * calls (total). Sort by Total, or by Self, orders them again and
- * keeps the box; Go To shows the chosen procedure's first line.
+ * calls (total). Sort by Total, or by Self, orders them again and keeps the box; Go To shows the
+ * chosen procedure's first line. Calls... ends the box for the Calls box, which comes back to it:
+ * the procedure's callers and callees, each with the time of its calls; Enter on one shows its own.
+ *
+ * The gutter's shares are by text line: the samples' program lines mapped to their text lines
+ * (lmap_of: a Quickr run's copies to their origin), made again when the samples or the text change.
  */
 #include "ui/profile.h"
 #include "session.h"
@@ -12,6 +17,7 @@
 #include "ui/edit.h"
 #include "ui/jumps.h"
 #include "ui/linemap.h"
+#include "ui/screen.h"
 #include "ui/spelling.h"
 #include "ui/text.h"
 #include "ui/uimain.h"
@@ -19,36 +25,52 @@
 #include "util/grow.h"
 
 enum {
-    NAME_COLS = 36, /* a row: the name, then self and total, each ms and % */
+    NAME_COLS = 36, /* a row: the name, then each time's ms and % */
     MS_COLS   = 10,
     PCT_COLS  = 7,
     ROW_SIZE  = NAME_COLS + 2 * (MS_COLS + PCT_COLS) + 1,
 };
 enum : uint32_t { NOLINE = UINT32_MAX }; /* the module's row's line */
 
-/* A row: its procedure, that one's first text line (NOLINE the module's) and samples. */
+/* A row's procedure: one of the profile's, or a caller or callee of the Calls box's. */
+typedef enum : uint8_t { ROW_PROC,
+                         ROW_CALLER,
+                         ROW_CALLEE } row_kind_t;
+
+/* A row: its procedure, that one's first text line (NOLINE the module's), its times. */
 typedef struct row_t {
-    uint32_t    proc, line;
-    prof_proc_t s;
+    uint32_t   proc, line;
+    uint64_t   ns[2]; /* a procedure's self and total; a call's time, then none */
+    row_kind_t kind;
 } row_t;
 
-static struct {
+/* A box's rows and their text. */
+typedef struct table_t {
     row_t   *rows;
-    uint32_t nrows, cap;
+    uint32_t cap;
     char    *text;
     uint32_t text_cap;
-    bool     by_total;
-    Session *S; /* the box's, for its Sort button */
-    char     summary[80];
-    char     sort[16];
+    DlogList list;
+} table_t;
+
+static struct {
+    table_t   procs, calls;
+    bool      by_total;
+    Session  *S; /* the boxes', for their hooks */
+    char      summary[80];
+    char      root[80]; /* the Calls box's procedure */
+    char      sort[16];
+    uint64_t *gutter; /* by text line */
+    uint32_t  gutter_cap, gutter_samples, gutter_gen;
 } pf;
 
-static DlogList list;
-
-static const char u_prof[] = "Profile", u_goto[] = "&Go To",
-                  u_head[] = "Procedure                              Self ms      %  Total ms      %";
+static const char u_prof[] = "Profile", u_calls[] = "Calls", u_goto[] = "&Go To",
+                  u_callsb[] = "&Calls...",
+                  u_head[]   = "Procedure                              Self ms      %  Total ms      %",
+                  u_chead[]  = "Enter shows a caller's or callee's own   Time ms      %";
 
 static bool sort_press(uint8_t why);
+static bool calls_enter(uint8_t why);
 
 static DlogCtl prof_ctl[] = {
     { .kind = CT_TXT, .row = 1, .col = 2, .cols = 70, .flags = CF_NOF, .text = pf.summary },
@@ -57,13 +79,14 @@ static DlogCtl prof_ctl[] = {
      .col   = 2,
      .cols  = 70,
      .rows  = 11,
-     .list  = &list,
+     .list  = &pf.procs.list,
      .label = u_head,
      .lrow  = 2,
      .lcol  = 2 },
-    { .kind = CT_BTN, .row = 16, .col = 8, .cols = 10, .text = u_goto },
-    { .kind = CT_BTN, .row = 16, .col = 26, .cols = 17, .text = pf.sort, .hook = sort_press },
-    { .kind = CT_BTN, .row = 16, .col = 52, .cols = 10, .text = uimn_cancel },
+    { .kind = CT_BTN, .row = 16, .col = 4, .cols = 10, .text = u_goto },
+    { .kind = CT_BTN, .row = 16, .col = 19, .cols = 13, .text = u_callsb },
+    { .kind = CT_BTN, .row = 16, .col = 37, .cols = 17, .text = pf.sort, .hook = sort_press },
+    { .kind = CT_BTN, .row = 16, .col = 59, .cols = 10, .text = uimn_cancel },
 };
 static Dlog dg_prof = {
     .row   = 2,
@@ -71,12 +94,40 @@ static Dlog dg_prof = {
     .rows  = 19,
     .cols  = 76,
     .title = u_prof,
-    .n     = 5,
+    .n     = 6,
     .sep   = 15,
     .def   = 2,
     .ctl   = prof_ctl,
 };
-enum : uint8_t { PROF_GOTO = 2 };
+static DlogCtl calls_ctl[] = {
+    { .kind = CT_TXT, .row = 1, .col = 2, .cols = 70, .flags = CF_NOF, .text = pf.root },
+    { .kind  = CT_LST,
+     .row   = 3,
+     .col   = 2,
+     .cols  = 70,
+     .rows  = 11,
+     .list  = &pf.calls.list,
+     .hook  = calls_enter,
+     .label = u_chead,
+     .lrow  = 2,
+     .lcol  = 2 },
+    { .kind = CT_BTN, .row = 16, .col = 16, .cols = 10, .text = u_goto },
+    { .kind = CT_BTN, .row = 16, .col = 46, .cols = 10, .text = uimn_cancel },
+};
+static Dlog dg_calls = {
+    .row   = 2,
+    .col   = 2,
+    .rows  = 19,
+    .cols  = 76,
+    .title = u_calls,
+    .n     = 4,
+    .sep   = 15,
+    .def   = 2,
+    .ctl   = calls_ctl,
+};
+enum : uint8_t { PROF_GOTO  = 2,
+                 PROF_CALLS = 3,
+                 CALLS_GOTO = 2 };
 
 /* v tenths as "n.t" at d; past it. */
 static char *
@@ -133,11 +184,51 @@ name(Session *const S, char *const d, const uint32_t proc, uint32_t *const line)
                                         : dtxt_cpy(d, view_name(v));
 }
 
-/* row_t a goes after b: fewer samples by the order's count. */
+/* r into t's first n rows, after those of its kind with more time by time `by`; n one more. false:
+   no memory. */
 static bool
-after(const row_t *const a, const row_t *const b)
+table_add(table_t *const t, const row_t r, const uint32_t by)
 {
-    return pf.by_total ? a->s.total < b->s.total : a->s.self < b->s.self;
+    if (!GROW(t->rows, t->cap, t->list.n + 1))
+        return false;
+
+    uint32_t at = t->list.n++;
+
+    for (; at && (t->rows[at - 1].kind > r.kind || (t->rows[at - 1].kind == r.kind && t->rows[at - 1].ns[by] < r.ns[by])); at--)
+        t->rows[at] = t->rows[at - 1];
+
+    t->rows[at] = r;
+    return true;
+}
+
+/* t's rows' text, each its kind's words, its name and its first n times as shares of all. false:
+   no memory. */
+static bool
+table_text(Session *const S, table_t *const t, const uint32_t n, const uint64_t all)
+{
+    static const char *const words[] = { "", "  called by ", "  calls " };
+
+    if (!grow_room(&t->text, &t->text_cap, t->list.n * ROW_SIZE, 1))
+        return false;
+
+    for (uint32_t k = 0; k < t->list.n; k++) {
+        row_t *const   r = &t->rows[k];
+        char           row[DTXT_ROW];
+        const uint32_t len = (uint32_t) (name(S, dtxt_cpy(row, words[r->kind]), r->proc, &r->line) - row);
+        char *const    d   = t->text + k * ROW_SIZE;
+        char          *e   = d + NAME_COLS;
+        memcpy(d, row, len < NAME_COLS ? len : NAME_COLS);
+        memset(d + len, ' ', len < NAME_COLS ? NAME_COLS - len : 0);
+
+        for (uint32_t i = 0; i < n; i++)
+            e = times(e, r->ns[i], all);
+
+        *e = 0;
+    }
+
+    t->list.items = t->text;
+    t->list.size  = ROW_SIZE;
+    return true;
 }
 
 const char *
@@ -161,41 +252,43 @@ uprof_list(Session *const S, const bool by_total)
 {
     const prof_t *const p = &S->prof;
     pf.by_total           = by_total;
-    pf.nrows              = 0;
+    pf.procs.list         = (DlogList) {};
 
     for (uint32_t i = 0; i < p->nprocs; i++) {
-        const row_t r = { .proc = i, .s = prof_proc(p, i) };
+        const prof_proc_t q = prof_proc(p, i);
 
-        if (!r.s.total)
-            continue;
-        if (!GROW(pf.rows, pf.cap, pf.nrows + 1))
+        if (q.total && !table_add(&pf.procs, (row_t) {
+                                                 i, NOLINE, { q.self, q.total },
+                                                   ROW_PROC
+        },
+                                  by_total))
             return nullptr;
-
-        uint32_t at = pf.nrows++;
-
-        for (; at && after(&pf.rows[at - 1], &r); at--) /* insertion: the most first */
-            pf.rows[at] = pf.rows[at - 1];
-
-        pf.rows[at] = r;
     }
 
-    if (!grow_room(&pf.text, &pf.text_cap, pf.nrows * ROW_SIZE, 1))
-        return nullptr;
-
-    for (uint32_t k = 0; k < pf.nrows; k++) {
-        row_t *const   r = &pf.rows[k];
-        char           row[DTXT_ROW];
-        const uint32_t n   = (uint32_t) (name(S, row, r->proc, &r->line) - row);
-        const uint32_t len = n < NAME_COLS ? n : NAME_COLS;
-        char *const    t   = pf.text + k * ROW_SIZE;
-        memcpy(t, row, len);
-        memset(t + len, ' ', NAME_COLS - len);
-        *times(times(t + NAME_COLS, r->s.self, p->ns), r->s.total, p->ns) = 0;
-    }
-
-    list                                                              = (DlogList) { .n = pf.nrows, .items = pf.text, .size = ROW_SIZE };
     *dtxt_cpy(pf.sort, by_total ? "Sort by &Self" : "Sort by &Total") = 0;
-    return &list;
+    return table_text(S, &pf.procs, 2, p->ns) ? &pf.procs.list : nullptr;
+}
+
+const DlogList *
+uprof_calls(Session *const S, const uint32_t root)
+{
+    const prof_t *const p  = &S->prof;
+    uint32_t            at = 0, caller, callee, line;
+    uint64_t            ns;
+    pf.calls.list = (DlogList) {};
+
+    while (prof_call_next(p, &at, &caller, &callee, &ns)) {
+        if (callee == root && !table_add(&pf.calls, (row_t) { caller, NOLINE, { ns }, ROW_CALLER }, 0))
+            return nullptr;
+        if (caller == root && !table_add(&pf.calls, (row_t) { callee, NOLINE, { ns }, ROW_CALLEE }, 0))
+            return nullptr;
+    }
+
+    const prof_proc_t q                                           = prof_proc(p, root);
+    char             *d                                           = dtxt_cpy(name(S, pf.root, root, &line), ": ");
+    d                                                             = dtxt_cpy(tenths(d, q.total / 100000), " ms with its calls, ");
+    *dtxt_cpy(tenths(d, q.self / 100000), " ms in its own lines") = 0;
+    return table_text(S, &pf.calls, 1, p->ns) ? &pf.calls.list : nullptr;
 }
 
 /* Sort by Total, or by Self: the other order; the box stays. */
@@ -205,6 +298,27 @@ sort_press(const uint8_t why)
     (void) why;
     uprof_list(pf.S, !pf.by_total);
     return true;
+}
+
+/* Enter on a caller or a callee: its own calls; the box stays. */
+static bool
+calls_enter(const uint8_t why)
+{
+    if (why == DLOG_ENTER && pf.calls.list.n)
+        uprof_calls(pf.S, pf.calls.rows[pf.calls.list.sel].proc);
+
+    return true;
+}
+
+/* Text line line shown in the active window, the cursor at its start. */
+static void
+go(Session *const S, const uint32_t line)
+{
+    jumps_push();
+    edit_load(S, view_goline(S, line));
+    uimn.edline.col = 0;
+    uimn.ed.sel_on  = false;
+    edit_ensure();
 }
 
 void
@@ -219,12 +333,77 @@ uprof_view(Session *const S)
 
     dg_prof.focus = 1;
 
-    if (dlog_run(S, &dg_prof) != PROF_GOTO || !list.n || pf.rows[list.sel].line == NOLINE)
+    for (;;) {
+        const uint8_t   b = dlog_run(S, &dg_prof);
+        const DlogList *l = &pf.procs.list;
+
+        if ((b != PROF_GOTO && b != PROF_CALLS) || !l->n)
+            return;
+
+        const row_t *r = &pf.procs.rows[l->sel];
+
+        if (b == PROF_CALLS) {
+            if (!uprof_calls(S, r->proc))
+                return;
+
+            dg_calls.focus = 1;
+
+            if (dlog_run(S, &dg_calls) != CALLS_GOTO) /* back to the profile */
+                continue;
+
+            l = &pf.calls.list;
+
+            if (!l->n)
+                return;
+
+            r = &pf.calls.rows[l->sel];
+        }
+
+        if (r->line != NOLINE)
+            go(S, r->line);
+
+        return;
+    }
+}
+
+/* The gutter's shares by text line, made again when the samples or the text changed. false: no
+   memory. */
+static bool
+gutter_shares(Session *const S)
+{
+    const prof_t *const p = &S->prof;
+
+    if (pf.gutter && pf.gutter_samples == p->samples && pf.gutter_gen == uimn.text.gen)
+        return true;
+    if (!GROW(pf.gutter, pf.gutter_cap, uimn.text.all + 1))
+        return false;
+
+    memset(pf.gutter, 0, pf.gutter_cap * sizeof *pf.gutter);
+    uint32_t at = 0, line, tl;
+    uint64_t ns;
+
+    while (prof_line_next(p, &at, &line, &ns))
+        if (lmap_of(S, line, &tl) && tl < pf.gutter_cap)
+            pf.gutter[tl] += ns;
+
+    pf.gutter_samples = p->samples;
+    pf.gutter_gen     = uimn.text.gen;
+    return true;
+}
+
+void
+uprof_gutter(Session *const S, const uint8_t row, const uint8_t col, const uint8_t cols,
+             const uint32_t line)
+{
+    scrn_fill(row, col, SL_ED, ' ', cols);
+
+    if (!S->prof.ns || !gutter_shares(S) || line >= pf.gutter_cap || !pf.gutter[line])
         return;
 
-    jumps_push();
-    edit_load(S, view_goline(S, pf.rows[list.sel].line));
-    uimn.edline.col = 0;
-    uimn.ed.sel_on  = false;
-    edit_ensure();
+    char           t[16];
+    const char    *e = dtxt_cpy(tenths(t, pf.gutter[line] * 1000 / S->prof.ns), "%");
+    const uint32_t n = (uint32_t) (e - t);
+
+    if (n < cols)
+        scrn_strn(row, (uint8_t) (col + cols - 1 - n), (const uint8_t *) t, (uint16_t) n, SL_HINT);
 }

@@ -1277,6 +1277,11 @@ void uimn_act(Session *const S, const uint8_t action)
         uprof_view(S);
         break;
 
+    case ACT_PROFGUT:
+        uimn.gutter = uimn.gutter ? 0 : UPROF_GUTTER;
+        wind_layout();
+        break;
+
     case ACT_BP:
         udbg_bp(S);
         break;

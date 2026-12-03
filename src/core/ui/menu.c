@@ -77,6 +77,7 @@ static const Item m_view[] = {
     {ACT_VSPLIT, 0, "Split &Vertically", ""},
     {ACT_OUT, 0, "Output &Screen", "F4"},
     {ACT_PROFVIEW, 0, "P&rofile...", ""},
+    {ACT_PROFGUT, MF_CHK, "Profile &Gutter", ""},
     {},
 };
 static const Item m_srch[] = {
@@ -221,6 +222,8 @@ static bool checked(Session *const S, const Item *const it)
         return session_tracing(S);
     if (a == ACT_PROF)
         return session_profiling(S);
+    if (a == ACT_PROFGUT)
+        return uimn.gutter != 0;
     if (a == ACT_SYNTAX)
         return uimn.text.check;
     if (a == ACT_SYNHL)

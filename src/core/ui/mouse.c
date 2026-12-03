@@ -177,7 +177,8 @@ static void edit_click(Session *const S, const uint8_t w, const uint8_t row, con
     if (col <= e->x)
         return;
 
-    const uint8_t c = (uint8_t)(col - e->x - 1); /* the text's column */
+    const uint8_t c0 = edit_textcol(e); /* the gutter's: the text's first column */
+    const uint8_t c = col > c0 ? (uint8_t)(col - c0) : 0; /* the text's column */
     if (c == (uint8_t)e->width) {
         if (m->event == MS_PRESS)
             scroll_bar(S, row);
@@ -197,7 +198,7 @@ static void edit_click(Session *const S, const uint8_t w, const uint8_t row, con
         e->sel_on = false;
 
     edit_goto(S, line);
-    uimn.edline.col = (uint16_t)(col - e->x - 1 + e->left);
+    uimn.edline.col = (uint16_t)(c + e->left);
 
     if (m->event == MS_PRESS && m->clicks == 2 && !(uimn.keyflags & PKEY_SHIFT))
         edit_sel_word();

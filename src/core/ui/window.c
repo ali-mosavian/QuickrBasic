@@ -95,7 +95,8 @@ void wind_layout(void)
 
             r->col = e->x;
             r->cols = (uint8_t)(w == W_ED2 ? ws->cols - e->x : cols); /* ED2: the rest */
-            e->width = (uint16_t)(r->cols - 2);
+            e->gutter = uimn.gutter;
+            e->width = (uint16_t)(r->cols - 2 - e->gutter);
 
             if (beside(w)) { /* the shared line ED1's: its scroll bar's clicks */
                 r->col++;

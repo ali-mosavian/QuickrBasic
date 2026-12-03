@@ -481,7 +481,7 @@ void cmpl_draw_ghost(void)
     const uint16_t room = uimn.ed.width - at;
     scrn_dim(
         (uint8_t)(uimn.ed.line - uimn.ed.top + uimn.ed.row0),
-        (uint8_t)(at + 1 + uimn.ed.x),
+        (uint8_t)(at + edit_textcol(&uimn.ed)),
         ac.ghost,
         ac.gn < room ? ac.gn : room
     );

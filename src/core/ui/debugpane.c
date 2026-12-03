@@ -663,10 +663,10 @@ static bool tip_at(
 
     const uint32_t l = dp.tip_row - ed->row0 + ed->top;
 
-    if (l >= uimn.text.n || dp.tip_col <= ed->x)
+    if (l >= uimn.text.n || dp.tip_col < edit_textcol(ed))
         return false;
 
-    const uint32_t c = dp.tip_col - ed->x - 1u;
+    const uint32_t c = dp.tip_col - edit_textcol(ed);
 
     if (c >= ed->width)
         return false;
@@ -688,8 +688,8 @@ static void tip_show(const char *const s, const uint32_t start, const uint32_t l
         r -= 2;
 
     const uint32_t sn = strlen(s);
-    const uint32_t edge = ed->x + 1u + ed->width; /* past the window */
-    const uint32_t c0 = ed->x + 1u + (start > ed->left ? start - ed->left : 0);
+    const uint32_t edge = edit_textcol(ed) + ed->width; /* past the window */
+    const uint32_t c0 = edit_textcol(ed) + (start > ed->left ? start - ed->left : 0);
     const uint32_t c = c0 + sn + 2 > edge ? edge - sn - 2 : c0;
     const uint8_t row = (uint8_t)r;
     uint8_t x = scrn_fill(row, (uint8_t)c, SL_BAR, ' ', 1);

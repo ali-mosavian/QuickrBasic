@@ -17,6 +17,7 @@ Divides screen into two View windows
 Divides screen into two View windows side by side
 Displays output screen
 Lists the procedures the profiled runs spent their time in
+Shows each line's share of the profiled time beside it
 Finds specified text
 Finds next occurrence of text specified in previous search
 Finds and changes specified text

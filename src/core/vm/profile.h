@@ -7,7 +7,8 @@
  * so a late wake costs nothing and no clock is read, and a long native call or a wait for a key is
  * its caller's. The innermost procedure on the call stack adds the weight to its self; each
  * procedure on the stack to its total, once however deep it recurs. Procedure 0 is the module: its
- * total is the whole.
+ * total is the whole. The running line adds it too, and each call on the stack, caller to callee,
+ * once a sample: maps keyed by the line and by the pair, open-addressed, grown at half full.
  */
 #ifndef CORE_VM_PROFILE_H
 #define CORE_VM_PROFILE_H
@@ -20,6 +21,18 @@ typedef struct prof_proc_t {
     uint32_t seen;
 } prof_proc_t;
 
+/* A map's slot: its key + 1 (0 empty), its nanoseconds, the sample that last added to them. */
+typedef struct prof_slot_t {
+    uint64_t key, ns;
+    uint32_t seen;
+} prof_slot_t;
+
+/* Slots by key, cap of them, a power of 2. */
+typedef struct prof_map_t {
+    prof_slot_t *slots;
+    uint32_t     cap, used;
+} prof_map_t;
+
 typedef struct prof_t {
     bool         on;
     uint32_t     period;  /* the sampling timer's, ns; 0 none on this platform */
@@ -28,6 +41,8 @@ typedef struct prof_t {
     uint32_t     last;    /* the timer's periods at the last sample, or as the run went on */
     prof_proc_t *procs;   /* by procedure number, nprocs of them */
     uint32_t     nprocs;
+    prof_map_t   lines; /* by the program line */
+    prof_map_t   calls; /* by caller << 32 | callee */
 } prof_t;
 
 /* A sample of the run vm is in, the timer at periods (pclk_sampled). Out of memory: a new
@@ -39,4 +54,12 @@ void prof_resume(prof_t *p, uint32_t periods);
 void prof_clear(prof_t *p);
 /* Procedure proc's nanoseconds, none past those counted. */
 prof_proc_t prof_proc(const prof_t *p, uint32_t proc);
+/* Program line line's nanoseconds. */
+uint64_t prof_line(const prof_t *p, uint32_t line);
+/* The lines from slot *at on: the next one's program line and nanoseconds, *at past it; false
+   none. */
+bool prof_line_next(const prof_t *p, uint32_t *at, uint32_t *line, uint64_t *ns);
+/* The calls from slot *at on: the next one's caller, callee and nanoseconds, *at past it; false
+   none. */
+bool prof_call_next(const prof_t *p, uint32_t *at, uint32_t *caller, uint32_t *callee, uint64_t *ns);
 #endif
