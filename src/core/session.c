@@ -6,6 +6,7 @@
  */
 #include "session.h"
 #include "io/errmsg.h"
+#include "plat/pclk.h"
 #include "vm/flow.h"
 #include "vm/stmts.h"
 
@@ -40,6 +41,7 @@ void session_arm(Session *const S)
 {
     S->dbug.bpon = true;
     S->dbug.until = false;
+    prof_resume(&S->prof, pclk_sampled());
 }
 
 void session_until(Session *const S, const uint32_t line)
@@ -53,6 +55,19 @@ void session_trace(Session *const S, const bool on) { S->dbug.trace = on; }
 void session_halting(Session *const S, const bool on) { S->dbug.halting = on; }
 
 bool session_tracing(const Session *const S) { return S->dbug.trace; }
+
+void session_profile(Session *const S, const bool on)
+{
+    const uint32_t period = pclk_sample(on ? &S->vm.stop : nullptr, SF_PROF);
+    S->prof.on = on;
+
+    if (on) { /* off: the samples' period kept */
+        S->prof.period = period;
+        prof_resume(&S->prof, pclk_sampled());
+    }
+}
+
+bool session_profiling(const Session *const S) { return S->prof.on; }
 
 bool session_stopped_at(Session *const S, DebugPos *const pos)
 {

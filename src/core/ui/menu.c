@@ -76,6 +76,7 @@ static const Item m_view[] = {
     {ACT_SPLIT, 0, "S&plit", ""},
     {ACT_VSPLIT, 0, "Split &Vertically", ""},
     {ACT_OUT, 0, "Output &Screen", "F4"},
+    {ACT_PROFVIEW, 0, "P&rofile...", ""},
     {},
 };
 static const Item m_srch[] = {
@@ -96,6 +97,7 @@ static const Item m_dbg[] = {
     {ACT_SOUT, 0, "Step O&ut", "Shift+F8"},
     SEP,
     {ACT_TRACE, MF_CHK, "&Trace On", ""},
+    {ACT_PROF, MF_CHK, "&Profile On", ""},
     SEP,
     {ACT_BP, MF_ED, "Toggle &Breakpoint", "F9"},
     {ACT_BPCLR, 0, "&Clear All Breakpoints", ""},
@@ -217,6 +219,8 @@ static bool checked(Session *const S, const Item *const it)
 
     if (a == ACT_TRACE)
         return session_tracing(S);
+    if (a == ACT_PROF)
+        return session_profiling(S);
     if (a == ACT_SYNTAX)
         return uimn.text.check;
     if (a == ACT_SYNHL)

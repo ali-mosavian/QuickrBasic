@@ -10,6 +10,13 @@ void pclk_init(volatile uint8_t *const flag, const uint8_t bit)
     __atomic_store_n(&wasm_irq.tick, flag, __ATOMIC_RELEASE);
 }
 
+uint32_t pclk_sample(volatile uint8_t *const flag, const uint8_t bit)
+{
+    return (void)flag, (void)bit, 0;
+}
+
+uint32_t pclk_sampled(void) { return 0; }
+
 void pclk_done(void) { __atomic_store_n(&wasm_irq.tick, nullptr, __ATOMIC_RELEASE); }
 
 void host_frame_wait(const uint32_t seen, const uint32_t us)

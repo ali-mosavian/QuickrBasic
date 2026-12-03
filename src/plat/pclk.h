@@ -26,6 +26,12 @@ typedef struct {
 /* Each tick from now on ORs bit into *flag (exec's stop flags): the core polls it. The tick's
    handler (also pkey's trapping) is in; pclk_done takes it out, before the exit. */
 void pclk_init(volatile uint8_t *flag, uint8_t bit);
+/* The profiler's sampling timer, the platform's own: from now on, each period, thousands a second, it
+   ORs bit into *flag and counts the period, one it was late for too. A null flag stops it.
+   Its period in nanoseconds, 0 none on this platform. pclk_done stops it too. */
+uint32_t pclk_sample(volatile uint8_t *flag, uint8_t bit);
+/* The sampling timer's periods so far; it wraps. */
+uint32_t pclk_sampled(void);
 void pclk_done(void);
 /* The ticks since midnight, 18.2 a second; it wraps at midnight. */
 uint32_t pclk_ticks(void);

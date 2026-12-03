@@ -104,8 +104,9 @@ typedef struct PACKED {
 } LineRef;
 enum : uint32_t { LREF_AT = 0x80000000 };
 
-/* vm.stop's bits past defs.h's SF_BRK, SF_EV: a tick or a trapped key to count (evnt_poll). */
-enum : uint8_t { SF_TICK = 4 };
+/* vm.stop's bits past defs.h's SF_BRK, SF_EV: a tick or a trapped key to count (evnt_poll); the
+   profiler's sample to take (vm/profile.h). */
+enum : uint8_t { SF_TICK = 4, SF_PROF = 8 };
 
 /* An op's flags (ops.def). */
 enum : uint8_t { FX = 1, FV = 2, FB = 4, FK = 8, FV2 = 16, FV3 = 32, FP = 64, FA = 128 };
@@ -216,7 +217,7 @@ typedef struct Vm {
 
     uint32_t line;         /* the running line */
     uint16_t lnum;         /* a line number to find, as prog_find's */
-    volatile uint8_t stop; /* SF_*; the platform's interrupts set SF_BRK, SF_TICK */
+    volatile uint8_t stop; /* SF_*; the platform's interrupts set SF_BRK, SF_TICK, SF_PROF */
 
     Place cont; /* where CONT goes on; line 0 none, code 0 CONT ends again */
 

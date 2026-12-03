@@ -83,6 +83,7 @@
 #include "ui/undo.h"
 #include "ui/debugui.h"
 #include "ui/definition.h"
+#include "ui/profile.h"
 #include "ui/view.h"
 #include "ui/window.h"
 #include "vm/exec.h"
@@ -914,6 +915,7 @@ void uimn_run(Session *const S)
 
     udbg_prep(S);
     upag_clear(S);
+    prof_clear(&S->prof); /* a run's own profile */
     ui.run_wait = true;
 
     if (d->text) {
@@ -1265,6 +1267,14 @@ void uimn_act(Session *const S, const uint8_t action)
 
     case ACT_TRACE:
         udbg_tron(S);
+        break;
+
+    case ACT_PROF:
+        session_profile(S, !session_profiling(S));
+        break;
+
+    case ACT_PROFVIEW:
+        uprof_view(S);
         break;
 
     case ACT_BP:

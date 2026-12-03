@@ -16,6 +16,7 @@ Displays a loaded SUB or FUNCTION
 Divides screen into two View windows
 Divides screen into two View windows side by side
 Displays output screen
+Lists the procedures the profiled runs spent their time in
 Finds specified text
 Finds next occurrence of text specified in previous search
 Finds and changes specified text
@@ -26,6 +27,7 @@ Executes next program statement
 Executes next program statement, tracing over procedure calls
 Runs until the current procedure returns
 Highlights statement currently executing
+Samples each run from now on, for View Profile
 Sets/clears breakpoint at cursor location
 Removes all breakpoints
 Makes the statement at the cursor the next statement to execute

@@ -12,10 +12,12 @@ See also [SUBs Command](SUBs Command), [Split Command](Split Command).
     Split
     Split Vertically
     Output Screen       F4
+    Profile...
 
 Each item has its own topic:
 [Split Vertically Command](Split Vertically Command),
-[Output Screen Command](Output Screen Command).
+[Output Screen Command](Output Screen Command),
+[Profile Command](Profile Command).
 
 ## Example
     F2             choose a SUB from the list

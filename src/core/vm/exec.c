@@ -1111,6 +1111,14 @@ bool exec_brk(Session *const S)
 {
     if (S->vm.stop & SF_TICK)
         evnt_poll(&S->evnt, &S->vm);
+
+    if (S->vm.stop & SF_PROF) {
+        S->vm.stop &= ~SF_PROF;
+
+        if (S->prof.on) /* not a fire the timer's stop left */
+            prof_sample(&S->prof, &S->vm, pclk_sampled());
+    }
+
     if (!S->vm.stop)
         return false;
     if (!(S->vm.stop & SF_BRK))

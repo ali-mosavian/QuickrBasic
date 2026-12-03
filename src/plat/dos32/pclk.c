@@ -1,7 +1,8 @@
 /* The clock on DOS32.
  *
  * # How it works
- * Time and date are INT 21h's, the ticks the BIOS count; the tick is INT 1Ch (ptick.asm).
+ * Time and date are INT 21h's, the ticks the BIOS count; the tick is INT 1Ch, the sampling IRQ8
+ * (ptick.asm).
  *
  * Microseconds are the ticks and the timer chip's count within one, read together: a tick between
  * the two reads is read again. The chip is in square-wave mode, counting down by two from 65536 to
@@ -13,10 +14,15 @@
 
 extern volatile uint8_t *ptick_flag;
 extern uint8_t ptick_bit;
+extern volatile uint8_t *ptick_sflag;
+extern uint8_t ptick_sbit;
+extern volatile uint32_t ptick_scount;
 CDECL void ptick_hook(void);
 CDECL void ptick_unhook(void);
+CDECL void ptick_rtc_on(void);
+CDECL void ptick_rtc_off(void);
 
-enum : uint32_t { JDAY = 5184000 }; /* a day's 60 Hz jiffies */
+enum : uint32_t { JDAY = 5184000, RTC_NS = 122070 }; /* a day's 60 Hz jiffies; 1 s / 8192 */
 
 static uint32_t toff; /* the jiffy clock's offset (the asm's io.toff) */
 
@@ -34,7 +40,26 @@ void pclk_init(volatile uint8_t *const flag, const uint8_t bit)
     ptick_hook();
 }
 
-void pclk_done(void) { ptick_unhook(); }
+uint32_t pclk_sample(volatile uint8_t *const flag, const uint8_t bit)
+{
+    ptick_rtc_off();
+    ptick_sflag = flag;
+    ptick_sbit = bit;
+
+    if (!flag)
+        return 0;
+
+    ptick_rtc_on();
+    return RTC_NS;
+}
+
+uint32_t pclk_sampled(void) { return ptick_scount; }
+
+void pclk_done(void)
+{
+    ptick_unhook();
+    pclk_sample(nullptr, 0);
+}
 
 uint32_t pclk_ticks(void)
 {

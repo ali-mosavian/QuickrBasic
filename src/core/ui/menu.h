@@ -63,6 +63,8 @@ enum : uint8_t {
     ACT_HUSING,
     ACT_UNDO, /* Edit: Undo, Redo */
     ACT_REDO,
+    ACT_PROF, /* Debug: Profile On; View: Profile... */
+    ACT_PROFVIEW,
 };
 static_assert(ACT_TH2 == 33 && ACT_NONE == 41);
 

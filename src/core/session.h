@@ -40,6 +40,7 @@
 #include "vm/event.h"
 #include "vm/exec.h"
 #include "vm/flow.h"
+#include "vm/profile.h"
 #include "vm/stmts.h"
 #include "vm/system.h"
 #include "vm/using.h"
@@ -72,6 +73,7 @@ struct Session {
     List list;
     Modu modu;
     Natv natv;
+    prof_t prof;
     Prog prog;
     ProgUser prog_user;
     Dial dial;
@@ -107,7 +109,7 @@ CompRun *session_comp_run(Session *S);
 void session_debug(Session *S, const DebugHooks *hooks);
 /* The next run or CONT stops after a step of kind; stopped: from the stop, else from the start. */
 void session_step(Session *S, StepKind kind, bool stopped);
-/* Before a run or CONT: breakpoints stop it, no until line. */
+/* Before a run or CONT: breakpoints stop it, no until line; the profile goes on from now. */
 void session_arm(Session *S);
 /* The run also stops once at program line line's first statement. */
 void session_until(Session *S, uint32_t line);
@@ -115,6 +117,9 @@ void session_trace(Session *S, bool on);
 /* Each statement to the debug hooks' halts, on: Break When's. */
 void session_halting(Session *S, bool on);
 bool session_tracing(const Session *S);
+/* Runs sampled from now on (vm/profile.h), on; the samples kept. */
+void session_profile(Session *S, bool on);
+bool session_profiling(const Session *S);
 /* Where the stopped run goes on: false, none. */
 bool session_stopped_at(Session *S, DebugPos *pos);
 /* The stopped run dropped: CONT cannot go on. */
