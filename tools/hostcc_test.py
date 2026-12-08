@@ -38,11 +38,24 @@ def soft_m68k(cc):
         return "calls fesetround, which soft-float ignores" if "fesetround" in undefined else None
 
 
+def x87_gcc(cc: str) -> bool:
+    """Whether cc is gcc for x86. clang has no -mfpmath=387 on arm64 and does not reproduce the bug on x86."""
+
+    def ask(flag: str) -> str:
+        return subprocess.run([cc, flag], capture_output=True, text=True).stdout
+
+    return "clang" not in ask("--version") and ask("-dumpmachine").startswith(("x86_64", "i386", "i686"))
+
+
 def main():
     bad = []
-    err = build(os.environ.get("GCC", "gcc"), ["-mfpmath=387"], "src/plat/host/pfpu.c")
-    if err:
-        bad.append("pfpu.c with long double evaluation:\n" + err)
+    gcc = os.environ.get("GCC", "gcc")
+    if x87_gcc(gcc):
+        err = build(gcc, ["-mfpmath=387"], "src/plat/host/pfpu.c")
+        if err:
+            bad.append("pfpu.c with long double evaluation:\n" + err)
+    else:
+        print(f"note: {gcc} is not gcc for x86, the long double build not tried")
     arm = os.environ.get("GCC_ARM64", "aarch64-linux-gnu-gcc")
     if shutil.which(arm):
         core = sorted(str(p.relative_to(ROOT)) for p in (ROOT / "src/core").rglob("*.c"))
