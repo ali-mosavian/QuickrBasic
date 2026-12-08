@@ -32,8 +32,10 @@ QBX, tests/ext's qxtest packed for macos: a program imports it and draws if its 
 was arm64's alone once, and the x86-64 half stopped at the IMPORT. gfx's canvas at 16 and 32 bits
 is shown in its colours: the frame once read each pixel as an index. Played on the GPU (a window of
 its own: the offscreen driver has none), an 8-bit scene is software's pixel for pixel: a diagonal
-line once covered two pixels a step. Each run ends unless drawn by the backend it asks for: a GPU
-fallen back to pages matched software unseen. A virtual Mac, CI's, has no GPU: not compared there.
+line once covered two pixels a step. Its block written by surface.write after the draws once never
+reached the GPU's screen: the clear's colour showed there, and a canvas only written showed colour 0
+alone. Each run ends unless drawn by the backend it asks for: a GPU fallen back to pages matched
+software unseen. A virtual Mac, CI's, has no GPU: not compared there.
 A Quickr program imports text, Quickr's library in the app's Resources/lib: once the app shipped
 none, and F5 stopped at the import unless BASICLIB was set.
 """
@@ -63,7 +65,8 @@ GFX = (
 )
 # its halves at 32 bits, and at 16 (565: each channel's top bits repeated below)
 GFX_SHOWN = {32: ((0xFF, 0x80, 0), (0x12, 0x34, 0x56)), 16: ((0xFF, 0x82, 0), (0x10, 0x34, 0x52))}
-# shapes, a surface drawn into and drawn, text: indexed textures, the palette, passes; circles off the pixel grid
+# shapes, a surface drawn into and drawn, text: indexed textures, the palette, passes; circles off the pixel grid;
+# a block written after them
 GFX_SCENE = (
     "import gfx.display, gfx.draw, gfx.surface\ncanvas& = gfx.display.open(160, 120, 8, 0)\n"
     "if (gfx.display.features and gfx.display.HAS_GPU) <> {gpu} then end\n"
@@ -72,7 +75,9 @@ GFX_SCENE = (
     "s& = gfx.surface.new(16, 16)\ngfx.draw.clear s&, 9\ngfx.draw.rect s&, 0, 0, 7, 7, 12, gfx.draw.FILL\n"
     'gfx.draw.sprite canvas&, 120, 90, s&, 0\ngfx.draw.text canvas&, 4, 100, "GPU", 15\n'
     "gfx.draw.circle canvas&, 40, 80, 15.3, 10, 0\ngfx.draw.arc canvas&, 130.5, 30, 18, 0.5, 4, 13\n"
-    "gfx.draw.circle canvas&, 70.25, 70.5, 6.5, 11, gfx.draw.FILL\ngfx.display.flip\n" + LOOP
+    "gfx.draw.circle canvas&, 70.25, 70.5, 6.5, 11, gfx.draw.FILL\n"
+    "dim px(255) as byte\nfor i = 0 to 255: px(i) = i: next\ngfx.surface.write canvas&, 140, 100, 16, 16, px()\n"
+    "gfx.display.flip\n" + LOOP
 )
 HELP = "60:3B00"  # F1
 HELP_ESC = "60:3B00 70:011B"  # F1, Esc
