@@ -144,6 +144,18 @@ CASES = {
     # The control stack kept the C64's 191 bytes: fib(12) in a FOR was OUT OF MEMORY.
     "qb_recurse": ("DEFINT A-Z\r\nFOR i = 12 TO 12: PRINT fib(i): NEXT\r\nFUNCTION fib (n)\r\n"
                    "IF n < 2 THEN fib = n ELSE fib = fib(n - 1) + fib(n - 2)\r\nEND FUNCTION\r\n", " 144 \r\n", "ERROR"),
+    # A FUNCTION's or DEF FN's result was one cell for all its calls, never reset: one that set none
+    # returned the last call's (F%(1); F%(0) printed 99 99), and a recursive call's overwrote its caller's.
+    "qb_fn_result": ("DEF FNz (k)\r\nIF k = 0 THEN EXIT DEF\r\nFNz = 99\r\nEND DEF\r\n"
+                     "PRINT i%(1); i%(0); l&(1); l&(0); s!(1); s!(0); d#(1); d#(0)\r\n"
+                     'PRINT "["; t$(1); t$(0); "]"; r%(2); FNz(1); FNz(0)\r\n'
+                     "FUNCTION i% (k AS INTEGER)\r\nIF k = 0 THEN EXIT FUNCTION\r\ni% = 99\r\nEND FUNCTION\r\n"
+                     "FUNCTION l& (k AS INTEGER)\r\nDIM q AS INTEGER\r\nIF k = 0 THEN EXIT FUNCTION\r\nl& = 99\r\n"
+                     "END FUNCTION\r\nFUNCTION s! (k AS INTEGER)\r\nIF k THEN s! = 99\r\nEND FUNCTION\r\n"
+                     "FUNCTION d# (k AS INTEGER)\r\nIF k THEN d# = 99\r\nEND FUNCTION\r\n"
+                     'FUNCTION t$ (k AS INTEGER)\r\nDIM q$\r\nIF k THEN t$ = "x"\r\nEND FUNCTION\r\n'
+                     "FUNCTION r% (n AS INTEGER)\r\nr% = n\r\nIF n > 0 THEN x = r%(n - 1)\r\nEND FUNCTION\r\n",
+                     " 99  0  99  0  99  0  99  0 \r\n[x] 2  99  0 \r\n", "ERROR"),
     # DIM a(0 TO 0) was a SYNTAX ERROR; a STATIC FUNCTION's DIM ran again: REDIM'D ARRAY.
     "qb_dimto": ("PRINT f; f\r\nFUNCTION f STATIC\r\nDIM c(0 TO 0)\r\nc(0) = c(0) + 1: f = c(0)\r\nEND FUNCTION\r\n",
                  " 1  2 \r\n", "ERROR"),

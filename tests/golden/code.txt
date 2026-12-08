@@ -2406,7 +2406,7 @@ bcg/10_blackjack.bas 320 b95809d97f3b
 bcg/10_blackjack.bas L 0 92ad3dcf484b
 bcg/10_blackjack.bas L 1 7e55d6b367b3
 bcg/10_blackjack.bas L 2 4ca88d096322
-bcg/10_blackjack.bas L 3 a1ec77ad3ce2
+bcg/10_blackjack.bas L 3 d15caa135ce9
 bcg/10_blackjack.bas L 4 08d1902278b9
 bcg/10_blackjack.bas L 5 067d71aaeb49
 bcg/10_blackjack.bas L 6 b0b94ed604f9
@@ -4339,7 +4339,7 @@ bcg/17_bullfight.bas 191 d97431bb0571
 bcg/17_bullfight.bas 192 8ee8b403a502
 bcg/17_bullfight.bas L 0 b060d974caa9
 bcg/17_bullfight.bas L 1 00c9dd3be125
-bcg/17_bullfight.bas L 2 682f9026ad37
+bcg/17_bullfight.bas L 2 a5c4185a4db4
 bcg/17_bullfight.bas L 3 c080b8fed614
 bcg/17_bullfight.bas L 4 2d23965b71c6
 bcg/17_bullfight.bas L 5 9f4c8a0e55b9
@@ -4424,7 +4424,7 @@ bcg/17_bullfight.bas L 83 520bddd9a605
 bcg/17_bullfight.bas L 84 ee3ad9202caa
 bcg/17_bullfight.bas L 85 6dc40becfe8d
 bcg/17_bullfight.bas L 86 340aecd06dd0
-bcg/17_bullfight.bas L 87 3e1d6579ea37
+bcg/17_bullfight.bas L 87 12c4011efd64
 bcg/17_bullfight.bas L 88 43d0dac67bbc
 bcg/17_bullfight.bas L 89 0b4ee663377a
 bcg/17_bullfight.bas L 90 7c5a68e9504b
@@ -4436,7 +4436,7 @@ bcg/17_bullfight.bas L 95 4b5913cf71d1
 bcg/17_bullfight.bas L 96 daa0cd88c4ad
 bcg/17_bullfight.bas L 97 a6c151015089
 bcg/17_bullfight.bas L 98 7dc2e2bf96fe
-bcg/17_bullfight.bas L 99 cabb57728637
+bcg/17_bullfight.bas L 99 dc6b40b881f8
 bcg/17_bullfight.bas L 100 8a6df05a8ef9
 bcg/17_bullfight.bas L 101 5f5f8a7f15e1
 bcg/17_bullfight.bas L 102 f7e11812d03c
@@ -4466,17 +4466,17 @@ bcg/17_bullfight.bas L 125 7689910fd719
 bcg/17_bullfight.bas L 126 5747a5982bfa
 bcg/17_bullfight.bas L 127 dcc7eff3ca89
 bcg/17_bullfight.bas L 128 d3efb6dabdde
-bcg/17_bullfight.bas L 129 7189a1d8077a
-bcg/17_bullfight.bas L 130 d99192a682e7
+bcg/17_bullfight.bas L 129 54dec126bfd4
+bcg/17_bullfight.bas L 130 cd06f1827320
 bcg/17_bullfight.bas L 131 d8a96b142ec0
 bcg/17_bullfight.bas L 132 506b1b598500
 bcg/17_bullfight.bas L 133 bedf9c618969
 bcg/17_bullfight.bas L 134 63ee1154eff2
 bcg/17_bullfight.bas L 135 63fab7a2c9a6
 bcg/17_bullfight.bas L 136 10212c0253b2
-bcg/17_bullfight.bas L 137 f889fe5f95db
-bcg/17_bullfight.bas L 138 f520c6fb4b7d
-bcg/17_bullfight.bas L 139 8ba58ce7b417
+bcg/17_bullfight.bas L 137 2a1628f47c47
+bcg/17_bullfight.bas L 138 bcb3465847d9
+bcg/17_bullfight.bas L 139 2243f3b88f7e
 bcg/17_bullfight.bas L 140 8c8b8abff977
 bcg/17_bullfight.bas L 141 54fbc5a3cab0
 bcg/17_bullfight.bas L 142 c3179716d959
@@ -4506,17 +4506,17 @@ bcg/17_bullfight.bas L 165 90f557ea188d
 bcg/17_bullfight.bas L 166 7f2e44399f28
 bcg/17_bullfight.bas L 167 588be01dc677
 bcg/17_bullfight.bas L 168 1bfb8a99de7f
-bcg/17_bullfight.bas L 169 f1c9f9b492d9
+bcg/17_bullfight.bas L 169 3143b5d93056
 bcg/17_bullfight.bas L 170 88e4e4f30828
 bcg/17_bullfight.bas L 171 c92f38195d6b
-bcg/17_bullfight.bas L 172 f7b23c2765ac
+bcg/17_bullfight.bas L 172 5d0bea6bfe7f
 bcg/17_bullfight.bas L 173 79a2d5e32367
 bcg/17_bullfight.bas L 174 a9997509739e
 bcg/17_bullfight.bas L 175 c37b8d756661
 bcg/17_bullfight.bas L 176 59c90e02abee
 bcg/17_bullfight.bas L 177 59e7b39e4c78
-bcg/17_bullfight.bas L 178 de9fc9215256
-bcg/17_bullfight.bas L 179 879aa21e21ec
+bcg/17_bullfight.bas L 178 44df4cb6d0f0
+bcg/17_bullfight.bas L 179 45e47c54673b
 bcg/17_bullfight.bas L 180 b3046100cfb3
 bcg/17_bullfight.bas L 181 2b07dd769047
 bcg/17_bullfight.bas L 182 0ef4e32aec07
@@ -8631,8 +8631,8 @@ bcg/37_ftball.bas L 19 ccc301e2f265
 bcg/37_ftball.bas L 20 444b46347513
 bcg/37_ftball.bas L 21 1410cd19efc2
 bcg/37_ftball.bas L 22 8521899e63e7
-bcg/37_ftball.bas L 23 474720eca5b6
-bcg/37_ftball.bas L 24 f9f9eba37a12
+bcg/37_ftball.bas L 23 6464bcfec5f9
+bcg/37_ftball.bas L 24 655db314aeb7
 bcg/37_ftball.bas L 25 8bd85a2aed4a
 bcg/37_ftball.bas L 26 f80ea9c7cd13
 bcg/37_ftball.bas L 27 b847079db0ea
@@ -8650,10 +8650,10 @@ bcg/37_ftball.bas L 38 fbd31c20100c
 bcg/37_ftball.bas L 39 03547013a458
 bcg/37_ftball.bas L 40 bebf1fe3b9d7
 bcg/37_ftball.bas L 41 2b236ea87cff
-bcg/37_ftball.bas L 42 e49433937702
+bcg/37_ftball.bas L 42 0bc0ef74c931
 bcg/37_ftball.bas L 43 555c2afb2e06
 bcg/37_ftball.bas L 44 76f6ac025fb5
-bcg/37_ftball.bas L 45 01e452c13f02
+bcg/37_ftball.bas L 45 e1761d858f75
 bcg/37_ftball.bas L 46 91be8aab2f04
 bcg/37_ftball.bas L 47 caa85c2ead65
 bcg/37_ftball.bas L 48 798d0858eb30
@@ -8692,7 +8692,7 @@ bcg/37_ftball.bas L 80 d177ccb45f58
 bcg/37_ftball.bas L 81 84fc7e8cf632
 bcg/37_ftball.bas L 82 9e413ee0c715
 bcg/37_ftball.bas L 83 dcc7d14cb8b3
-bcg/37_ftball.bas L 84 5c7400152a32
+bcg/37_ftball.bas L 84 550c457675dd
 bcg/37_ftball.bas L 85 e5d1249c89ae
 bcg/37_ftball.bas L 86 dfc4bf329abc
 bcg/37_ftball.bas L 87 2f1397023ce5
@@ -8709,7 +8709,7 @@ bcg/37_ftball.bas L 97 59a1f856c2c1
 bcg/37_ftball.bas L 98 69ada3529a49
 bcg/37_ftball.bas L 99 b6a32fd46895
 bcg/37_ftball.bas L 100 0c94a4fc31b2
-bcg/37_ftball.bas L 101 932e26484a21
+bcg/37_ftball.bas L 101 46c40475ca07
 bcg/37_ftball.bas L 102 f77e82b8d1eb
 bcg/37_ftball.bas L 103 a97d2235d5e9
 bcg/37_ftball.bas L 104 387e210f6597
@@ -8725,7 +8725,7 @@ bcg/37_ftball.bas L 113 e769084e00fe
 bcg/37_ftball.bas L 114 2986b0c77524
 bcg/37_ftball.bas L 115 292a9312356c
 bcg/37_ftball.bas L 116 3ec9e79de2a9
-bcg/37_ftball.bas L 117 5148bc34ca10
+bcg/37_ftball.bas L 117 3db8df16f29e
 bcg/37_ftball.bas L 118 3b3809e3da4f
 bcg/37_ftball.bas L 119 b226a25209c1
 bcg/37_ftball.bas L 120 84e75671c6b5
@@ -8751,7 +8751,7 @@ bcg/37_ftball.bas L 139 e425467778d7
 bcg/37_ftball.bas L 140 2aabfc53f887
 bcg/37_ftball.bas L 141 3a863c882e6a
 bcg/37_ftball.bas L 142 d29d7d4325bb
-bcg/37_ftball.bas L 143 8cfcc1e162ec
+bcg/37_ftball.bas L 143 e0b6c1dc4158
 bcg/37_ftball.bas L 144 9229fc98a80f
 bcg/37_ftball.bas L 145 e7501985e1e6
 bcg/37_ftball.bas L 146 57c4ba110b43
@@ -8761,10 +8761,10 @@ bcg/37_ftball.bas L 149 2a2955411bb2
 bcg/37_ftball.bas L 150 5f30d5984998
 bcg/37_ftball.bas L 151 28991124a44d
 bcg/37_ftball.bas L 152 8455ccfa9320
-bcg/37_ftball.bas L 153 7a7d0bd46786
+bcg/37_ftball.bas L 153 e4ec58685c30
 bcg/37_ftball.bas L 154 7f2f0a7d5920
 bcg/37_ftball.bas L 155 737e97088fac
-bcg/37_ftball.bas L 156 0e95b9c94518
+bcg/37_ftball.bas L 156 6c4190b47053
 bcg/37_ftball.bas L 157 6a17b60456ac
 bcg/37_ftball.bas L 158 fe113fe7edf1
 bcg/37_ftball.bas L 159 dc7039a7922d
@@ -8810,7 +8810,7 @@ bcg/37_ftball.bas L 198 97ded57367bc
 bcg/37_ftball.bas L 199 f4094d885630
 bcg/37_ftball.bas L 200 b6a664383252
 bcg/37_ftball.bas L 201 645b1b4d8983
-bcg/37_ftball.bas L 202 8559519d2d44
+bcg/37_ftball.bas L 202 884cae8baf52
 bcg/37_ftball.bas L 203 0707f91f6888
 bcg/37_ftball.bas L 204 0315afeebf4f
 bcg/37_ftball.bas L 205 d842c3616a34
@@ -8821,14 +8821,14 @@ bcg/37_ftball.bas L 209 44a13df77806
 bcg/37_ftball.bas L 210 cb4b2049d5c3
 bcg/37_ftball.bas L 211 062df58bfcc7
 bcg/37_ftball.bas L 212 8c6ca5366697
-bcg/37_ftball.bas L 213 7a1ff5da0100
+bcg/37_ftball.bas L 213 4d61123272fa
 bcg/37_ftball.bas L 214 6d7ef4ce21f5
 bcg/37_ftball.bas L 215 802eb5087035
 bcg/37_ftball.bas L 216 1e0c2479cb14
-bcg/37_ftball.bas L 217 352fb4ce6b25
+bcg/37_ftball.bas L 217 9d1db823fbc3
 bcg/37_ftball.bas L 218 c51714e3191c
 bcg/37_ftball.bas L 219 a7d67050eb0c
-bcg/37_ftball.bas L 220 8705516f6e5c
+bcg/37_ftball.bas L 220 d7a19b9c5874
 bcg/37_ftball.bas L 221 e5b44b1c0699
 bcg/37_ftball.bas L 222 fdc74208b3e9
 bcg/37_ftball.bas L 223 209b36ecab87
@@ -8889,21 +8889,21 @@ bcg/37_ftball.bas L 277 ba580ddf02de
 bcg/37_ftball.bas L 278 0643a997e1bb
 bcg/37_ftball.bas L 279 ca33d7b053ab
 bcg/37_ftball.bas L 280 81fa47cc2403
-bcg/37_ftball.bas L 281 20b193057341
+bcg/37_ftball.bas L 281 ddaa78785096
 bcg/37_ftball.bas L 282 4169c3d64ef7
 bcg/37_ftball.bas L 283 1929fc1573a1
 bcg/37_ftball.bas L 284 1b2b57bc628e
 bcg/37_ftball.bas L 285 90f450e003a5
-bcg/37_ftball.bas L 286 e84c08c011bd
+bcg/37_ftball.bas L 286 68759f32f83c
 bcg/37_ftball.bas L 287 8c9dbfb57a31
 bcg/37_ftball.bas L 288 b7080596c932
 bcg/37_ftball.bas L 289 249d065c2795
 bcg/37_ftball.bas L 290 3d77c3de08c1
 bcg/37_ftball.bas L 291 1ccc78a436d4
 bcg/37_ftball.bas L 292 3991d9eaa124
-bcg/37_ftball.bas L 293 c70ef74d5f43
+bcg/37_ftball.bas L 293 8d55db595645
 bcg/37_ftball.bas L 294 5006554bd704
-bcg/37_ftball.bas L 295 569291feea51
+bcg/37_ftball.bas L 295 8b5117949077
 bcg/37_ftball.bas L 296 521cc8620675
 bcg/37_ftball.bas L 297 374c712e14f9
 bcg/38_furtrader.bas 0 4f836bc9711e
@@ -10779,9 +10779,9 @@ bcg/46_hexapawn.bas L 7 789f03699c39
 bcg/46_hexapawn.bas L 8 80da4caed0d5
 bcg/46_hexapawn.bas L 9 6cd0d416f2ca
 bcg/46_hexapawn.bas L 10 82e2ad835e88
-bcg/46_hexapawn.bas L 11 6c3a64b8de17
-bcg/46_hexapawn.bas L 12 b4484eee65cb
-bcg/46_hexapawn.bas L 13 f8fd3183c4c9
+bcg/46_hexapawn.bas L 11 d8c246909f43
+bcg/46_hexapawn.bas L 12 7cda8acea578
+bcg/46_hexapawn.bas L 13 7b40a85752ae
 bcg/46_hexapawn.bas L 14 ed4281681bfb
 bcg/46_hexapawn.bas L 15 d5a69a43ab45
 bcg/46_hexapawn.bas L 16 c757dfd737f9
@@ -10819,7 +10819,7 @@ bcg/46_hexapawn.bas L 47 bddf258d63a6
 bcg/46_hexapawn.bas L 48 84e213b6452a
 bcg/46_hexapawn.bas L 49 197bf9492a9f
 bcg/46_hexapawn.bas L 50 bb3c1b0053ac
-bcg/46_hexapawn.bas L 51 6fbb30fdb389
+bcg/46_hexapawn.bas L 51 c62c194024e9
 bcg/46_hexapawn.bas L 52 ece49bf6a607
 bcg/46_hexapawn.bas L 53 b63e950befcd
 bcg/46_hexapawn.bas L 54 33e5920fb3cc
@@ -10857,14 +10857,14 @@ bcg/46_hexapawn.bas L 85 bc212d0165d6
 bcg/46_hexapawn.bas L 86 5394f79babe3
 bcg/46_hexapawn.bas L 87 12990682bdd9
 bcg/46_hexapawn.bas L 88 b0b0ffe29bec
-bcg/46_hexapawn.bas L 89 312b346e4e45
+bcg/46_hexapawn.bas L 89 856cb9835880
 bcg/46_hexapawn.bas L 90 582791240de9
-bcg/46_hexapawn.bas L 91 8e1ab5d65e4d
+bcg/46_hexapawn.bas L 91 dde0f1e28cf3
 bcg/46_hexapawn.bas L 92 b1f09f961a6a
-bcg/46_hexapawn.bas L 93 75121d9c81ac
-bcg/46_hexapawn.bas L 94 5ba7f1d83a5d
-bcg/46_hexapawn.bas L 95 7f063279f5d3
-bcg/46_hexapawn.bas L 96 93fee4379b07
+bcg/46_hexapawn.bas L 93 5540c04e7921
+bcg/46_hexapawn.bas L 94 bba1a7a3f49d
+bcg/46_hexapawn.bas L 95 4ea49dfcee6c
+bcg/46_hexapawn.bas L 96 1c36aa37cd2a
 bcg/46_hexapawn.bas L 97 245e00c27475
 bcg/46_hexapawn.bas L 98 656ea141cf9c
 bcg/46_hexapawn.bas L 99 9126107b6e1c
@@ -10874,7 +10874,7 @@ bcg/46_hexapawn.bas L 102 f4233cc8fa4e
 bcg/46_hexapawn.bas L 103 22c42e1298c8
 bcg/46_hexapawn.bas L 104 948e381d6c6c
 bcg/46_hexapawn.bas L 105 eca822d23f82
-bcg/46_hexapawn.bas L 106 0d35c5f4556c
+bcg/46_hexapawn.bas L 106 10723d3b9deb
 bcg/46_hexapawn.bas L 107 ef8d6e30ac47
 bcg/46_hexapawn.bas L 108 995b2d8b695f
 bcg/46_hexapawn.bas L 109 a9112ba0aa6b
@@ -15074,13 +15074,13 @@ bcg/66_number.bas L 5 7761ba67ee30
 bcg/66_number.bas L 6 a48d62ea7f2b
 bcg/66_number.bas L 7 9a513590339e
 bcg/66_number.bas L 8 35ab15a21cca
-bcg/66_number.bas L 9 0de81b79f708
+bcg/66_number.bas L 9 63c8b8130891
 bcg/66_number.bas L 10 24e70132a425
-bcg/66_number.bas L 11 f5396fa293f3
-bcg/66_number.bas L 12 fc828228e6e8
-bcg/66_number.bas L 13 74849f209a37
-bcg/66_number.bas L 14 620391b889ea
-bcg/66_number.bas L 15 c3510756dc21
+bcg/66_number.bas L 11 a5501a7125ac
+bcg/66_number.bas L 12 e9acab3b846d
+bcg/66_number.bas L 13 a33ed85ce26c
+bcg/66_number.bas L 14 ed64f0c8b358
+bcg/66_number.bas L 15 21b33d612f5b
 bcg/66_number.bas L 16 21219dc96a0f
 bcg/66_number.bas L 17 7862fde82888
 bcg/66_number.bas L 18 2f8cab8a80a7
@@ -16124,8 +16124,8 @@ bcg/71_poker.bas L 0 e2875ee565ba
 bcg/71_poker.bas L 1 249f008e387e
 bcg/71_poker.bas L 2 9e1498c3c876
 bcg/71_poker.bas L 3 a38354fbca16
-bcg/71_poker.bas L 4 abddaef01a27
-bcg/71_poker.bas L 5 de4781a09e45
+bcg/71_poker.bas L 4 cd7854ed9fb1
+bcg/71_poker.bas L 5 cdd0cc2ff84c
 bcg/71_poker.bas L 6 37d62c74c698
 bcg/71_poker.bas L 7 ee13609a3374
 bcg/71_poker.bas L 8 c1624b5f4620
@@ -16156,13 +16156,13 @@ bcg/71_poker.bas L 32 c77176b7a77e
 bcg/71_poker.bas L 33 9528668849e2
 bcg/71_poker.bas L 34 eff2f3a08d55
 bcg/71_poker.bas L 35 b9aefafaa55a
-bcg/71_poker.bas L 36 c52d775b1075
+bcg/71_poker.bas L 36 f57aba3d2a47
 bcg/71_poker.bas L 37 6728c971c745
 bcg/71_poker.bas L 38 837b8342ce11
-bcg/71_poker.bas L 39 4118d98bb415
+bcg/71_poker.bas L 39 6f02b7bf1f5f
 bcg/71_poker.bas L 40 ce916c9d9783
 bcg/71_poker.bas L 41 c68aa0a1ad9c
-bcg/71_poker.bas L 42 b9c807d7880f
+bcg/71_poker.bas L 42 3be9ae7215ad
 bcg/71_poker.bas L 43 55fac6e1a13b
 bcg/71_poker.bas L 44 01b70a9c72d8
 bcg/71_poker.bas L 45 811da4a75972
@@ -16170,7 +16170,7 @@ bcg/71_poker.bas L 46 375e6b86b630
 bcg/71_poker.bas L 47 090d6207063a
 bcg/71_poker.bas L 48 45ee5d68dbd4
 bcg/71_poker.bas L 49 923a90ca9517
-bcg/71_poker.bas L 50 49e675bbc4e7
+bcg/71_poker.bas L 50 6161b40c9458
 bcg/71_poker.bas L 51 f74b065e97a2
 bcg/71_poker.bas L 52 a35b6ae3a7b4
 bcg/71_poker.bas L 53 8a3679d2a967
@@ -16178,9 +16178,9 @@ bcg/71_poker.bas L 54 2f22a3e7d871
 bcg/71_poker.bas L 55 1fcb05bca49e
 bcg/71_poker.bas L 56 eee4ee70317c
 bcg/71_poker.bas L 57 384fdacd2750
-bcg/71_poker.bas L 58 86c147fa9fa5
+bcg/71_poker.bas L 58 a6c58f0bbbce
 bcg/71_poker.bas L 59 873846b977f1
-bcg/71_poker.bas L 60 a65fbe1a1028
+bcg/71_poker.bas L 60 4db13c851a68
 bcg/71_poker.bas L 61 5bd4e69f5da8
 bcg/71_poker.bas L 62 0deee43ecafb
 bcg/71_poker.bas L 63 9886dfcf5443
@@ -16246,12 +16246,12 @@ bcg/71_poker.bas L 122 be35fb95a603
 bcg/71_poker.bas L 123 0191a1291695
 bcg/71_poker.bas L 124 3e3ab59550eb
 bcg/71_poker.bas L 125 cb52baf73bd7
-bcg/71_poker.bas L 126 88655ea66b1f
+bcg/71_poker.bas L 126 ba2c94109f53
 bcg/71_poker.bas L 127 5f3e1f1291f6
 bcg/71_poker.bas L 128 8fc38f7d3d2b
 bcg/71_poker.bas L 129 b1cd06794733
 bcg/71_poker.bas L 130 e043e2b7c973
-bcg/71_poker.bas L 131 d1662d3d9a02
+bcg/71_poker.bas L 131 118b889ad78c
 bcg/71_poker.bas L 132 fe75ab288dc3
 bcg/71_poker.bas L 133 b1a1b4fd2aad
 bcg/71_poker.bas L 134 23f5139a28b5
@@ -16262,7 +16262,7 @@ bcg/71_poker.bas L 138 76f06d604862
 bcg/71_poker.bas L 139 864ab02d2a00
 bcg/71_poker.bas L 140 4bc73e249d0e
 bcg/71_poker.bas L 141 125e58844272
-bcg/71_poker.bas L 142 2875eb218816
+bcg/71_poker.bas L 142 b8b5fdce366d
 bcg/71_poker.bas L 143 e2ad93fd9bd3
 bcg/71_poker.bas L 144 8dbad5eef702
 bcg/71_poker.bas L 145 7becedb44e9a
@@ -16289,13 +16289,13 @@ bcg/71_poker.bas L 165 2d49d8a65e13
 bcg/71_poker.bas L 166 f4bc5921fbf4
 bcg/71_poker.bas L 167 9255fea1e032
 bcg/71_poker.bas L 168 40b3da6824e5
-bcg/71_poker.bas L 169 4be7450c75c5
-bcg/71_poker.bas L 170 f3c2ddd8429d
+bcg/71_poker.bas L 169 d6f4c419be36
+bcg/71_poker.bas L 170 ea533cf89f6d
 bcg/71_poker.bas L 171 f9cff18fd596
 bcg/71_poker.bas L 172 8687dd6511fe
 bcg/71_poker.bas L 173 0de7a78e2e27
-bcg/71_poker.bas L 174 039d09134941
-bcg/71_poker.bas L 175 a1c89d815a0e
+bcg/71_poker.bas L 174 7157e62f345d
+bcg/71_poker.bas L 175 6364c5ee0806
 bcg/71_poker.bas L 176 3e769d96f0b0
 bcg/71_poker.bas L 177 e0e9119c5221
 bcg/71_poker.bas L 178 55fad7dffb57
@@ -16320,7 +16320,7 @@ bcg/71_poker.bas L 196 c204a9f98ef6
 bcg/71_poker.bas L 197 b05b6fc9d4ad
 bcg/71_poker.bas L 198 d0e845011c73
 bcg/71_poker.bas L 199 8d0dfabb5629
-bcg/71_poker.bas L 200 41843bb00bcd
+bcg/71_poker.bas L 200 5550f6f65a8b
 bcg/71_poker.bas L 201 3ab642ae78b9
 bcg/71_poker.bas L 202 625c2addae11
 bcg/71_poker.bas L 203 ee98e65c9473
@@ -16344,7 +16344,7 @@ bcg/71_poker.bas L 220 85299c50296f
 bcg/71_poker.bas L 221 0485c4a78dc9
 bcg/71_poker.bas L 222 6926fe488ae6
 bcg/71_poker.bas L 223 ff2230a7830a
-bcg/71_poker.bas L 224 19c44d291d69
+bcg/71_poker.bas L 224 1fc68aaa1268
 bcg/71_poker.bas L 225 787c3ee71760
 bcg/71_poker.bas L 226 e6cc7090b34f
 bcg/71_poker.bas L 227 c633da20056b
@@ -16398,7 +16398,7 @@ bcg/71_poker.bas L 274 76b77f844885
 bcg/71_poker.bas L 275 f732c0aa95e9
 bcg/71_poker.bas L 276 4c820bf0cf36
 bcg/71_poker.bas L 277 1ccfae695a58
-bcg/71_poker.bas L 278 fdfb3f7e4cf6
+bcg/71_poker.bas L 278 3a5b59e0f9f7
 bcg/71_poker.bas L 279 f57c7f7d0c1f
 bcg/71_poker.bas L 280 59a07dc2c11d
 bcg/71_poker.bas L 281 89d1467fe142
@@ -16468,7 +16468,7 @@ bcg/71_poker.bas L 344 3a5293c4c641
 bcg/71_poker.bas L 345 4dd18ed48620
 bcg/71_poker.bas L 346 eb6a215693cd
 bcg/71_poker.bas L 347 086fbbc39736
-bcg/71_poker.bas L 348 0c4dc7972450
+bcg/71_poker.bas L 348 da2dacfe3cd4
 bcg/71_poker.bas L 349 2ba052030169
 bcg/71_poker.bas L 350 5bbfe15690d9
 bcg/71_poker.bas L 351 f65d6ce9be29
@@ -16500,7 +16500,7 @@ bcg/71_poker.bas L 376 b0315b0ecbe6
 bcg/71_poker.bas L 377 6756cb9b5151
 bcg/71_poker.bas L 378 79cc9562c94c
 bcg/71_poker.bas L 379 80f38447df5f
-bcg/71_poker.bas L 380 a5546efb9c2c
+bcg/71_poker.bas L 380 cd225729f8b5
 bcg/71_poker.bas L 381 795e33cf4ce9
 bcg/71_poker.bas L 382 aa7bab6c7352
 bcg/71_poker.bas L 383 b730d888ab70
@@ -16514,7 +16514,7 @@ bcg/71_poker.bas L 390 157846793a20
 bcg/71_poker.bas L 391 1e6c13742db8
 bcg/71_poker.bas L 392 26f011c839d7
 bcg/71_poker.bas L 393 cb41272508c0
-bcg/71_poker.bas L 394 4cf15943023c
+bcg/71_poker.bas L 394 6f51b19d11d3
 bcg/71_poker.bas L 395 f53bc1d5aad7
 bcg/71_poker.bas L 396 fe01f02e9ce2
 bcg/71_poker.bas L 397 b637da4b0e36
@@ -16526,7 +16526,7 @@ bcg/71_poker.bas L 402 c5703c849a25
 bcg/71_poker.bas L 403 b665d307388c
 bcg/71_poker.bas L 404 798be85a4252
 bcg/71_poker.bas L 405 766c70bb2a84
-bcg/71_poker.bas L 406 fa2726b3985e
+bcg/71_poker.bas L 406 eef9ae41abcf
 bcg/71_poker.bas L 407 52cea96508b5
 bcg/71_poker.bas L 408 64bf5c4fea32
 bcg/71_poker.bas L 409 08ca4bea59d4
@@ -17948,28 +17948,28 @@ bcg/77_salvo.bas L 23 e62098dbad88
 bcg/77_salvo.bas L 24 7f837809c951
 bcg/77_salvo.bas L 25 ec2c79c3f629
 bcg/77_salvo.bas L 26 1477cee09422
-bcg/77_salvo.bas L 27 ec14ca223fc9
-bcg/77_salvo.bas L 28 0211fdde5e38
+bcg/77_salvo.bas L 27 1ca9cf50cf38
+bcg/77_salvo.bas L 28 d2a385bf9ac2
 bcg/77_salvo.bas L 29 4a703e8d5429
-bcg/77_salvo.bas L 30 9c45611bcc93
-bcg/77_salvo.bas L 31 c7b46cb79046
-bcg/77_salvo.bas L 32 4f7e4b43f098
-bcg/77_salvo.bas L 33 03495fa79047
+bcg/77_salvo.bas L 30 11ef945b7d81
+bcg/77_salvo.bas L 31 388cff90a253
+bcg/77_salvo.bas L 32 4928842b1534
+bcg/77_salvo.bas L 33 376d11cb9416
 bcg/77_salvo.bas L 34 7cc0d58dca76
 bcg/77_salvo.bas L 35 1c312772b1e7
-bcg/77_salvo.bas L 36 9a770fa6c641
-bcg/77_salvo.bas L 37 45827973d222
-bcg/77_salvo.bas L 38 4001ee42c802
+bcg/77_salvo.bas L 36 b782db87cdfd
+bcg/77_salvo.bas L 37 277075a1708e
+bcg/77_salvo.bas L 38 210258825277
 bcg/77_salvo.bas L 39 5968d57606b6
-bcg/77_salvo.bas L 40 f142a0dd9b14
-bcg/77_salvo.bas L 41 cf187f45bef4
-bcg/77_salvo.bas L 42 aedb29bf171a
+bcg/77_salvo.bas L 40 f9e665ba02ec
+bcg/77_salvo.bas L 41 55bf54fb50d1
+bcg/77_salvo.bas L 42 1eff94eb7ccf
 bcg/77_salvo.bas L 43 6a8724ee9a53
 bcg/77_salvo.bas L 44 4d2dae962715
 bcg/77_salvo.bas L 45 dcd290ef75c2
 bcg/77_salvo.bas L 46 885a858e62e1
 bcg/77_salvo.bas L 47 97139e739097
-bcg/77_salvo.bas L 48 e14f011ca834
+bcg/77_salvo.bas L 48 862aa4869d42
 bcg/77_salvo.bas L 49 569a2af097de
 bcg/77_salvo.bas L 50 822437fa8787
 bcg/77_salvo.bas L 51 3d06638ba4bc
@@ -20178,10 +20178,10 @@ bcg/84_superstartrek.bas L 31 5c549dea071e
 bcg/84_superstartrek.bas L 32 0b9b0ca19de3
 bcg/84_superstartrek.bas L 33 ab3da73cfdbc
 bcg/84_superstartrek.bas L 34 07d2ab8332f6
-bcg/84_superstartrek.bas L 35 aa92c119f218
-bcg/84_superstartrek.bas L 36 19b49750243f
+bcg/84_superstartrek.bas L 35 0c5e58b8a320
+bcg/84_superstartrek.bas L 36 0af39d5ec713
 bcg/84_superstartrek.bas L 37 4f277f791316
-bcg/84_superstartrek.bas L 38 714aec236627
+bcg/84_superstartrek.bas L 38 4eccea84fa59
 bcg/84_superstartrek.bas L 39 70bb37df9d5f
 bcg/84_superstartrek.bas L 40 d249b0febb64
 bcg/84_superstartrek.bas L 41 5072f7cbd3ab
@@ -20194,10 +20194,10 @@ bcg/84_superstartrek.bas L 47 7c15c7e1ba29
 bcg/84_superstartrek.bas L 48 5e846f8416a5
 bcg/84_superstartrek.bas L 49 4af786009c46
 bcg/84_superstartrek.bas L 50 972ac04caaf8
-bcg/84_superstartrek.bas L 51 0742700704aa
+bcg/84_superstartrek.bas L 51 190bf4b160af
 bcg/84_superstartrek.bas L 52 6aa757d1f9d8
 bcg/84_superstartrek.bas L 53 93604e644cbf
-bcg/84_superstartrek.bas L 54 bda91702ce28
+bcg/84_superstartrek.bas L 54 1760fc2d6616
 bcg/84_superstartrek.bas L 55 964a10392871
 bcg/84_superstartrek.bas L 56 51d863907c6b
 bcg/84_superstartrek.bas L 57 5128e6b3db03
@@ -20275,7 +20275,7 @@ bcg/84_superstartrek.bas L 128 c66ab8602681
 bcg/84_superstartrek.bas L 129 2a3ab8996f35
 bcg/84_superstartrek.bas L 130 da3bb2a120f1
 bcg/84_superstartrek.bas L 131 43d5af937fe4
-bcg/84_superstartrek.bas L 132 78b44ffbd9b4
+bcg/84_superstartrek.bas L 132 316aee1c1e5b
 bcg/84_superstartrek.bas L 133 98a3fc4c62d2
 bcg/84_superstartrek.bas L 134 af05d5ae7bb7
 bcg/84_superstartrek.bas L 135 cd4590a9088e
@@ -20337,7 +20337,7 @@ bcg/84_superstartrek.bas L 190 92aecf28db90
 bcg/84_superstartrek.bas L 191 9ea62b45464f
 bcg/84_superstartrek.bas L 192 db6a83886f31
 bcg/84_superstartrek.bas L 193 42d445f0ab91
-bcg/84_superstartrek.bas L 194 3ba50c233ebe
+bcg/84_superstartrek.bas L 194 2395074a3139
 bcg/84_superstartrek.bas L 195 c2595a06df9c
 bcg/84_superstartrek.bas L 196 8039699dfb65
 bcg/84_superstartrek.bas L 197 abce1da4ba71
@@ -20406,12 +20406,12 @@ bcg/84_superstartrek.bas L 259 76697ed49f65
 bcg/84_superstartrek.bas L 260 e63bc3463d9f
 bcg/84_superstartrek.bas L 261 36f05af267c3
 bcg/84_superstartrek.bas L 262 d3c19b96d677
-bcg/84_superstartrek.bas L 263 de00b5f98ff8
+bcg/84_superstartrek.bas L 263 2e9cb1e1357f
 bcg/84_superstartrek.bas L 264 68ad00ca39d1
 bcg/84_superstartrek.bas L 265 de0d39cae934
 bcg/84_superstartrek.bas L 266 eb028964665e
 bcg/84_superstartrek.bas L 267 2c5aa3530f5c
-bcg/84_superstartrek.bas L 268 2b287e54d76f
+bcg/84_superstartrek.bas L 268 41e2b7fdf576
 bcg/84_superstartrek.bas L 269 96a316cae4c8
 bcg/84_superstartrek.bas L 270 0f06bfe29744
 bcg/84_superstartrek.bas L 271 3c39bd6e2455
@@ -20519,7 +20519,7 @@ bcg/84_superstartrek.bas L 372 68e9afef4f1b
 bcg/84_superstartrek.bas L 373 d46fa931d649
 bcg/84_superstartrek.bas L 374 3c4874c19cfb
 bcg/84_superstartrek.bas L 375 530afe942425
-bcg/84_superstartrek.bas L 376 5efd0b1fa3a3
+bcg/84_superstartrek.bas L 376 13d5e5a440eb
 bcg/84_superstartrek.bas L 377 0e78af7e1879
 bcg/84_superstartrek.bas L 378 fa8cd76cba75
 bcg/84_superstartrek.bas L 379 5054d7914d54
@@ -21050,13 +21050,13 @@ bcg/87_3dplot.bas 16 8ee8b403a502
 bcg/87_3dplot.bas L 0 80d7e41331fe
 bcg/87_3dplot.bas L 1 530736506c5a
 bcg/87_3dplot.bas L 2 2cb1387f68e7
-bcg/87_3dplot.bas L 3 b6cf5ac79e22
+bcg/87_3dplot.bas L 3 1d173d338f02
 bcg/87_3dplot.bas L 4 fa55ecdc26ac
 bcg/87_3dplot.bas L 5 4b4423e7ed40
 bcg/87_3dplot.bas L 6 318575af2f83
 bcg/87_3dplot.bas L 7 d954ec5b364b
 bcg/87_3dplot.bas L 8 6e58a86af3ed
-bcg/87_3dplot.bas L 9 cb623ef16962
+bcg/87_3dplot.bas L 9 8b11d830485f
 bcg/87_3dplot.bas L 10 edb13ddc6f39
 bcg/87_3dplot.bas L 11 2f9870bab05a
 bcg/87_3dplot.bas L 12 6a96035d2bc1
@@ -21707,7 +21707,7 @@ bcg/89_tictactoe1.bas L 8 be96916710e5
 bcg/89_tictactoe1.bas L 9 684dbda3cca6
 bcg/89_tictactoe1.bas L 10 d720344fe9c8
 bcg/89_tictactoe1.bas L 11 5884d0ccbe2f
-bcg/89_tictactoe1.bas L 12 186fcbff82fd
+bcg/89_tictactoe1.bas L 12 0abc11e99373
 bcg/89_tictactoe1.bas L 13 9898eb49a9cb
 bcg/89_tictactoe1.bas L 14 bf3aff9b9488
 bcg/89_tictactoe1.bas L 15 c8420c3f24fc
@@ -21716,39 +21716,39 @@ bcg/89_tictactoe1.bas L 17 5744eb86af0d
 bcg/89_tictactoe1.bas L 18 085d4dabbb03
 bcg/89_tictactoe1.bas L 19 414733515b36
 bcg/89_tictactoe1.bas L 20 d7ebf6c62ac8
-bcg/89_tictactoe1.bas L 21 e9a7d0dd5cd8
+bcg/89_tictactoe1.bas L 21 091c48666528
 bcg/89_tictactoe1.bas L 22 232ae3f46fb9
 bcg/89_tictactoe1.bas L 23 b2d9fc80d0d4
 bcg/89_tictactoe1.bas L 24 04c424f6444b
-bcg/89_tictactoe1.bas L 25 4225257119a7
-bcg/89_tictactoe1.bas L 26 ea0195cf621a
+bcg/89_tictactoe1.bas L 25 3ad4b892d788
+bcg/89_tictactoe1.bas L 26 159703e4489b
 bcg/89_tictactoe1.bas L 27 d38360c5dc71
 bcg/89_tictactoe1.bas L 28 55064ebaa864
 bcg/89_tictactoe1.bas L 29 e19942fe1cd5
-bcg/89_tictactoe1.bas L 30 4c989df87abb
+bcg/89_tictactoe1.bas L 30 f3ed2af2bc58
 bcg/89_tictactoe1.bas L 31 71c8d8e97c37
 bcg/89_tictactoe1.bas L 32 4235ca43ed89
 bcg/89_tictactoe1.bas L 33 605045e25c86
-bcg/89_tictactoe1.bas L 34 a1869f8fc239
-bcg/89_tictactoe1.bas L 35 0db016d209de
+bcg/89_tictactoe1.bas L 34 e04b9c6a6103
+bcg/89_tictactoe1.bas L 35 0f06a7026279
 bcg/89_tictactoe1.bas L 36 cef1f885f44f
 bcg/89_tictactoe1.bas L 37 f6b44d814450
 bcg/89_tictactoe1.bas L 38 369fafa0aebc
 bcg/89_tictactoe1.bas L 39 995373778402
-bcg/89_tictactoe1.bas L 40 f725f345fb4f
+bcg/89_tictactoe1.bas L 40 4d8f800bfa0b
 bcg/89_tictactoe1.bas L 41 a77f668bff65
 bcg/89_tictactoe1.bas L 42 dbcc79cd4594
 bcg/89_tictactoe1.bas L 43 032964e01082
-bcg/89_tictactoe1.bas L 44 4dbc9b85aae0
+bcg/89_tictactoe1.bas L 44 4e7182c11755
 bcg/89_tictactoe1.bas L 45 0e3ccc2b0cdb
 bcg/89_tictactoe1.bas L 46 91cf899063bd
 bcg/89_tictactoe1.bas L 47 48e4ab9c67db
-bcg/89_tictactoe1.bas L 48 ffb5819a13f8
-bcg/89_tictactoe1.bas L 49 9cdc4df9c2ea
+bcg/89_tictactoe1.bas L 48 b84286beffdf
+bcg/89_tictactoe1.bas L 49 5c3539ee344c
 bcg/89_tictactoe1.bas L 50 e960f468c771
 bcg/89_tictactoe1.bas L 51 493ef9068125
 bcg/89_tictactoe1.bas L 52 66a186091b46
-bcg/89_tictactoe1.bas L 53 8d1cb589f5ef
+bcg/89_tictactoe1.bas L 53 bf72d2e5f450
 bcg/89_tictactoe1.bas L 54 b514854b78e2
 bcg/89_tictactoe1.bas L 55 7ead317a2a2d
 bcg/89_tictactoe1.bas L 56 9165f6698fc4
@@ -22812,9 +22812,9 @@ bcg/95_weekday.bas L 6 82b573310256
 bcg/95_weekday.bas L 7 b4e8c534c5f9
 bcg/95_weekday.bas L 8 242664758443
 bcg/95_weekday.bas L 9 94a69669bf15
-bcg/95_weekday.bas L 10 54849b4064b5
+bcg/95_weekday.bas L 10 e14fa59845a5
 bcg/95_weekday.bas L 11 e814a87fd42e
-bcg/95_weekday.bas L 12 3666d9f5989a
+bcg/95_weekday.bas L 12 df59277fc274
 bcg/95_weekday.bas L 13 0adc5dc0ffa7
 bcg/95_weekday.bas L 14 c0952be9cc03
 bcg/95_weekday.bas L 15 feb546bda899
@@ -22826,21 +22826,21 @@ bcg/95_weekday.bas L 20 cf36a83836e6
 bcg/95_weekday.bas L 21 ee52876e13ed
 bcg/95_weekday.bas L 22 30d75a4ad7c1
 bcg/95_weekday.bas L 23 7a007958ae6c
-bcg/95_weekday.bas L 24 eca31eab9298
+bcg/95_weekday.bas L 24 90f7c3f4fecd
 bcg/95_weekday.bas L 25 392d3b3998da
 bcg/95_weekday.bas L 26 f3c45932c7d5
 bcg/95_weekday.bas L 27 a9fe3ad17ed2
-bcg/95_weekday.bas L 28 63ba6089de49
+bcg/95_weekday.bas L 28 273192d8654b
 bcg/95_weekday.bas L 29 d8acf0c86ac9
 bcg/95_weekday.bas L 30 4c0a8cac8cf7
-bcg/95_weekday.bas L 31 a74c6d40bbb5
+bcg/95_weekday.bas L 31 877fcfa9d39d
 bcg/95_weekday.bas L 32 46df4693ee4e
 bcg/95_weekday.bas L 33 9984318e343e
 bcg/95_weekday.bas L 34 48f4cdd92ce4
 bcg/95_weekday.bas L 35 98149197cae5
 bcg/95_weekday.bas L 36 9d702f4d0354
 bcg/95_weekday.bas L 37 c437fde34429
-bcg/95_weekday.bas L 38 f45fe99e933d
+bcg/95_weekday.bas L 38 2c3244dbe1b7
 bcg/95_weekday.bas L 39 63482a345c03
 bcg/95_weekday.bas L 40 8d3527fae88e
 bcg/95_weekday.bas L 41 62bc430c8a45
@@ -23663,15 +23663,15 @@ qb/byref2.bas L 4 eb7e6311e31b
 qb/byref2.bas L 5 1c5146eaa5c1
 qb/byref2.bas L 6 697366299e07
 qb/byref2.bas L 7 b91cf60aec88
-qb/byref2.bas L 8 e99020e2e643
-qb/byref2.bas L 9 3e3ced56cc6e
+qb/byref2.bas L 8 8e1f21cd3b3e
+qb/byref2.bas L 9 397e0d1b25a1
 qb/byref2.bas L 10 a21bbcb8ef9a
 qb/byref2.bas L 11 1a8ca2a0d0c4
-qb/byref2.bas L 12 d34acd2e837c
-qb/byref2.bas L 13 3d1e703b66d3
+qb/byref2.bas L 12 0f48a983ee8c
+qb/byref2.bas L 13 4cb8fd4c3279
 qb/byref2.bas L 14 8aab2e0345c5
-qb/byref2.bas L 15 84ad23593b75
-qb/byref2.bas L 16 86631034a996
+qb/byref2.bas L 15 84caa3906fa1
+qb/byref2.bas L 16 0f030217def8
 qb/chain.bas 0 fb96549631c8
 qb/chain.bas 1 fb96549631c8
 qb/chain.bas 2 fb96549631c8
@@ -23987,19 +23987,19 @@ qb/crc.bas 15 647994ba53e8
 qb/crc.bas L 0 89229851ab92
 qb/crc.bas L 1 14eb78bd50b4
 qb/crc.bas L 2 5f27bb303eca
-qb/crc.bas L 3 50241515d2a5
+qb/crc.bas L 3 b9ce546353df
 qb/crc.bas L 4 762fa373ddeb
 qb/crc.bas L 5 171b342cb0fd
-qb/crc.bas L 6 054f2d46c0cc
-qb/crc.bas L 7 878f1141cb62
-qb/crc.bas L 8 b78d4516587b
-qb/crc.bas L 9 582dbec5a206
-qb/crc.bas L 10 997a4ca34ba1
-qb/crc.bas L 11 993c19a34339
-qb/crc.bas L 12 6a75d4c8ea82
-qb/crc.bas L 13 40060b28f70d
-qb/crc.bas L 14 535cbc2bba29
-qb/crc.bas L 15 879c2dd66626
+qb/crc.bas L 6 ff9d287bd836
+qb/crc.bas L 7 31668dccef88
+qb/crc.bas L 8 955451ffab6e
+qb/crc.bas L 9 3bb8277a6ce9
+qb/crc.bas L 10 3797e586c7ae
+qb/crc.bas L 11 6a708999aaa7
+qb/crc.bas L 12 8890cc17a6be
+qb/crc.bas L 13 e48ffa5d9257
+qb/crc.bas L 14 605116f21d14
+qb/crc.bas L 15 325452fba306
 qb/data_after_checked.bas 0 fb96549631c8
 qb/data_after_checked.bas 1 fb96549631c8
 qb/data_after_checked.bas 2 fb96549631c8
@@ -25015,21 +25015,21 @@ qb/held_element.bas L 17 b32084ba3908
 qb/held_element.bas L 18 7f551e1d80e5
 qb/held_element.bas L 19 5bc970d10ce2
 qb/held_element.bas L 20 85aba72f48c2
-qb/held_element.bas L 21 16901070ddda
+qb/held_element.bas L 21 180815c59acb
 qb/held_element.bas L 22 0197d62f7935
 qb/held_element.bas L 23 ed81d76e26d3
 qb/held_element.bas L 24 f8659ffa8d49
-qb/held_element.bas L 25 6b087a7b16d7
+qb/held_element.bas L 25 0462b245ed04
 qb/held_element.bas L 26 a60964147aed
 qb/held_element.bas L 27 05cb0f71773c
-qb/held_element.bas L 28 29e2aa340b12
+qb/held_element.bas L 28 8b3f74a14b43
 qb/held_element.bas L 29 92628609de44
 qb/held_element.bas L 30 d8f90451fb3c
 qb/held_element.bas L 31 450e80566813
 qb/held_element.bas L 32 5339b01f2633
 qb/held_element.bas L 33 68b3002513ce
 qb/held_element.bas L 34 07497e7e7eb0
-qb/held_element.bas L 35 6400bf9bf456
+qb/held_element.bas L 35 d2e700043ef3
 qb/held_element.bas L 36 bf7d2641f68f
 qb/held_element.bas L 37 be514832d12e
 qb/held_element.bas L 38 8e12b34efdda
@@ -25045,11 +25045,11 @@ qb/held_element.bas L 47 496d1586e95b
 qb/held_element.bas L 48 f4daf06259a6
 qb/held_element.bas L 49 db2adf5de5e3
 qb/held_element.bas L 50 6b2f8ce27b32
-qb/held_element.bas L 51 5dba8180b5eb
-qb/held_element.bas L 52 c3b6b37479c2
-qb/held_element.bas L 53 5b7fed52154b
-qb/held_element.bas L 54 236bf20cfb96
-qb/held_element.bas L 55 b4443213bf01
+qb/held_element.bas L 51 cafa4b32316f
+qb/held_element.bas L 52 41f186278ba8
+qb/held_element.bas L 53 1c8435f37885
+qb/held_element.bas L 54 3497b25f934b
+qb/held_element.bas L 55 31b95958e5a7
 qb/held_event.bas 0 fb96549631c8
 qb/held_event.bas 1 fb96549631c8
 qb/held_event.bas 2 fb96549631c8
@@ -25147,7 +25147,7 @@ qb/held_field_cell.bas L 10 7256f468a26a
 qb/held_field_cell.bas L 11 c329a5d2ab46
 qb/held_field_cell.bas L 12 7e13ca15da79
 qb/held_field_cell.bas L 13 662030c61929
-qb/held_field_cell.bas L 14 30416d2aa504
+qb/held_field_cell.bas L 14 d4d1c73161da
 qb/held_field_cell.bas L 15 b2cac2ccd5f0
 qb/held_field_cell.bas L 16 0f9fe4f83ae5
 qb/held_field_cell.bas L 17 76b31eef9f4e
@@ -25156,14 +25156,14 @@ qb/held_field_cell.bas L 19 9a567b2f1af3
 qb/held_field_cell.bas L 20 aaf1ab6de957
 qb/held_field_cell.bas L 21 5c25b87fa044
 qb/held_field_cell.bas L 22 e9e5a03b55ca
-qb/held_field_cell.bas L 23 314d3efbf60e
+qb/held_field_cell.bas L 23 304c81711af0
 qb/held_field_cell.bas L 24 bf865398fb8e
 qb/held_field_cell.bas L 25 a5c80e19e5c6
-qb/held_field_cell.bas L 26 a93298f46ad2
-qb/held_field_cell.bas L 27 79d4adfc85ab
-qb/held_field_cell.bas L 28 49a2e23a9a86
-qb/held_field_cell.bas L 29 2824b34fc46d
-qb/held_field_cell.bas L 30 d2a1ef891c72
+qb/held_field_cell.bas L 26 d0bc2b5c01bf
+qb/held_field_cell.bas L 27 6f24f83ccb7b
+qb/held_field_cell.bas L 28 3102107b30a5
+qb/held_field_cell.bas L 29 d98c0138f15f
+qb/held_field_cell.bas L 30 0f030217def8
 qb/hex_oct_negative.bas 0 fb96549631c8
 qb/hex_oct_negative.bas 1 8ba905aa1573
 qb/hex_oct_negative.bas 2 1920e723089d
@@ -25578,81 +25578,81 @@ qb/idioms.bas L 30 24c0a53efad9
 qb/idioms.bas L 31 a6529532ce16
 qb/idioms.bas L 32 176bc9e7f758
 qb/idioms.bas L 33 83c1a522d9f0
-qb/idioms.bas L 34 624575f1b8cc
+qb/idioms.bas L 34 1c54d61cc84c
 qb/idioms.bas L 35 cbe146bb7292
-qb/idioms.bas L 36 66d66ab6b70b
+qb/idioms.bas L 36 7bf4ef1a1265
 qb/idioms.bas L 37 69155ac60681
-qb/idioms.bas L 38 c0db4b16861e
+qb/idioms.bas L 38 5f77c3712264
 qb/idioms.bas L 39 e539ef9e61cc
 qb/idioms.bas L 40 b041b6ac04a1
-qb/idioms.bas L 41 c3c60cf29a08
+qb/idioms.bas L 41 09ffbff72aed
 qb/idioms.bas L 42 665bcc064ac4
 qb/idioms.bas L 43 64a341b0d35c
-qb/idioms.bas L 44 c0366b432ca0
+qb/idioms.bas L 44 70635c1358c9
 qb/idioms.bas L 45 4507a6ce6a5d
 qb/idioms.bas L 46 7ecb760d13c5
-qb/idioms.bas L 47 cd245cd6aee9
+qb/idioms.bas L 47 d766f250b803
 qb/idioms.bas L 48 85b4aeb88b4f
 qb/idioms.bas L 49 2e8d2a10b924
-qb/idioms.bas L 50 072d0deccaad
+qb/idioms.bas L 50 4cb64fc40ce2
 qb/idioms.bas L 51 aaac48fb8b26
 qb/idioms.bas L 52 9a0a457bcef7
-qb/idioms.bas L 53 b08959cf5e34
+qb/idioms.bas L 53 13a94cd4f59f
 qb/idioms.bas L 54 8bcdda2d3807
 qb/idioms.bas L 55 85d12d8c3472
-qb/idioms.bas L 56 0f57cc94cbbc
+qb/idioms.bas L 56 1ea6024f7feb
 qb/idioms.bas L 57 7a2e80a2e7d1
 qb/idioms.bas L 58 ae7ecb6f4166
-qb/idioms.bas L 59 06651458b0ed
+qb/idioms.bas L 59 7feeb70ca0ba
 qb/idioms.bas L 60 db2dc6242678
 qb/idioms.bas L 61 a91ed50d8287
-qb/idioms.bas L 62 49c1c1846c60
+qb/idioms.bas L 62 ecd26507bf55
 qb/idioms.bas L 63 67f956bd3485
 qb/idioms.bas L 64 be828c36a4aa
-qb/idioms.bas L 65 e8ff2d332cf3
+qb/idioms.bas L 65 05841bd788e3
 qb/idioms.bas L 66 ca345bbeaf9a
-qb/idioms.bas L 67 ccee19e0c158
+qb/idioms.bas L 67 38d7178f7a12
 qb/idioms.bas L 68 2804cb81ceaf
-qb/idioms.bas L 69 ee05ad99ebfc
+qb/idioms.bas L 69 0fd664929027
 qb/idioms.bas L 70 9ff4767a49c7
-qb/idioms.bas L 71 17c657a709d2
+qb/idioms.bas L 71 50ec95a66152
 qb/idioms.bas L 72 312ffa9dc0de
-qb/idioms.bas L 73 399e460d9502
+qb/idioms.bas L 73 9841fbe989a3
 qb/idioms.bas L 74 26f59593f40c
 qb/idioms.bas L 75 633b60baaf52
 qb/idioms.bas L 76 6fb0fa46991e
-qb/idioms.bas L 77 a31372e874f1
-qb/idioms.bas L 78 fbcf8d51a247
+qb/idioms.bas L 77 73818f8ecccf
+qb/idioms.bas L 78 171f23e7b76d
 qb/idioms.bas L 79 dec6ec335500
 qb/idioms.bas L 80 614202a79aed
 qb/idioms.bas L 81 43f806859028
 qb/idioms.bas L 82 24d5d62b00f1
 qb/idioms.bas L 83 18df3ac731b4
 qb/idioms.bas L 84 eeb06ca0703d
-qb/idioms.bas L 85 a300949a92fb
-qb/idioms.bas L 86 8dbbf851ff2d
-qb/idioms.bas L 87 6d8b5d4681ea
-qb/idioms.bas L 88 e9ad171b049f
+qb/idioms.bas L 85 2b1335193a8e
+qb/idioms.bas L 86 fd07b60b7779
+qb/idioms.bas L 87 683aa5883dab
+qb/idioms.bas L 88 9e0b7afb6af9
 qb/idioms.bas L 89 94125da1f9cf
-qb/idioms.bas L 90 b4efd6084d31
-qb/idioms.bas L 91 d345403c2ff6
-qb/idioms.bas L 92 9385a85d01c0
-qb/idioms.bas L 93 d9e1af19a382
+qb/idioms.bas L 90 70118af0368b
+qb/idioms.bas L 91 e4dac72f664c
+qb/idioms.bas L 92 ce38aa7e4ffa
+qb/idioms.bas L 93 ebacb00a9f2e
 qb/idioms.bas L 94 d08c5410f360
-qb/idioms.bas L 95 342b8ae75624
-qb/idioms.bas L 96 1f081868985d
-qb/idioms.bas L 97 0b0a717d15c7
-qb/idioms.bas L 98 3adeba5a5f8e
+qb/idioms.bas L 95 2516de0d4a67
+qb/idioms.bas L 96 78437de6dab2
+qb/idioms.bas L 97 d89801dd2eca
+qb/idioms.bas L 98 e26ef4cb5c68
 qb/idioms.bas L 99 66796cd1a808
-qb/idioms.bas L 100 cc1e4a2f551b
-qb/idioms.bas L 101 2e169dbdf712
-qb/idioms.bas L 102 7687e19cce8b
-qb/idioms.bas L 103 f280574d5f33
+qb/idioms.bas L 100 6891ebafcbf6
+qb/idioms.bas L 101 2538286db760
+qb/idioms.bas L 102 14d8a734a645
+qb/idioms.bas L 103 74ee433f7589
 qb/idioms.bas L 104 991fbdae7edf
-qb/idioms.bas L 105 eaf71e60754c
-qb/idioms.bas L 106 026e07c5e2fc
-qb/idioms.bas L 107 b747bd19d3e5
-qb/idioms.bas L 108 c80b2977aa08
+qb/idioms.bas L 105 f480966ccc14
+qb/idioms.bas L 106 bb33fad437c2
+qb/idioms.bas L 107 9c50992bf12f
+qb/idioms.bas L 108 810521d13b98
 qb/idioms.bas L 109 62ac241ebf91
 qb/idioms.bas L 110 609d5db12359
 qb/idioms.bas L 111 85834cfa4198
@@ -25777,13 +25777,13 @@ qb/intrinsics_errors_pds71.bas L 9 da9420e3ceb0
 qb/intrinsics_errors_pds71.bas L 10 79a96df80dab
 qb/intrinsics_errors_pds71.bas L 11 055528d76fd9
 qb/intrinsics_errors_pds71.bas L 12 204682c8b4ae
-qb/intrinsics_errors_pds71.bas L 13 6426279f9b06
+qb/intrinsics_errors_pds71.bas L 13 8d4f478955a2
 qb/intrinsics_errors_pds71.bas L 14 d2f78294c273
 qb/intrinsics_errors_pds71.bas L 15 d39066a4409a
-qb/intrinsics_errors_pds71.bas L 16 c0f53ba9906a
+qb/intrinsics_errors_pds71.bas L 16 2973c43c4c90
 qb/intrinsics_errors_pds71.bas L 17 142901503e5d
 qb/intrinsics_errors_pds71.bas L 18 3e47d42ef390
-qb/intrinsics_errors_pds71.bas L 19 8b526413db90
+qb/intrinsics_errors_pds71.bas L 19 c8c439efd09e
 qb/intrinsics_errors_pds71.bas L 20 8b78ef22cbbf
 qb/intrinsics_errors_pds71.bas L 21 b912256653df
 qb/intrinsics_errors_pds71.bas L 22 c76dd446571d
@@ -25802,8 +25802,8 @@ qb/intrinsics_errors_pds71.bas L 34 d68c40927500
 qb/intrinsics_errors_pds71.bas L 35 a9cae32b19b9
 qb/intrinsics_errors_pds71.bas L 36 b13155fab5dd
 qb/intrinsics_errors_pds71.bas L 37 9131b82dbc9c
-qb/intrinsics_errors_pds71.bas L 38 8c26ebed8ce7
-qb/intrinsics_errors_pds71.bas L 39 5748a2c5e1d6
+qb/intrinsics_errors_pds71.bas L 38 0c25c5a9e64b
+qb/intrinsics_errors_pds71.bas L 39 325452fba306
 qb/intrinsics_errors_qb45.bas 0 fb96549631c8
 qb/intrinsics_errors_qb45.bas 1 fb96549631c8
 qb/intrinsics_errors_qb45.bas 2 fb96549631c8
@@ -25857,13 +25857,13 @@ qb/intrinsics_errors_qb45.bas L 9 a5a5233136ed
 qb/intrinsics_errors_qb45.bas L 10 75e19504cfa0
 qb/intrinsics_errors_qb45.bas L 11 a791968aecff
 qb/intrinsics_errors_qb45.bas L 12 ab1708202d97
-qb/intrinsics_errors_qb45.bas L 13 b02d3c9ac4d8
+qb/intrinsics_errors_qb45.bas L 13 a01ee85a7b95
 qb/intrinsics_errors_qb45.bas L 14 a7fa232a3ad6
 qb/intrinsics_errors_qb45.bas L 15 b2722f96b806
-qb/intrinsics_errors_qb45.bas L 16 961833830d51
+qb/intrinsics_errors_qb45.bas L 16 02ddf2ede1f0
 qb/intrinsics_errors_qb45.bas L 17 1261f72689a0
 qb/intrinsics_errors_qb45.bas L 18 b0290173985a
-qb/intrinsics_errors_qb45.bas L 19 0ae61a147254
+qb/intrinsics_errors_qb45.bas L 19 dfdd8f11dfc6
 qb/intrinsics_errors_qb45.bas L 20 5cecf427bd60
 qb/intrinsics_errors_qb45.bas L 21 a806ac68017f
 qb/intrinsics_errors_qb45.bas L 22 185147a35b4c
@@ -25882,8 +25882,8 @@ qb/intrinsics_errors_qb45.bas L 34 ff5e01b23fda
 qb/intrinsics_errors_qb45.bas L 35 00310bdafb8d
 qb/intrinsics_errors_qb45.bas L 36 13fd4038df6d
 qb/intrinsics_errors_qb45.bas L 37 793a0ed71038
-qb/intrinsics_errors_qb45.bas L 38 78bb41b4c2a4
-qb/intrinsics_errors_qb45.bas L 39 5748a2c5e1d6
+qb/intrinsics_errors_qb45.bas L 38 212e2944a00c
+qb/intrinsics_errors_qb45.bas L 39 325452fba306
 qb/intrinsics_errors_vbdos.bas 0 fb96549631c8
 qb/intrinsics_errors_vbdos.bas 1 fb96549631c8
 qb/intrinsics_errors_vbdos.bas 2 fb96549631c8
@@ -25937,13 +25937,13 @@ qb/intrinsics_errors_vbdos.bas L 9 da9420e3ceb0
 qb/intrinsics_errors_vbdos.bas L 10 79a96df80dab
 qb/intrinsics_errors_vbdos.bas L 11 055528d76fd9
 qb/intrinsics_errors_vbdos.bas L 12 204682c8b4ae
-qb/intrinsics_errors_vbdos.bas L 13 6426279f9b06
+qb/intrinsics_errors_vbdos.bas L 13 8d4f478955a2
 qb/intrinsics_errors_vbdos.bas L 14 d2f78294c273
 qb/intrinsics_errors_vbdos.bas L 15 d39066a4409a
-qb/intrinsics_errors_vbdos.bas L 16 c0f53ba9906a
+qb/intrinsics_errors_vbdos.bas L 16 2973c43c4c90
 qb/intrinsics_errors_vbdos.bas L 17 142901503e5d
 qb/intrinsics_errors_vbdos.bas L 18 3e47d42ef390
-qb/intrinsics_errors_vbdos.bas L 19 8b526413db90
+qb/intrinsics_errors_vbdos.bas L 19 c8c439efd09e
 qb/intrinsics_errors_vbdos.bas L 20 8b78ef22cbbf
 qb/intrinsics_errors_vbdos.bas L 21 b912256653df
 qb/intrinsics_errors_vbdos.bas L 22 c76dd446571d
@@ -25962,8 +25962,8 @@ qb/intrinsics_errors_vbdos.bas L 34 d68c40927500
 qb/intrinsics_errors_vbdos.bas L 35 a9cae32b19b9
 qb/intrinsics_errors_vbdos.bas L 36 b13155fab5dd
 qb/intrinsics_errors_vbdos.bas L 37 9131b82dbc9c
-qb/intrinsics_errors_vbdos.bas L 38 8c26ebed8ce7
-qb/intrinsics_errors_vbdos.bas L 39 5748a2c5e1d6
+qb/intrinsics_errors_vbdos.bas L 38 0c25c5a9e64b
+qb/intrinsics_errors_vbdos.bas L 39 325452fba306
 qb/intrinsics_pds71.bas 0 fb96549631c8
 qb/intrinsics_pds71.bas 1 fb96549631c8
 qb/intrinsics_pds71.bas 2 fb96549631c8
@@ -25998,22 +25998,22 @@ qb/intrinsics_pds71.bas L 5 1f229fe354b9
 qb/intrinsics_pds71.bas L 6 f0eb0ac5721d
 qb/intrinsics_pds71.bas L 7 8e3515a484f5
 qb/intrinsics_pds71.bas L 8 2dd83622021b
-qb/intrinsics_pds71.bas L 9 74b0928e67ac
+qb/intrinsics_pds71.bas L 9 cf458ba372b3
 qb/intrinsics_pds71.bas L 10 40f828af0193
-qb/intrinsics_pds71.bas L 11 de20c304049c
+qb/intrinsics_pds71.bas L 11 05c6fc0a4a5f
 qb/intrinsics_pds71.bas L 12 3962bebe64e4
 qb/intrinsics_pds71.bas L 13 6e0d602a3c72
 qb/intrinsics_pds71.bas L 14 3d4c4b395dc9
 qb/intrinsics_pds71.bas L 15 adf02e1a1a7b
-qb/intrinsics_pds71.bas L 16 e14fe4f21df1
-qb/intrinsics_pds71.bas L 17 2984ad73bee4
+qb/intrinsics_pds71.bas L 16 6b2adc05d207
+qb/intrinsics_pds71.bas L 17 9e4df66c0922
 qb/intrinsics_pds71.bas L 18 e1a09a20b211
 qb/intrinsics_pds71.bas L 19 331283b4d195
-qb/intrinsics_pds71.bas L 20 531952a79d11
-qb/intrinsics_pds71.bas L 21 e570456903ab
-qb/intrinsics_pds71.bas L 22 d3de0cb9b286
-qb/intrinsics_pds71.bas L 23 55575d3ef833
-qb/intrinsics_pds71.bas L 24 37e891008afe
+qb/intrinsics_pds71.bas L 20 a547dcdada1d
+qb/intrinsics_pds71.bas L 21 3079e4592a60
+qb/intrinsics_pds71.bas L 22 03bdb3b34fea
+qb/intrinsics_pds71.bas L 23 433df56b8094
+qb/intrinsics_pds71.bas L 24 0f030217def8
 qb/intrinsics_qb45.bas 0 fb96549631c8
 qb/intrinsics_qb45.bas 1 fb96549631c8
 qb/intrinsics_qb45.bas 2 fb96549631c8
@@ -26048,22 +26048,22 @@ qb/intrinsics_qb45.bas L 5 50ffb2782706
 qb/intrinsics_qb45.bas L 6 0f39fb1bbe73
 qb/intrinsics_qb45.bas L 7 f167145d31e4
 qb/intrinsics_qb45.bas L 8 cd64437a91af
-qb/intrinsics_qb45.bas L 9 1449cf5d0c04
+qb/intrinsics_qb45.bas L 9 a29dbe417025
 qb/intrinsics_qb45.bas L 10 b4eb8f9880ee
-qb/intrinsics_qb45.bas L 11 2213628abb11
+qb/intrinsics_qb45.bas L 11 c10e01c3c0e3
 qb/intrinsics_qb45.bas L 12 02f9b788d82b
 qb/intrinsics_qb45.bas L 13 739a9bed51a4
 qb/intrinsics_qb45.bas L 14 a4c18bcb142a
 qb/intrinsics_qb45.bas L 15 a747c71c66e0
-qb/intrinsics_qb45.bas L 16 6d5948871fe1
-qb/intrinsics_qb45.bas L 17 b3e8c39d34ba
+qb/intrinsics_qb45.bas L 16 46aa76e5780c
+qb/intrinsics_qb45.bas L 17 c1217b93173b
 qb/intrinsics_qb45.bas L 18 a9cedd455f18
 qb/intrinsics_qb45.bas L 19 3393e2ffe8af
-qb/intrinsics_qb45.bas L 20 4db3c81faa74
-qb/intrinsics_qb45.bas L 21 d2d3a1202f37
-qb/intrinsics_qb45.bas L 22 061351ebf1c2
-qb/intrinsics_qb45.bas L 23 e6b859be18cf
-qb/intrinsics_qb45.bas L 24 8dd5ed70e75a
+qb/intrinsics_qb45.bas L 20 dea7477e8472
+qb/intrinsics_qb45.bas L 21 ea017a33fc79
+qb/intrinsics_qb45.bas L 22 8193297c369f
+qb/intrinsics_qb45.bas L 23 e29c6d77aaab
+qb/intrinsics_qb45.bas L 24 0f030217def8
 qb/intrinsics_vbdos.bas 0 fb96549631c8
 qb/intrinsics_vbdos.bas 1 fb96549631c8
 qb/intrinsics_vbdos.bas 2 fb96549631c8
@@ -26098,22 +26098,22 @@ qb/intrinsics_vbdos.bas L 5 1f229fe354b9
 qb/intrinsics_vbdos.bas L 6 f0eb0ac5721d
 qb/intrinsics_vbdos.bas L 7 8e3515a484f5
 qb/intrinsics_vbdos.bas L 8 2dd83622021b
-qb/intrinsics_vbdos.bas L 9 74b0928e67ac
+qb/intrinsics_vbdos.bas L 9 cf458ba372b3
 qb/intrinsics_vbdos.bas L 10 40f828af0193
-qb/intrinsics_vbdos.bas L 11 de20c304049c
+qb/intrinsics_vbdos.bas L 11 05c6fc0a4a5f
 qb/intrinsics_vbdos.bas L 12 3962bebe64e4
 qb/intrinsics_vbdos.bas L 13 6e0d602a3c72
 qb/intrinsics_vbdos.bas L 14 3d4c4b395dc9
 qb/intrinsics_vbdos.bas L 15 adf02e1a1a7b
-qb/intrinsics_vbdos.bas L 16 e14fe4f21df1
-qb/intrinsics_vbdos.bas L 17 2984ad73bee4
+qb/intrinsics_vbdos.bas L 16 6b2adc05d207
+qb/intrinsics_vbdos.bas L 17 9e4df66c0922
 qb/intrinsics_vbdos.bas L 18 e1a09a20b211
 qb/intrinsics_vbdos.bas L 19 331283b4d195
-qb/intrinsics_vbdos.bas L 20 531952a79d11
-qb/intrinsics_vbdos.bas L 21 e570456903ab
-qb/intrinsics_vbdos.bas L 22 d3de0cb9b286
-qb/intrinsics_vbdos.bas L 23 55575d3ef833
-qb/intrinsics_vbdos.bas L 24 37e891008afe
+qb/intrinsics_vbdos.bas L 20 a547dcdada1d
+qb/intrinsics_vbdos.bas L 21 3079e4592a60
+qb/intrinsics_vbdos.bas L 22 03bdb3b34fea
+qb/intrinsics_vbdos.bas L 23 433df56b8094
+qb/intrinsics_vbdos.bas L 24 0f030217def8
 qb/ivarg.bas 0 fb96549631c8
 qb/ivarg.bas 1 fb96549631c8
 qb/ivarg.bas 2 fb96549631c8
@@ -26929,47 +26929,47 @@ qb/nbody_fixed.bas L 7 9ed571ea02a3
 qb/nbody_fixed.bas L 8 0c7e6cf57e28
 qb/nbody_fixed.bas L 9 39f8c45d8062
 qb/nbody_fixed.bas L 10 9002e4431cf9
-qb/nbody_fixed.bas L 11 5ca2cae69145
+qb/nbody_fixed.bas L 11 0de4e395fb1d
 qb/nbody_fixed.bas L 12 439192a25b37
 qb/nbody_fixed.bas L 13 46452ea01ccd
 qb/nbody_fixed.bas L 14 9f6c86498578
 qb/nbody_fixed.bas L 15 d657b77816b1
-qb/nbody_fixed.bas L 16 baaa6af09e8f
-qb/nbody_fixed.bas L 17 9622d26a0688
-qb/nbody_fixed.bas L 18 94f7d2b885fc
-qb/nbody_fixed.bas L 19 401bb53b43fd
-qb/nbody_fixed.bas L 20 51f66cddf967
-qb/nbody_fixed.bas L 21 51d07df555fe
-qb/nbody_fixed.bas L 22 d8942ba7bd85
-qb/nbody_fixed.bas L 23 0387a8b2b2b8
-qb/nbody_fixed.bas L 24 b23bcd26cc44
-qb/nbody_fixed.bas L 25 2dd1bd12291a
-qb/nbody_fixed.bas L 26 7239c80de543
-qb/nbody_fixed.bas L 27 e6c4ff39f5b6
-qb/nbody_fixed.bas L 28 3d84c3f10d74
-qb/nbody_fixed.bas L 29 0a16167e33cd
-qb/nbody_fixed.bas L 30 417bd122f247
-qb/nbody_fixed.bas L 31 e01529d6abc2
-qb/nbody_fixed.bas L 32 2a04f773913c
-qb/nbody_fixed.bas L 33 3be50e7b1ab2
+qb/nbody_fixed.bas L 16 86dec8fadffa
+qb/nbody_fixed.bas L 17 d1de01e38074
+qb/nbody_fixed.bas L 18 7d633b4b7355
+qb/nbody_fixed.bas L 19 ae9efeb97466
+qb/nbody_fixed.bas L 20 7ba27377fdc0
+qb/nbody_fixed.bas L 21 9633de12e806
+qb/nbody_fixed.bas L 22 4be018701774
+qb/nbody_fixed.bas L 23 b2c67998984c
+qb/nbody_fixed.bas L 24 88449b6fed27
+qb/nbody_fixed.bas L 25 9e090138e3c5
+qb/nbody_fixed.bas L 26 4104aaba7bcc
+qb/nbody_fixed.bas L 27 ceadec2b7d26
+qb/nbody_fixed.bas L 28 869777a8519e
+qb/nbody_fixed.bas L 29 92446ae0b7fa
+qb/nbody_fixed.bas L 30 c11f192fb812
+qb/nbody_fixed.bas L 31 367b72712ece
+qb/nbody_fixed.bas L 32 b9676ea3604f
+qb/nbody_fixed.bas L 33 b7f7ad7796df
 qb/nbody_fixed.bas L 34 99a6a74b1e30
-qb/nbody_fixed.bas L 35 b03dc96b638b
-qb/nbody_fixed.bas L 36 2d1978ede163
-qb/nbody_fixed.bas L 37 812dd23e2bf7
-qb/nbody_fixed.bas L 38 a107f5574753
-qb/nbody_fixed.bas L 39 b177e5ffde63
-qb/nbody_fixed.bas L 40 fa4ef79da72e
-qb/nbody_fixed.bas L 41 472e6531f347
-qb/nbody_fixed.bas L 42 58eb24c97a9b
-qb/nbody_fixed.bas L 43 b85ae442ecb5
-qb/nbody_fixed.bas L 44 37f4e54bada8
-qb/nbody_fixed.bas L 45 d08995401dd6
-qb/nbody_fixed.bas L 46 073021fc97f7
-qb/nbody_fixed.bas L 47 c0b9d75340ef
-qb/nbody_fixed.bas L 48 0fb28722d011
-qb/nbody_fixed.bas L 49 c370b900946a
-qb/nbody_fixed.bas L 50 23c2bbb2caec
-qb/nbody_fixed.bas L 51 3941f7c5b013
+qb/nbody_fixed.bas L 35 4b683ddeab25
+qb/nbody_fixed.bas L 36 a1d501c7d72a
+qb/nbody_fixed.bas L 37 3adde3e7e0dc
+qb/nbody_fixed.bas L 38 31e7940d884d
+qb/nbody_fixed.bas L 39 5a21dbd3e888
+qb/nbody_fixed.bas L 40 e9733e0a5418
+qb/nbody_fixed.bas L 41 9d32955c4196
+qb/nbody_fixed.bas L 42 decc86096da7
+qb/nbody_fixed.bas L 43 7a107107ba90
+qb/nbody_fixed.bas L 44 fd9f780d9b4c
+qb/nbody_fixed.bas L 45 1a0d90b52550
+qb/nbody_fixed.bas L 46 04c8c441bca5
+qb/nbody_fixed.bas L 47 e8577e3a80d1
+qb/nbody_fixed.bas L 48 80635cf73620
+qb/nbody_fixed.bas L 49 ecf1d12d9c98
+qb/nbody_fixed.bas L 50 5e9cfda5741f
+qb/nbody_fixed.bas L 51 325452fba306
 qb/nbody_single.bas 0 fb96549631c8
 qb/nbody_single.bas 1 fb96549631c8
 qb/nbody_single.bas 2 fb96549631c8
@@ -27029,47 +27029,47 @@ qb/nbody_single.bas L 5 28cb0f588bc0
 qb/nbody_single.bas L 6 f517e9c516f4
 qb/nbody_single.bas L 7 984eaf99e3b5
 qb/nbody_single.bas L 8 85cb67600423
-qb/nbody_single.bas L 9 c608c87ea807
+qb/nbody_single.bas L 9 a0f7c344db5c
 qb/nbody_single.bas L 10 587c0ead66a9
 qb/nbody_single.bas L 11 50578dd36588
 qb/nbody_single.bas L 12 df1d1388d2b5
 qb/nbody_single.bas L 13 31a5d95adc5b
-qb/nbody_single.bas L 14 82d78b236009
-qb/nbody_single.bas L 15 65401dc2c289
-qb/nbody_single.bas L 16 3122361762da
-qb/nbody_single.bas L 17 25c4239604b7
-qb/nbody_single.bas L 18 d7f5713ae94c
-qb/nbody_single.bas L 19 f453df0735eb
-qb/nbody_single.bas L 20 660b506542cf
-qb/nbody_single.bas L 21 901426fdb84c
-qb/nbody_single.bas L 22 27a82b088e38
-qb/nbody_single.bas L 23 ea663fd2ad1e
-qb/nbody_single.bas L 24 f75581499959
-qb/nbody_single.bas L 25 2a5e0bcb7b6a
-qb/nbody_single.bas L 26 baab5c15bc23
-qb/nbody_single.bas L 27 cf724b718ed5
-qb/nbody_single.bas L 28 661b5e0572d5
-qb/nbody_single.bas L 29 4a6d25012459
-qb/nbody_single.bas L 30 7e3fff57d55c
-qb/nbody_single.bas L 31 ee0047fc7f8f
+qb/nbody_single.bas L 14 1b23e2819ef6
+qb/nbody_single.bas L 15 40698cc09ea2
+qb/nbody_single.bas L 16 7e9356a08bd5
+qb/nbody_single.bas L 17 1b69f483a050
+qb/nbody_single.bas L 18 d5f18c1b106a
+qb/nbody_single.bas L 19 ff21992d5eff
+qb/nbody_single.bas L 20 46c878ad39f8
+qb/nbody_single.bas L 21 272c55a25777
+qb/nbody_single.bas L 22 d50b1c220471
+qb/nbody_single.bas L 23 08e24dbdd4d8
+qb/nbody_single.bas L 24 25cc5ba8de60
+qb/nbody_single.bas L 25 05acf1afde6e
+qb/nbody_single.bas L 26 50aefaeb09a9
+qb/nbody_single.bas L 27 47339a1039c1
+qb/nbody_single.bas L 28 37d855f65bde
+qb/nbody_single.bas L 29 d00342b08231
+qb/nbody_single.bas L 30 bb2d2471a998
+qb/nbody_single.bas L 31 64cab28a56a1
 qb/nbody_single.bas L 32 00b35d82e44f
-qb/nbody_single.bas L 33 4fd7c1493232
-qb/nbody_single.bas L 34 3101b8c5d365
-qb/nbody_single.bas L 35 cbf379257339
-qb/nbody_single.bas L 36 0087ab018126
-qb/nbody_single.bas L 37 6a6f3ed0bae7
-qb/nbody_single.bas L 38 03094c8da20f
-qb/nbody_single.bas L 39 3ebff594e878
-qb/nbody_single.bas L 40 2131792d26d4
-qb/nbody_single.bas L 41 f015df8236d4
-qb/nbody_single.bas L 42 c53b963b7817
-qb/nbody_single.bas L 43 bddef6afcfff
-qb/nbody_single.bas L 44 20ff5cfe725d
-qb/nbody_single.bas L 45 24fd621f5d7e
-qb/nbody_single.bas L 46 79a096135d6e
-qb/nbody_single.bas L 47 793cb5cc1d68
-qb/nbody_single.bas L 48 62ad04df4797
-qb/nbody_single.bas L 49 879c2dd66626
+qb/nbody_single.bas L 33 4242d9e120c5
+qb/nbody_single.bas L 34 924d9d5d9fce
+qb/nbody_single.bas L 35 c0fd0ade86e7
+qb/nbody_single.bas L 36 1ef3fb8d56f2
+qb/nbody_single.bas L 37 40214054bd94
+qb/nbody_single.bas L 38 5fad1cab7c05
+qb/nbody_single.bas L 39 54bdc880784b
+qb/nbody_single.bas L 40 b365bfa4dbdd
+qb/nbody_single.bas L 41 559db4eb4a4d
+qb/nbody_single.bas L 42 6b03711e56d1
+qb/nbody_single.bas L 43 19984fc0d2ed
+qb/nbody_single.bas L 44 c291ef179331
+qb/nbody_single.bas L 45 af27d4fad7c5
+qb/nbody_single.bas L 46 14467bebb64d
+qb/nbody_single.bas L 47 63718d59a194
+qb/nbody_single.bas L 48 fa1191e2798c
+qb/nbody_single.bas L 49 325452fba306
 qb/ndmax.bas 0 fb96549631c8
 qb/ndmax.bas 1 fb96549631c8
 qb/ndmax.bas 2 c1e00f5c8db0
@@ -27504,18 +27504,18 @@ qb/ownf_err_pds71.bas L 14 3fcf49a9f838
 qb/ownf_err_pds71.bas L 15 b6ff0fb77e03
 qb/ownf_err_pds71.bas L 16 398ad29bbaac
 qb/ownf_err_pds71.bas L 17 260b29fa4827
-qb/ownf_err_pds71.bas L 18 87c098f1ad36
+qb/ownf_err_pds71.bas L 18 5ae220952537
 qb/ownf_err_pds71.bas L 19 d0d270129450
 qb/ownf_err_pds71.bas L 20 5b78971222b3
 qb/ownf_err_pds71.bas L 21 2ba408244481
 qb/ownf_err_pds71.bas L 22 5972a7cdd9d1
-qb/ownf_err_pds71.bas L 23 d7454d9ff6f0
-qb/ownf_err_pds71.bas L 24 7c746e0cc065
-qb/ownf_err_pds71.bas L 25 6050ac7169d6
+qb/ownf_err_pds71.bas L 23 a0ae4a062ce6
+qb/ownf_err_pds71.bas L 24 631e2a38ec08
+qb/ownf_err_pds71.bas L 25 35132894df26
 qb/ownf_err_pds71.bas L 26 8b437e1d92ef
 qb/ownf_err_pds71.bas L 27 639fcb25de8f
-qb/ownf_err_pds71.bas L 28 24372db8d2df
-qb/ownf_err_pds71.bas L 29 87307b196a90
+qb/ownf_err_pds71.bas L 28 81b4b8045b00
+qb/ownf_err_pds71.bas L 29 31b95958e5a7
 qb/ownf_err_qb45.bas 0 fb96549631c8
 qb/ownf_err_qb45.bas 1 fb96549631c8
 qb/ownf_err_qb45.bas 2 fb96549631c8
@@ -27562,18 +27562,18 @@ qb/ownf_err_qb45.bas L 13 fa3538dfab21
 qb/ownf_err_qb45.bas L 14 31993d22168e
 qb/ownf_err_qb45.bas L 15 59fd40568873
 qb/ownf_err_qb45.bas L 16 3f84bdfe5364
-qb/ownf_err_qb45.bas L 17 62fa1d4fc96c
+qb/ownf_err_qb45.bas L 17 df00fdcb64d9
 qb/ownf_err_qb45.bas L 18 7ea7348962da
 qb/ownf_err_qb45.bas L 19 4282ec5e9c31
 qb/ownf_err_qb45.bas L 20 337e52ed5b3a
 qb/ownf_err_qb45.bas L 21 599f499bfa6e
-qb/ownf_err_qb45.bas L 22 aa40eee9f184
-qb/ownf_err_qb45.bas L 23 83cefca81f3f
-qb/ownf_err_qb45.bas L 24 52457ba43294
+qb/ownf_err_qb45.bas L 22 b97e14314b61
+qb/ownf_err_qb45.bas L 23 eb03ef2c0e36
+qb/ownf_err_qb45.bas L 24 89a1a5ffcb2f
 qb/ownf_err_qb45.bas L 25 e3d0568839ca
 qb/ownf_err_qb45.bas L 26 2db9ae94b131
-qb/ownf_err_qb45.bas L 27 3975c2e436ae
-qb/ownf_err_qb45.bas L 28 87307b196a90
+qb/ownf_err_qb45.bas L 27 b02d1df13e5c
+qb/ownf_err_qb45.bas L 28 31b95958e5a7
 qb/ownf_err_vbdos.bas 0 fb96549631c8
 qb/ownf_err_vbdos.bas 1 fb96549631c8
 qb/ownf_err_vbdos.bas 2 fb96549631c8
@@ -27622,18 +27622,18 @@ qb/ownf_err_vbdos.bas L 14 3fcf49a9f838
 qb/ownf_err_vbdos.bas L 15 b6ff0fb77e03
 qb/ownf_err_vbdos.bas L 16 398ad29bbaac
 qb/ownf_err_vbdos.bas L 17 260b29fa4827
-qb/ownf_err_vbdos.bas L 18 87c098f1ad36
+qb/ownf_err_vbdos.bas L 18 5ae220952537
 qb/ownf_err_vbdos.bas L 19 d0d270129450
 qb/ownf_err_vbdos.bas L 20 5b78971222b3
 qb/ownf_err_vbdos.bas L 21 2ba408244481
 qb/ownf_err_vbdos.bas L 22 5972a7cdd9d1
-qb/ownf_err_vbdos.bas L 23 d7454d9ff6f0
-qb/ownf_err_vbdos.bas L 24 7c746e0cc065
-qb/ownf_err_vbdos.bas L 25 6050ac7169d6
+qb/ownf_err_vbdos.bas L 23 a0ae4a062ce6
+qb/ownf_err_vbdos.bas L 24 631e2a38ec08
+qb/ownf_err_vbdos.bas L 25 35132894df26
 qb/ownf_err_vbdos.bas L 26 8b437e1d92ef
 qb/ownf_err_vbdos.bas L 27 639fcb25de8f
-qb/ownf_err_vbdos.bas L 28 24372db8d2df
-qb/ownf_err_vbdos.bas L 29 87307b196a90
+qb/ownf_err_vbdos.bas L 28 81b4b8045b00
+qb/ownf_err_vbdos.bas L 29 31b95958e5a7
 qb/ownf_free_pds71.bas 0 fb96549631c8
 qb/ownf_free_pds71.bas 1 fb96549631c8
 qb/ownf_free_pds71.bas 2 fb96549631c8
@@ -27992,25 +27992,25 @@ qb/ownf_recurse_pds71.bas L 3 eb831a64834b
 qb/ownf_recurse_pds71.bas L 4 39cf6ff1337a
 qb/ownf_recurse_pds71.bas L 5 58e9884e8b7f
 qb/ownf_recurse_pds71.bas L 6 5b1e18aeb747
-qb/ownf_recurse_pds71.bas L 7 f804bf139c93
-qb/ownf_recurse_pds71.bas L 8 77e4f3c2eac8
+qb/ownf_recurse_pds71.bas L 7 e02a803f54d2
+qb/ownf_recurse_pds71.bas L 8 59843365abda
 qb/ownf_recurse_pds71.bas L 9 b213a1da93c4
-qb/ownf_recurse_pds71.bas L 10 dd31aefdf578
+qb/ownf_recurse_pds71.bas L 10 b99089faac99
 qb/ownf_recurse_pds71.bas L 11 db9e32cbfeb1
 qb/ownf_recurse_pds71.bas L 12 691289c93bcc
 qb/ownf_recurse_pds71.bas L 13 fa323014751e
-qb/ownf_recurse_pds71.bas L 14 9949714d1ac3
-qb/ownf_recurse_pds71.bas L 15 80ca77ed78ce
-qb/ownf_recurse_pds71.bas L 16 35c35db42ed6
+qb/ownf_recurse_pds71.bas L 14 093e2ccc0f33
+qb/ownf_recurse_pds71.bas L 15 a89c57a917b7
+qb/ownf_recurse_pds71.bas L 16 191072fa0edb
 qb/ownf_recurse_pds71.bas L 17 fd2b9cdec9e6
-qb/ownf_recurse_pds71.bas L 18 317a9873accc
-qb/ownf_recurse_pds71.bas L 19 323e1eef6fa3
-qb/ownf_recurse_pds71.bas L 20 1e884c24d69e
-qb/ownf_recurse_pds71.bas L 21 1ba3e8301f11
-qb/ownf_recurse_pds71.bas L 22 9f61b0799b2c
-qb/ownf_recurse_pds71.bas L 23 b192f76ced90
-qb/ownf_recurse_pds71.bas L 24 7682ed114cfb
-qb/ownf_recurse_pds71.bas L 25 ec6c4eea4ecf
+qb/ownf_recurse_pds71.bas L 18 be02bfc6444a
+qb/ownf_recurse_pds71.bas L 19 1bb9d3a1a84b
+qb/ownf_recurse_pds71.bas L 20 72668ea0bf3f
+qb/ownf_recurse_pds71.bas L 21 46aedbcd4216
+qb/ownf_recurse_pds71.bas L 22 c3d75dbc1449
+qb/ownf_recurse_pds71.bas L 23 5325f118520e
+qb/ownf_recurse_pds71.bas L 24 e2289fab5e7f
+qb/ownf_recurse_pds71.bas L 25 894ab4834f5a
 qb/ownf_recurse_pds71.bas L 26 069b41774bf5
 qb/ownf_recurse_qb45.bas 0 fb96549631c8
 qb/ownf_recurse_qb45.bas 1 fb96549631c8
@@ -28044,25 +28044,25 @@ qb/ownf_recurse_qb45.bas L 2 e53a29c21bc4
 qb/ownf_recurse_qb45.bas L 3 a48b3274d2ba
 qb/ownf_recurse_qb45.bas L 4 22b6186ca511
 qb/ownf_recurse_qb45.bas L 5 bd5fa7869242
-qb/ownf_recurse_qb45.bas L 6 991e4a94ac07
-qb/ownf_recurse_qb45.bas L 7 a3daf2830d36
+qb/ownf_recurse_qb45.bas L 6 111477eb85a5
+qb/ownf_recurse_qb45.bas L 7 1f7d059b9e9e
 qb/ownf_recurse_qb45.bas L 8 63dea0f472d6
-qb/ownf_recurse_qb45.bas L 9 3cec0abac70a
+qb/ownf_recurse_qb45.bas L 9 f1a8c14810f4
 qb/ownf_recurse_qb45.bas L 10 dcbe418505dd
 qb/ownf_recurse_qb45.bas L 11 351104adf256
 qb/ownf_recurse_qb45.bas L 12 0fd4d7973594
-qb/ownf_recurse_qb45.bas L 13 9ef5378f7b8d
-qb/ownf_recurse_qb45.bas L 14 6ff44ad3a244
-qb/ownf_recurse_qb45.bas L 15 c32d7468924e
+qb/ownf_recurse_qb45.bas L 13 5b99343d24c3
+qb/ownf_recurse_qb45.bas L 14 43062882af0c
+qb/ownf_recurse_qb45.bas L 15 bb44b608f8de
 qb/ownf_recurse_qb45.bas L 16 2fb880545756
-qb/ownf_recurse_qb45.bas L 17 13ab9c57a0bf
-qb/ownf_recurse_qb45.bas L 18 483087953824
-qb/ownf_recurse_qb45.bas L 19 da3b6a34e120
-qb/ownf_recurse_qb45.bas L 20 8a8994d2cc23
-qb/ownf_recurse_qb45.bas L 21 1816f5ef0908
-qb/ownf_recurse_qb45.bas L 22 47d8ff278380
-qb/ownf_recurse_qb45.bas L 23 f12f757d0c1d
-qb/ownf_recurse_qb45.bas L 24 448d95ac591e
+qb/ownf_recurse_qb45.bas L 17 c02f13a29181
+qb/ownf_recurse_qb45.bas L 18 cd435320d176
+qb/ownf_recurse_qb45.bas L 19 f440b67dcb17
+qb/ownf_recurse_qb45.bas L 20 c5b3e64c6279
+qb/ownf_recurse_qb45.bas L 21 2e85888baca7
+qb/ownf_recurse_qb45.bas L 22 6339625b1161
+qb/ownf_recurse_qb45.bas L 23 daaa32164458
+qb/ownf_recurse_qb45.bas L 24 b696351ed834
 qb/ownf_recurse_qb45.bas L 25 069b41774bf5
 qb/ownf_recurse_vbdos.bas 0 fb96549631c8
 qb/ownf_recurse_vbdos.bas 1 fb96549631c8
@@ -28098,25 +28098,25 @@ qb/ownf_recurse_vbdos.bas L 3 eb831a64834b
 qb/ownf_recurse_vbdos.bas L 4 39cf6ff1337a
 qb/ownf_recurse_vbdos.bas L 5 58e9884e8b7f
 qb/ownf_recurse_vbdos.bas L 6 5b1e18aeb747
-qb/ownf_recurse_vbdos.bas L 7 f804bf139c93
-qb/ownf_recurse_vbdos.bas L 8 77e4f3c2eac8
+qb/ownf_recurse_vbdos.bas L 7 e02a803f54d2
+qb/ownf_recurse_vbdos.bas L 8 59843365abda
 qb/ownf_recurse_vbdos.bas L 9 b213a1da93c4
-qb/ownf_recurse_vbdos.bas L 10 dd31aefdf578
+qb/ownf_recurse_vbdos.bas L 10 b99089faac99
 qb/ownf_recurse_vbdos.bas L 11 db9e32cbfeb1
 qb/ownf_recurse_vbdos.bas L 12 691289c93bcc
 qb/ownf_recurse_vbdos.bas L 13 fa323014751e
-qb/ownf_recurse_vbdos.bas L 14 9949714d1ac3
-qb/ownf_recurse_vbdos.bas L 15 80ca77ed78ce
-qb/ownf_recurse_vbdos.bas L 16 35c35db42ed6
+qb/ownf_recurse_vbdos.bas L 14 093e2ccc0f33
+qb/ownf_recurse_vbdos.bas L 15 a89c57a917b7
+qb/ownf_recurse_vbdos.bas L 16 191072fa0edb
 qb/ownf_recurse_vbdos.bas L 17 fd2b9cdec9e6
-qb/ownf_recurse_vbdos.bas L 18 317a9873accc
-qb/ownf_recurse_vbdos.bas L 19 323e1eef6fa3
-qb/ownf_recurse_vbdos.bas L 20 1e884c24d69e
-qb/ownf_recurse_vbdos.bas L 21 1ba3e8301f11
-qb/ownf_recurse_vbdos.bas L 22 9f61b0799b2c
-qb/ownf_recurse_vbdos.bas L 23 b192f76ced90
-qb/ownf_recurse_vbdos.bas L 24 7682ed114cfb
-qb/ownf_recurse_vbdos.bas L 25 ec6c4eea4ecf
+qb/ownf_recurse_vbdos.bas L 18 be02bfc6444a
+qb/ownf_recurse_vbdos.bas L 19 1bb9d3a1a84b
+qb/ownf_recurse_vbdos.bas L 20 72668ea0bf3f
+qb/ownf_recurse_vbdos.bas L 21 46aedbcd4216
+qb/ownf_recurse_vbdos.bas L 22 c3d75dbc1449
+qb/ownf_recurse_vbdos.bas L 23 5325f118520e
+qb/ownf_recurse_vbdos.bas L 24 e2289fab5e7f
+qb/ownf_recurse_vbdos.bas L 25 894ab4834f5a
 qb/ownf_recurse_vbdos.bas L 26 069b41774bf5
 qb/palette_using_pds71.bas 0 fb96549631c8
 qb/palette_using_pds71.bas 1 fb96549631c8
@@ -28379,14 +28379,14 @@ qb/procs.bas L 6 9b7760b286d8
 qb/procs.bas L 7 56299a89433d
 qb/procs.bas L 8 5dd10f7ac3b1
 qb/procs.bas L 9 fd50351479e0
-qb/procs.bas L 10 f0eb93025a84
-qb/procs.bas L 11 7bfce331b37c
+qb/procs.bas L 10 536e136f103c
+qb/procs.bas L 11 b83b1efbce82
 qb/procs.bas L 12 70f12185997a
 qb/procs.bas L 13 f5ac972f3bca
 qb/procs.bas L 14 9a2488000cb1
-qb/procs.bas L 15 129d2f493268
-qb/procs.bas L 16 c7efb6859e39
-qb/procs.bas L 17 7abb78fd777b
+qb/procs.bas L 15 69d9fadb76cd
+qb/procs.bas L 16 d812fce57cd5
+qb/procs.bas L 17 aa07c573abe5
 qb/procs.bas L 18 5b6d1c61779d
 qb/procs.bas L 19 96e6a0c88dcd
 qb/procs.bas L 20 ecc607285db0
@@ -28728,14 +28728,14 @@ qb/resdiv.bas L 9 1d0fd8388cd1
 qb/resdiv.bas L 10 6ad820fe83e9
 qb/resdiv.bas L 11 a1f140a50285
 qb/resdiv.bas L 12 6d0295c0e653
-qb/resdiv.bas L 13 65fe355c5892
+qb/resdiv.bas L 13 5aaccc66eb74
 qb/resdiv.bas L 14 b15646104a89
 qb/resdiv.bas L 15 08514e091992
 qb/resdiv.bas L 16 fbc54d3ff594
 qb/resdiv.bas L 17 af7d1151df24
-qb/resdiv.bas L 18 f70e24577518
-qb/resdiv.bas L 19 c45747cfd22d
-qb/resdiv.bas L 20 a2cd1a0df373
+qb/resdiv.bas L 18 4c8f32e2bfa4
+qb/resdiv.bas L 19 c84d297dd33e
+qb/resdiv.bas L 20 0f030217def8
 qb/resnext.bas 0 fb96549631c8
 qb/resnext.bas 1 fb96549631c8
 qb/resnext.bas 2 fb96549631c8
@@ -28775,15 +28775,15 @@ qb/resnext.bas L 11 ac8d22b85f8c
 qb/resnext.bas L 12 97cb7b5cdc88
 qb/resnext.bas L 13 29dcda5a598e
 qb/resnext.bas L 14 082c450532b0
-qb/resnext.bas L 15 6628fad7c203
+qb/resnext.bas L 15 6ba40b35917d
 qb/resnext.bas L 16 2eb8976689f5
 qb/resnext.bas L 17 a5f48b0b1bcd
 qb/resnext.bas L 18 2223ff4dc87f
 qb/resnext.bas L 19 9c74db72c269
 qb/resnext.bas L 20 b01277296776
-qb/resnext.bas L 21 0522cbd837dd
-qb/resnext.bas L 22 692008e0b5db
-qb/resnext.bas L 23 a2cd1a0df373
+qb/resnext.bas L 21 1fe9bdf6ff83
+qb/resnext.bas L 22 2312196ba40b
+qb/resnext.bas L 23 0f030217def8
 qb/resume0.bas 0 fb96549631c8
 qb/resume0.bas 1 fb96549631c8
 qb/resume0.bas 2 fb96549631c8
@@ -29272,14 +29272,14 @@ qb/stackdeep.bas 10 647994ba53e8
 qb/stackdeep.bas L 0 1ff5cace4e72
 qb/stackdeep.bas L 1 90f3ff93dd53
 qb/stackdeep.bas L 2 ef6fcf406d6a
-qb/stackdeep.bas L 3 c1f7a14223e8
-qb/stackdeep.bas L 4 4c008d58877d
-qb/stackdeep.bas L 5 70e572b88fac
-qb/stackdeep.bas L 6 e2fdfa1ebf29
-qb/stackdeep.bas L 7 17d778238bc9
-qb/stackdeep.bas L 8 51b17ca5b20b
-qb/stackdeep.bas L 9 d2a107226cf3
-qb/stackdeep.bas L 10 879c2dd66626
+qb/stackdeep.bas L 3 fa4494eb688a
+qb/stackdeep.bas L 4 6de27c3f2959
+qb/stackdeep.bas L 5 985c3009dfef
+qb/stackdeep.bas L 6 e38c2a090062
+qb/stackdeep.bas L 7 da63694cd5eb
+qb/stackdeep.bas L 8 215af17d9092
+qb/stackdeep.bas L 9 68815b57e617
+qb/stackdeep.bas L 10 325452fba306
 qb/stackdeepp.bas 0 fb96549631c8
 qb/stackdeepp.bas 1 fb96549631c8
 qb/stackdeepp.bas 2 fb96549631c8
@@ -29296,14 +29296,14 @@ qb/stackdeepp.bas L 0 1ff5cace4e72
 qb/stackdeepp.bas L 1 4e65763095f7
 qb/stackdeepp.bas L 2 1effeef99e52
 qb/stackdeepp.bas L 3 982ad39c055f
-qb/stackdeepp.bas L 4 8dc2c2901aa6
-qb/stackdeepp.bas L 5 53e3881837f1
-qb/stackdeepp.bas L 6 4b7fe669f183
-qb/stackdeepp.bas L 7 eb2cad25627a
-qb/stackdeepp.bas L 8 311a80a72469
-qb/stackdeepp.bas L 9 1ccaedfe4de7
-qb/stackdeepp.bas L 10 07de87b3700b
-qb/stackdeepp.bas L 11 879c2dd66626
+qb/stackdeepp.bas L 4 8c8c5c201c2e
+qb/stackdeepp.bas L 5 f0d29bae293b
+qb/stackdeepp.bas L 6 3a407fb672ea
+qb/stackdeepp.bas L 7 b7534048cab4
+qb/stackdeepp.bas L 8 c2e25acfd4ae
+qb/stackdeepp.bas L 9 fed172d39599
+qb/stackdeepp.bas L 10 5e1c327c822a
+qb/stackdeepp.bas L 11 325452fba306
 qb/stackdeepv.bas 0 fb96549631c8
 qb/stackdeepv.bas 1 fb96549631c8
 qb/stackdeepv.bas 2 fb96549631c8
@@ -29320,14 +29320,14 @@ qb/stackdeepv.bas L 0 1ff5cace4e72
 qb/stackdeepv.bas L 1 4e65763095f7
 qb/stackdeepv.bas L 2 1effeef99e52
 qb/stackdeepv.bas L 3 982ad39c055f
-qb/stackdeepv.bas L 4 8dc2c2901aa6
-qb/stackdeepv.bas L 5 53e3881837f1
-qb/stackdeepv.bas L 6 4b7fe669f183
-qb/stackdeepv.bas L 7 eb2cad25627a
-qb/stackdeepv.bas L 8 311a80a72469
-qb/stackdeepv.bas L 9 1ccaedfe4de7
-qb/stackdeepv.bas L 10 07de87b3700b
-qb/stackdeepv.bas L 11 879c2dd66626
+qb/stackdeepv.bas L 4 8c8c5c201c2e
+qb/stackdeepv.bas L 5 f0d29bae293b
+qb/stackdeepv.bas L 6 3a407fb672ea
+qb/stackdeepv.bas L 7 b7534048cab4
+qb/stackdeepv.bas L 8 c2e25acfd4ae
+qb/stackdeepv.bas L 9 fed172d39599
+qb/stackdeepv.bas L 10 5e1c327c822a
+qb/stackdeepv.bas L 11 325452fba306
 qb/stackover.bas 0 fb96549631c8
 qb/stackover.bas 1 fb96549631c8
 qb/stackover.bas 2 fb96549631c8
@@ -29349,15 +29349,15 @@ qb/stackover.bas L 2 bec71bcfadea
 qb/stackover.bas L 3 3f92544a3ffb
 qb/stackover.bas L 4 11c108a84926
 qb/stackover.bas L 5 5758a74dbc7d
-qb/stackover.bas L 6 34e55761643a
+qb/stackover.bas L 6 479a16919930
 qb/stackover.bas L 7 0e78fc1dac48
-qb/stackover.bas L 8 f91289d4a078
-qb/stackover.bas L 9 423d2057e688
-qb/stackover.bas L 10 b230961bb26a
-qb/stackover.bas L 11 cab4e5db840b
-qb/stackover.bas L 12 a8f482932793
-qb/stackover.bas L 13 e1c3000a84f0
-qb/stackover.bas L 14 879c2dd66626
+qb/stackover.bas L 8 6448730396b7
+qb/stackover.bas L 9 cb67b5b5dce7
+qb/stackover.bas L 10 893ca64c4f18
+qb/stackover.bas L 11 f98bfa799a18
+qb/stackover.bas L 12 1aefe752c849
+qb/stackover.bas L 13 faeaca86e9d2
+qb/stackover.bas L 14 325452fba306
 qb/stackoverp.bas 0 fb96549631c8
 qb/stackoverp.bas 1 fb96549631c8
 qb/stackoverp.bas 2 fb96549631c8
@@ -29381,15 +29381,15 @@ qb/stackoverp.bas L 3 eb52acf14b08
 qb/stackoverp.bas L 4 d8f86c1c802b
 qb/stackoverp.bas L 5 73b45e6b2106
 qb/stackoverp.bas L 6 a5e213f7e146
-qb/stackoverp.bas L 7 3faa6e136f11
+qb/stackoverp.bas L 7 241b6dff2f2a
 qb/stackoverp.bas L 8 43a264d9e564
-qb/stackoverp.bas L 9 0cf83a61c1d8
-qb/stackoverp.bas L 10 a0a43ff96e2f
-qb/stackoverp.bas L 11 8b5596b4915a
-qb/stackoverp.bas L 12 17e1c50a2093
-qb/stackoverp.bas L 13 fcbe0ee3b2ce
-qb/stackoverp.bas L 14 0fa525b6acab
-qb/stackoverp.bas L 15 879c2dd66626
+qb/stackoverp.bas L 9 f475ed261b48
+qb/stackoverp.bas L 10 cb859f7803ca
+qb/stackoverp.bas L 11 24d0d9c08915
+qb/stackoverp.bas L 12 ef8e0ac44a6a
+qb/stackoverp.bas L 13 8e81232e5494
+qb/stackoverp.bas L 14 9b19fc54f723
+qb/stackoverp.bas L 15 325452fba306
 qb/stackoverv.bas 0 fb96549631c8
 qb/stackoverv.bas 1 fb96549631c8
 qb/stackoverv.bas 2 fb96549631c8
@@ -29413,15 +29413,15 @@ qb/stackoverv.bas L 3 eb52acf14b08
 qb/stackoverv.bas L 4 d8f86c1c802b
 qb/stackoverv.bas L 5 73b45e6b2106
 qb/stackoverv.bas L 6 a5e213f7e146
-qb/stackoverv.bas L 7 3faa6e136f11
+qb/stackoverv.bas L 7 241b6dff2f2a
 qb/stackoverv.bas L 8 43a264d9e564
-qb/stackoverv.bas L 9 0cf83a61c1d8
-qb/stackoverv.bas L 10 a0a43ff96e2f
-qb/stackoverv.bas L 11 8b5596b4915a
-qb/stackoverv.bas L 12 17e1c50a2093
-qb/stackoverv.bas L 13 fcbe0ee3b2ce
-qb/stackoverv.bas L 14 0fa525b6acab
-qb/stackoverv.bas L 15 879c2dd66626
+qb/stackoverv.bas L 9 f475ed261b48
+qb/stackoverv.bas L 10 cb859f7803ca
+qb/stackoverv.bas L 11 24d0d9c08915
+qb/stackoverv.bas L 12 ef8e0ac44a6a
+qb/stackoverv.bas L 13 8e81232e5494
+qb/stackoverv.bas L 14 9b19fc54f723
+qb/stackoverv.bas L 15 325452fba306
 qb/stackrt.bas 0 fb96549631c8
 qb/stackrt.bas 1 fb96549631c8
 qb/stackrt.bas 2 fb96549631c8
@@ -30139,7 +30139,7 @@ stmts/s123.bas 0 2132f0c1ce5d
 stmts/s123.bas L error da4b9237bacc
 stmts/s123.bas L 0 18177f8f6efc
 stmts/s124.bas 0 ddad25e6217d
-stmts/s124.bas L 0 0bd4a3ae64e4
+stmts/s124.bas L 0 635af958757e
 stmts/s125.bas 0 6750f2d6c8df
 stmts/s125.bas L 0 c5e345e1a3a7
 stmts/s126.bas 0 889396208bc3
@@ -30349,11 +30349,11 @@ stmts/s159.bas 3 59a862d1ce2d
 stmts/s159.bas 4 647994ba53e8
 stmts/s159.bas 5 647994ba53e8
 stmts/s159.bas L 0 e8e722d2d2f7
-stmts/s159.bas L 1 44cff7ee9e2a
+stmts/s159.bas L 1 21bc4ebe9ec7
 stmts/s159.bas L 2 802e6fb891f7
-stmts/s159.bas L 3 ac7c076f4980
-stmts/s159.bas L 4 5fd3da6c9714
-stmts/s159.bas L 5 d533698f9ef5
+stmts/s159.bas L 3 4149e642d834
+stmts/s159.bas L 4 4847ebc07ade
+stmts/s159.bas L 5 325452fba306
 stmts/s160.bas error 6c1e671f9af5
 stmts/s160.bas 0 fb96549631c8
 stmts/s160.bas 1 8e9d9a2c1686
