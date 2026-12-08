@@ -71,7 +71,8 @@ private sub ReadPics (art as Store)
 end sub
 
 ' Zone z's own pictures in the store, where the last zone's
-' were: a load of its own, its bar shown, unless part of one.
+' were: a load of its own, its bar shown, unless part of
+' one.
 sub LoadZoneArt (art as Store, z as integer)
     dim alone as integer
 

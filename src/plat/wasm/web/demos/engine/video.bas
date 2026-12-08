@@ -161,8 +161,9 @@ sub LoadPart (art as Store, share as single)
     DrawBar art, art.bar.done
 end sub
 
-' i of the part's n done: the bar shown filled that far, when
-' a little time has passed. Nothing while nothing loads.
+' i of the part's n done: the bar shown filled that far,
+' when a little time has passed. Nothing while nothing
+' loads.
 sub Loaded (art as Store, i as integer, n as integer)
     if art.bar.part = 0 or n = 0 then exit sub
     if display.clock < art.bar.t + BAR_EVERY then exit sub
@@ -179,6 +180,11 @@ end sub
 function Loading% (art as Store)
     Loading% = art.bar.part > 0
 end function
+
+' The loading bar drawn in colour c.
+sub BarInk (art as Store, c as integer)
+    art.bar.ink = c
+end sub
 
 ' The loading screen, its bar filled to share of it: shown
 ' when wider than last shown.

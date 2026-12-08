@@ -35,6 +35,7 @@ OWNERS = {
     "clock": "engine/clock",
     "datafile": "engine/datafile",
     "store": "engine/video",
+    "rate": "engine/video",
     "keys": "engine/input",
     "deck": "engine/audio",
     "song": "engine/audio",
