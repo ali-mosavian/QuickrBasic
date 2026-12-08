@@ -689,6 +689,9 @@ CASES = {
                      "ERROR"),
     # The program store was 64 KB: 6000 short lines were Out of memory.
     "qb_big_store": ("X = 0\r\n" + "X = X + 1\r\n" * 6000 + "PRINT X\r\n", " 6000 \r\n", "memory"),
+    # DEFtype lines were 256 at most, each imported module's first line one: a program of 100 modules
+    # was Out of memory at an innocent END FUNCTION.
+    "qb_many_deftypes": ("DEFSNG A-Z\r\n" * 300 + "DEFINT A-Z\r\nx = 7.6: PRINT x\r\n", " 8 \r\n", "memory"),
     # A '_' after a blank ended no line: Syntax error. Not one in a string or a comment.
     "qb_cont": ('A = 1 + _\r\n    2\r\nPRINT A; _\r\n  "x_ _"\r\nPRINT "a _"\r\nPRINT 3 \' t _\r\n'
                 'PRINT 4 REM m _\r\nPRINT 5\r\n', " 3 x_ _\r\na _\r\n 3 \r\n 4 \r\n 5 \r\n", "rror"),
