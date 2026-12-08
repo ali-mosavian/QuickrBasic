@@ -114,6 +114,9 @@ uint32_t chnl_tell(const Chan *c);
 /* c to offset at, its buffer written and dropped. */
 [[nodiscard]]
 Status chnl_seek(Chan *c, uint32_t at);
+/* c back to offset at, read before: its buffer's bytes read again, else chnl_seek. */
+[[nodiscard]]
+Status chnl_unread(Chan *c, uint32_t at);
 /* c's file's length to *len; 0 not a file. */
 [[nodiscard]]
 Status chnl_lof(Chan *c, uint32_t *len);

@@ -508,6 +508,15 @@ Status chnl_seek(Chan *const c, const uint32_t at)
     return ST_OK;
 }
 
+Status chnl_unread(Chan *const c, const uint32_t at)
+{
+    if (c->dirty || at < c->pos || at > c->pos + c->next)
+        return chnl_seek(c, at);
+
+    c->next = (uint16_t)(at - c->pos);
+    return ST_OK;
+}
+
 Status chnl_lof(Chan *const c, uint32_t *const len)
 {
     *len = 0;
