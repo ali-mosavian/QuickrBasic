@@ -515,6 +515,14 @@ uint32_t comp_scope(Comp *const C, const uint32_t name)
     if (!C->proc)
         return comp_module_var(C, name, scop_get(C->scop, C->module, name));
 
+    const Proc *const p = blok_proc(C->blok, C->proc);
+
+    /* a FUNCTION's result: a cell of each call's frame, from 0; a STATIC one's too */
+    if (p->name == name && p->kind == PK_FUNC && !(p->flags & PF_RESARG)) {
+        C->scope = C->proc;
+        return name;
+    }
+
     uint32_t scope;
     const Binding *b = nullptr;
 
@@ -526,7 +534,7 @@ uint32_t comp_scope(Comp *const C, const uint32_t name)
     C->scope = C->proc;
 
     /* STATIC; or new in the direct line, where the running call's frame has no cell for it */
-    if (b->flags & BF_STAT || blok_proc(C->blok, C->proc)->flags & PF_STAT || C->line == DLINE)
+    if (b->flags & BF_STAT || p->flags & PF_STAT || C->line == DLINE)
         C->isstatic = true;
 
     return name;
