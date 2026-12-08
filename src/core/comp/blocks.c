@@ -28,7 +28,7 @@
  * | bk_find | blok_find | MIRROR; the entry, not its index |
  * | bk_lineof | prog_lineof (mem/program.c) | MOVED |
  * | bk_proc | blok_procof | D3 |
- * | bk_line, bk_stmt, bk_next, bk_new, bk_push, bk_top, bk_fail, bk_clause, bk_close, bk_exits, bk_target | blok_scanline, blok_stmt, blok_next, blok_add, blok_push, blok_top, blok_fail, blok_clause, blok_close, blok_exits, blok_target | MIRROR |
+ * | bk_line, bk_stmt, bk_next, bk_new, bk_push, bk_top, bk_fail, bk_clause, bk_close, bk_exits, bk_target | blok_scanline, blok_stmt, blok_next, blok_add, blok_push, blok_top, blok_fail, blok_clause, blok_close, blok_exits, blok_target | MIRROR; D5 |
  * | g_blk, g_prc, g_ppar, g_pbyv | Blok.blocks, Blok.procs, Proc.params | D4 |
  * | g_bst, NBST | BlokScan.open | MIRROR; a block table (util/btab.h) |
  *
@@ -38,6 +38,9 @@
  * - D3. The procedure only; the caller sets the scopes (scop_proc).
  * - D4. The tables live in Blok's arena and link by pointer: a chain's next (link) and a
  *   CASE's SELECT (sel) are pointers, not indices.
+ * - D5. A parameter that is no name is a Syntax error at it. The asm stopped counting there and
+ *   compiled a line when first run; here every line compiles first, a call before the header
+ *   checked against the short count.
  */
 #include "comp/blocks.h"
 #include <string.h>
@@ -401,10 +404,13 @@ static BlockEnt *blok_next(BlokScan *const sc, const uint8_t *const v, BlockEnt 
 }
 
 /* The parameter list at q, past the '(': ( [BYVAL] n[()] [AS type] ), each into out (null: only
-   counted); their count. */
+   counted); their count. Syntax error at one that is no name (D5). */
 static uint16_t blok_params(BlokScan *const sc, const uint8_t *q, Param *const out)
 {
     uint16_t n = 0;
+
+    if (*q == ')')
+        return 0;
 
     for (;;) {
         const bool byval = *q == TK_BYVAL;
@@ -412,7 +418,7 @@ static uint16_t blok_params(BlokScan *const sc, const uint8_t *q, Param *const o
         if (byval)
             q++;
         if (*q != M_VAR)
-            return n;
+            blok_fail(sc, E_SN, 0, (uint32_t)(q - sc->body), sc->line, nullptr, 0);
         if (out)
             out[n] = (Param){.at = (uint32_t)(q - at(sc->pg->base)), .byval = byval};
 

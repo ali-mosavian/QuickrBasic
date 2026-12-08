@@ -1504,6 +1504,12 @@ CASES |= {
     # An error in a module: at its own file's line.
     "import_module_error": (beside(bas("import bad"), {"bad.bas": bas("sub b", "end sub", "x =")}),
                             "bad.bas:3: Syntax error\r\n  x =", None),
+    # A parameter not a name went uncounted: the header's Syntax error came at an earlier call, the
+    # importer's, as its `3` not fitting the statement.
+    "import_module_params": (beside(bas("from shown import show", "show 3"),
+                                    {"shown.bas": bas("sub show (byval key as integer)", " print key", "end sub")}),
+                             "shown.bas:1: Syntax error\r\n  sub show (byval key as integer)", None),
+    "import_params_error": (bas("print f(2, 3)", "function f (x, 1)", "end function"), ".BAS:2: Syntax error", None),
 }
 
 # Each file its own module: its variables, CONSTs, labels, line numbers, DEFtypes and OPTIONs. One
