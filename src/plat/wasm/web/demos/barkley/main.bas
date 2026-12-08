@@ -2,7 +2,8 @@
 defint A-Z
 option explicit
 
-from engine.video import AllotStore, CloseScreen, CountFrame
+from engine.video import AllotStore, BarInk, CloseScreen
+from engine.video import CountFrame
 from engine.video import DrawRate, Flip, LoadDone, LoadPart
 from engine.video import OpenScreen
 from engine.input import Poll
@@ -58,7 +59,7 @@ sub Main (wd as World)
     dim now as single, last as single, c as Clock, n as integer
 
     OpenScreen wd.art
-    wd.art.bar.ink = CWHITE
+    BarInk wd.art, CWHITE
     LoadPart wd.art, PART_ART
     LoadTables wd.lv
     BuildArt wd.art, wd.tn
