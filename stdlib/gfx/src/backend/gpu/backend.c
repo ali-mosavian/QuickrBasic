@@ -629,9 +629,13 @@ static bool screen_open(Gx *const g, const QxScreen *const s, const PxFormat f)
     return true;
 }
 
+/* The screen's rows the CPU wrote sent first: a draw sends them, but none may follow. */
 static void screen_flip(Gx *const g)
 {
-    if (!gpu_palette(gpu(g), &g->palette, false))
+    const Source screen = surf_source(&g->surfaces, SURF_SCREEN);
+    GpuSource sent;
+
+    if (!gpu_texture(gpu(g), &screen, 0, &sent) || !gpu_palette(gpu(g), &g->palette, false))
         gx_fail(ERR_MEMORY);
 
     gpu_play(gpu(g), true);
