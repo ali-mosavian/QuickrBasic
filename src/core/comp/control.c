@@ -398,12 +398,13 @@ void ctrl_for(Comp *const C, const bool stepped)
     forloop(C, e->pos, doneof(e), stepped);
 }
 
-/* The counter of the FOR at for (its token): its variable, comp.p kept. */
+/* The counter of the FOR at for (its token): its variable, comp.p kept; Syntax error when no name
+   follows FOR (FOR SGN, FOR 1). */
 static uint32_t counterof(Comp *const C, const uint8_t *const at)
 {
     const uint8_t *const p = C->p;
     C->p = at + 1;
-    const uint32_t id = comp_var(C, 0, 0);
+    const uint32_t id = comp_name(C);
     C->p = p;
     return id;
 }
