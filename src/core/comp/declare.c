@@ -24,7 +24,8 @@
  * | dc_warn | decl_warning; repl_declare formats it | D4 |
  * | g_typ, g_fld | Decl.types, TypeDef.fields (TypeDef: T_NAM T_NF T_SIZE, Field: F_NAM F_ET F_SUB F_FIX F_OFF) | D2 |
  * | g_obase, g_oexp, g_obset, g_odim, g_ndev, g_dscope, g_dredim | decl.opts, baseset, dimmed, ndefev, scope, redim | D2 |
- * | g_dfev, TDEFEV, NDEV, DEVSZ | Decl.defevs of DefEvent {line, deft[26]} | D2 |
+ * | g_dfev, TDEFEV, DEVSZ | Decl.defevs of DefEvent {line, deft[26]} | D2 |
+ * | NDEV | none: the events grow | D5 |
  * | g_dast, g_etsz | decl_astype[5], decl_etsize[10] | MIRROR |
  * | g_dft0, g_dett | deft0, deftype | MIRROR |
  * | g_wpre .. g_wtail, g_wbuf | repl_warn (io/repl.c) | MOVED |
@@ -35,6 +36,8 @@
  * - D3. It takes the tables, scopes and symbols it changes, and the line's place and loading
  *   flag; errors raise through Fault.
  * - D4. It names the statement; the REPL writes the warning.
+ * - D5. No limit on the DEFtype events: as many as memory holds. Each imported module's first
+ *   line is one.
  */
 #include "comp/declare.h"
 #include <string.h>
@@ -523,9 +526,6 @@ static void decl_defevent(DeclScan *const ds)
     uint32_t n = d->ndefev;
 
     if (!n || d->defevs[n - 1].line != ds->line) {
-        if (n >= NDEV)
-            decl_fail(ds, E_OM);
-
         decl_room(ds, (void **)&d->defevs, n, &d->defcap, sizeof *d->defevs);
         n = ++d->ndefev;
     }

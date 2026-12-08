@@ -7,7 +7,7 @@
 #include "mem/symbols.h"
 #include "util/btab.h"
 
-enum { NDEV = 256, NLETTERS = 26 };
+enum { NLETTERS = 26 };
 
 /* A fixed array field's dimension, ours: its lower bound, its elements. */
 typedef struct {
