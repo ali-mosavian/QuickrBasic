@@ -558,7 +558,7 @@ CASES = {
     # BINARY and RANDOM: GET, PUT, FIELD, LSET, RSET, LOC, LOF, SEEK. GET and PUT's left-out
     # record pushed nothing.
     "qb_file_rec": ("OPEN \"B.DAT\" FOR BINARY AS #1\r\na% = 258: b& = 65536 + 3: c! = 1.5: d# = 2.25: s$ = \"xyz\"\r\nPUT #1, , a%\r\nPUT #1, , b&\r\nPUT #1, , c!\r\nPUT #1, , d#\r\nPUT #1, , s$\r\nPRINT LOF(1), LOC(1), SEEK(1)\r\nGET #1, 1, x%\r\nGET #1, , y&\r\nGET #1, , z!\r\nGET #1, , w#\r\nt$ = SPACE$(3)\r\nGET #1, , t$\r\nPRINT x%; y&; z!; w#; t$\r\nCLOSE\r\nOPEN \"R.DAT\" FOR RANDOM AS #1 LEN = 10\r\nFIELD #1, 4 AS n$, 6 AS m$\r\nLSET n$ = \"ab\": RSET m$ = \"cd\"\r\nPUT #1, 2\r\nLSET n$ = \"zz\"\r\nGET #1, 2\r\nPRINT \"[\" + n$ + \"][\" + m$ + \"]\", LOC(1), LOF(1)\r\nCLOSE\r\nKILL \"B.DAT\": KILL \"R.DAT\"\r\n",
-                    " 21            21            22 \r\n 258  65539  1.5  2.25 xyz\r\n"
+                    " 23            23            24 \r\n 258  65539  1.5  2.25 xyz\r\n"
                     "[ab  ][    cd]               2             20 \r\n", "ERROR"),
     # File errors as QBasic numbers them; the other OPEN, FILEATTR, LOCK, NAME, the directories,
     # BSAVE and BLOAD.
@@ -618,7 +618,7 @@ CASES = {
     # LEN of a number was a type mismatch.
     "qb_len_num": ('DIM d AS DOUBLE, i AS INTEGER\r\ns$ = "abc"\r\n'
                    'PRINT LEN(a%); LEN(b&); LEN(c!); LEN(e#); LEN(d); LEN(i); LEN(s$)\r\n',
-                   " 2  4  4  8  8  2  3 \r\n", "ERROR"),
+                   " 4  4  4  8  8  4  3 \r\n", "ERROR"),
     # & after a whole number was a syntax error.
     "qb_lit_long": ("PRINT 70000&; -5%\r\n", " 70000 -5 \r\n", "ERROR"),
     # SINGLE EXP overflowed at SINGLE's range: 22712 was error 6, not BC's infinity.
@@ -894,6 +894,19 @@ CASES |= {
                              "SUB neg (x AS SHORT)", "x = -x", "END SUB",
                              "SUB outer (x AS SHORT)", "neg x: x = x - 1", "END SUB"),
                          " 7  10  7 \r\n 1 -5  1 \r\n 4  1 \r\n-6 -5 \r\nov 6 \r\n 255  7 \r\n", "ERROR"),
+    # GET, PUT and LEN of an INTEGER alone (a variable, a field, an element) took QBasic's 2 bytes, not
+    # its 4: &H11223344 read back as 3344, and -2 PUT to a record as 65534. A SHORT keeps 2.
+    "qb_int_width": (bas("TYPE R", "a AS INTEGER", "END TYPE",
+                         "DIM i AS INTEGER, h AS SHORT, r AS R, e(1) AS INTEGER",
+                         "PRINT LEN(i); LEN(k%); LEN(r.a); LEN(h)",
+                         'OPEN "W.DAT" FOR BINARY AS #1: l& = &H11223344: PUT #1, , l&: PUT #1, , l&',
+                         "GET #1, 1, i: PRINT HEX$(i); LOC(1)", "GET #1, 1, r.a: PRINT HEX$(r.a); LOC(1)",
+                         "GET #1, 1, e(1): PRINT HEX$(e(1)); LOC(1)", "GET #1, 1, h: PRINT HEX$(h); LOC(1)",
+                         "k% = 7: PUT #1, 1, k%: PRINT LOC(1)", 'CLOSE #1: KILL "W.DAT"',
+                         'OPEN "W.DAT" FOR RANDOM AS #1 LEN = 4: i = -2: PUT #1, 1, i: GET #1, 1, l&: PRINT l&',
+                         'CLOSE #1: KILL "W.DAT"'),
+                     " 4  4  4  2 \r\n11223344 4 \r\n11223344 4 \r\n11223344 4 \r\n3344 2 \r\n 4 \r\n-2 \r\n",
+                     "ERROR"),
 }
 
 # NEXT a, b skipped b's NEXT when a's loop was left, by EXIT FOR or never entered: b ran once

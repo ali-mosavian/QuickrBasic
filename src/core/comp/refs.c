@@ -540,13 +540,13 @@ static uint32_t vakind(Comp *const C, const uint32_t id)
     if (v->info & SK_DBL)
         return va_pack(VA_RAW, 8);
     switch (v->info & VK_MASK) {
-    case VK_INT: /* 2 bytes but a LONG's; a BYTE's its cell's first; a SHORT element's 2 */
+    case VK_INT: /* 4 bytes; a BYTE 1, a SHORT 2: an element's own, else of its cell */
         if (v->type == ET_BY)
             return va_pack(VA_RAW, 1);
-        if (v->type == ET_SH && v->info & VI_ARR)
-            return va_pack(VA_RAW, 2);
+        if (v->type == ET_SH)
+            return v->info & VI_ARR ? va_pack(VA_RAW, 2) : va_pack(VA_I2, 4);
 
-        return va_pack(v->type == ET_I4 ? VA_RAW : VA_I2, 4);
+        return va_pack(VA_RAW, 4);
 
     case VK_STR:
         return va_pack(VA_DESC, comp_fix(C, id, v->info & VI_ARR));
@@ -565,8 +565,7 @@ Node *ref_place(Comp *const C, uint32_t *const vk)
 
     if (r != nullptr) {
         const RecRef *const rec = &r->rec;
-        *vk = desc_field(rec) ? va_pack(VA_DESC, 0)
-                              : va_pack(rec->et == ET_I2 ? VA_I2 : VA_RAW, field_size(rec));
+        *vk = desc_field(rec) ? va_pack(VA_DESC, 0) : va_pack(VA_RAW, field_size(rec));
         return r;
     }
 
@@ -628,7 +627,7 @@ bool ref_len(Comp *const C, uint32_t *const size)
         if (r != nullptr) {
             *size = field_size(&r->rec);
             found = comp_cur(C) == ')' && !desc_field(&r->rec);
-        } else { /* a scalar: % 2, & ! 4, # 8 */
+        } else { /* a scalar: % & ! 4, # 8, a SHORT 2, a BYTE 1 */
             const uint32_t id = comp_var(C, 0, 0);
 
             if (!(symb_var(C->symb, id)->info & VI_ARR)) {

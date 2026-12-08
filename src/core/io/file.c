@@ -7,7 +7,7 @@
  * LEN handlers set file.mode and file.reclen, file_open takes the name and number.
  *
  * A variable's place, as the compiler's va gives it, is its address and a kind in the top byte,
- * VA_DESC (a string's Desc; n its STRING * n), VA_RAW (n bytes), VA_I2 (an INT kept as 2 bytes);
+ * VA_DESC (a string's Desc; n its STRING * n), VA_RAW (n bytes), VA_I2 (a SHORT, 2 bytes of its cell);
  * n in the low 24 bits. A RANDOM channel's record is RECMAX bytes of file.recs at its index: FIELD's
  * strings point into it, so it is in the arena.
  *
@@ -69,7 +69,7 @@ void file_init(
     fi->allo = al;
 }
 
-/* An INT kept in 2 bytes, widened. */
+/* A SHORT kept in 2 bytes, widened. */
 static uint32_t widen16(const uint16_t v) { return (uint32_t)(int32_t)(int16_t)v; }
 
 /* String value s as a 0-ended name. Error: Bad file name, empty. */
@@ -631,7 +631,7 @@ static void file_from_record(
     }
 }
 
-/* BINARY: the variable's bytes to or from the file; an INT as 2 bytes. */
+/* BINARY: the variable's bytes to or from the file; a SHORT as 2 bytes. */
 static void binary(
     Session *const S,
     Chan *const c,
@@ -650,7 +650,7 @@ static void binary(
             return;
         }
 
-        if (bytes_in(S, c, i2, 2) < 2) /* GET an INT: 2 bytes, widened */
+        if (bytes_in(S, c, i2, 2) < 2) /* GET a SHORT: 2 bytes, widened */
             c->eof = true;
 
         wr32(p, widen16(load16(i2)));
