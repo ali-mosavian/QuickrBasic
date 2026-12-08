@@ -715,17 +715,24 @@ void gpu_play(Gpu *const g, const bool show)
     g->passing = false;
 }
 
-void gpu_wrote(Gpu *const g, const uint32_t h, const int32_t top, const int32_t bottom)
+bool gpu_wrote(Gpu *const g, const Source *const s, const int32_t top, const int32_t bottom)
 {
-    GpuTexture *const e = gpu_made(g, h);
+    GpuTexture *const e = gpu_made(g, s->texture);
     const bool none = e && e->top >= e->bottom;
 
     if (!e)
-        return;
+        return true;
+
+    const int32_t from = none || top < e->top ? top : e->top;
+    const int32_t to = none || bottom > e->bottom ? bottom : e->bottom;
+
+    if (!gpu_sync(g, s, from, to))
+        return false;
 
     g->epoch++;
-    e->top = none || top < e->top ? top : e->top;
-    e->bottom = none || bottom > e->bottom ? bottom : e->bottom;
+    e->top = from;
+    e->bottom = to;
+    return true;
 }
 
 GpuCount gpu_counted(Gpu *const g)

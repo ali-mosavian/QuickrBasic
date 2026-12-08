@@ -685,7 +685,10 @@ static BackendCount counted(Gx *const g)
 
 static void wrote(Gx *const g, const uint32_t h, const int32_t top, const int32_t bottom)
 {
-    gpu_wrote(gpu(g), h, top, bottom);
+    const Source s = surf_source(&g->surfaces, h);
+
+    if (!gpu_wrote(gpu(g), &s, top, bottom))
+        gx_fail(ERR_MEMORY);
 }
 
 static void forget(Gx *const g, const uint32_t h) { gpu_forget(gpu(g), h); }

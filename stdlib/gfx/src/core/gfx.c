@@ -110,8 +110,8 @@ void gx_wrote(Gx *const g, const uint32_t h, const Rect r)
     const Source p = surf_source(&g->surfaces, h);
     const int32_t top = p.at.y + r.y;
 
-    surf_wrote(&g->surfaces, surf_get(&g->surfaces, h));
     g->backend->wrote(g, p.texture, top, top + r.h);
+    surf_wrote(&g->surfaces, surf_get(&g->surfaces, h));
 }
 
 bool gx_apart(Gx *const g, const uint32_t dst, const uint32_t src)
