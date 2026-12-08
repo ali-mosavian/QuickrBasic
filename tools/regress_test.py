@@ -1059,6 +1059,15 @@ CASES |= {
                              "end sub"), " 5 \r\n", "ERROR"),
 }
 
+# NEXT with no counter took its FOR's, a name there or not: a keyword's or number's token was read
+# as a name's, its id from bytes past it (here the ~s). The compiler crashed, SIGSEGV or SIGBUS,
+# instead of reporting the FOR's Syntax error.
+CASES |= {
+    "for_counter_keyword": (bas("option explicit", "sub F", " for sgn = 1 to 2", ' print "' + "~" * 240 + '"',
+                                " next", "end sub"), ".BAS:3: Syntax error", None),
+    "for_counter_number": (bas("for 1", "next"), ".BAS:1: Syntax error", None),
+}
+
 # FUNCTION f (..) AS type(), ours: its result an array, the caller's hidden one passed, emptied as the
 # FUNCTION starts; a() = f(..) moves it, f(..) passes it. In f, f(i) is its result's element.
 SQUARES = ("function Squares (n as integer) as long()", " redim Squares(1 to n)",
