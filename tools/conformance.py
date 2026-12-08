@@ -22,6 +22,7 @@ INT16 = "% is 32-bit here, QBasic's 16"
 NOD = "BC's code without /D: integer overflow wraps; QBasic raises Overflow, as this build"
 SKIP = {
     "Q45U08": INT16 + ": AS INTEGER is 4 bytes in a record",
+    "Q45BI55": INT16 + ": PUT of a % writes 4 bytes",
     "hex_oct_negative": INT16 + ": HEX$, OCT$ of a negative %",
     "ovfpol": INT16 + ": 32767 + 1 fits",
     "farchk": INT16 + ": a LONG subscript is not Overflow",
