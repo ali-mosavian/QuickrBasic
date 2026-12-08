@@ -177,8 +177,9 @@ void gpu_close(Gpu *g);
 bool gpu_texture(Gpu *g, const Source *p, uint32_t want, GpuSource *out);
 /* p's root's depth texture, made, all 0, if it had none (*fresh then): false, no memory. */
 bool gpu_depth(Gpu *g, const Source *p, uint32_t *id, bool *fresh);
-/* Rows top to bottom of the root h written by the CPU. */
-void gpu_wrote(Gpu *g, uint32_t h, int32_t top, int32_t bottom);
+/* Rows top to bottom of s's root written by the CPU, s its version before: those sent with them,
+   from the first written to the last, read back first where the GPU drew. False, no memory. */
+bool gpu_wrote(Gpu *g, const Source *s, int32_t top, int32_t bottom);
 /* The draws after go into id, w by h, within clip, with depth texture deep (0 none), the list
    played first once it holds LIST_MOST bytes: false, no memory. */
 bool gpu_target(Gpu *g, uint32_t id, uint32_t deep, int32_t w, int32_t h, Rect clip);

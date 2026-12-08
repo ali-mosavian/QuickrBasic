@@ -36,6 +36,8 @@ line once covered two pixels a step. Each run ends unless drawn by the backend i
 fallen back to pages matched software unseen. A virtual Mac, CI's, has no GPU: not compared there.
 A Quickr program imports text, Quickr's library in the app's Resources/lib: once the app shipped
 none, and F5 stopped at the import unless BASICLIB was set.
+Rows the CPU wrote with surface.write after the GPU drew once took its stale rows with them to the
+GPU: between two bands the screen showed black, and a surface drawn into lost its draws.
 """
 
 import os
@@ -70,6 +72,8 @@ GFX_SCENE = (
     "gfx.draw.clear canvas&, 1\ngfx.draw.rect canvas&, 4, 4, 60, 40, 4, gfx.draw.FILL\n"
     "gfx.draw.line canvas&, 0, 119, 159, 0, 14\ngfx.draw.circle canvas&, 100, 60, 20, 2, gfx.draw.FILL\n"
     "s& = gfx.surface.new(16, 16)\ngfx.draw.clear s&, 9\ngfx.draw.rect s&, 0, 0, 7, 7, 12, gfx.draw.FILL\n"
+    "dim band(79) as byte\nfor i = 0 to 79: band(i) = 12: next\ngfx.surface.write s&, 0, 12, 16, 1, band()\n"
+    "gfx.surface.write canvas&, 100, 10, 40, 2, band()\ngfx.surface.write canvas&, 100, 110, 40, 2, band()\n"
     'gfx.draw.sprite canvas&, 120, 90, s&, 0\ngfx.draw.text canvas&, 4, 100, "GPU", 15\n'
     "gfx.draw.circle canvas&, 40, 80, 15.3, 10, 0\ngfx.draw.arc canvas&, 130.5, 30, 18, 0.5, 4, 13\n"
     "gfx.draw.circle canvas&, 70.25, 70.5, 6.5, 11, gfx.draw.FILL\ngfx.display.flip\n" + LOOP

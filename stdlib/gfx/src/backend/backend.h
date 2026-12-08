@@ -39,7 +39,7 @@ typedef struct {
     BackendCount (*counted)(Gx *g);
     /* Rows top to bottom of h current for the CPU: false, raised. */
     bool (*sync)(Gx *g, uint32_t h, int32_t top, int32_t bottom);
-    /* Rows top to bottom of the root h written by the CPU. */
+    /* Rows top to bottom of the root h written by the CPU, before its version counts them. */
     void (*wrote)(Gx *g, uint32_t h, int32_t top, int32_t bottom);
     /* h, a surface, freed. */
     void (*forget)(Gx *g, uint32_t h);

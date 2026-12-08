@@ -60,7 +60,7 @@ bool gx_array(const QxArray *a, uint32_t elem, uint32_t need);
 const void *gx_elements(const QxArray *a, uint32_t elem, int32_t first, int32_t n);
 /* Room for n points placed: null, raised. */
 Vec *gx_points(Gx *g, uint32_t n);
-/* r of h's pixels written by the CPU: counted, and told the backend. */
+/* r of h's pixels written by the CPU: told the backend, then counted. */
 void gx_wrote(Gx *g, uint32_t h, Rect r);
 /* dst and src, surfaces, are not over the same pixels (one surface, or its views): false, raised.
    A GPU cannot draw a texture into itself. */
