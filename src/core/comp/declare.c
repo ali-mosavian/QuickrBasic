@@ -428,13 +428,17 @@ static void decl_fail(const DeclScan *const ds, const uint8_t code)
     decl_fail_at(ds, ds->at, code);
 }
 
-/* The TYPE named at the cursor, past it; Type mismatch: a Quickr record QBasic can't use. */
+/* The TYPE named at the cursor, past it. TYPE not defined: no TYPE's name; Type mismatch: a
+   Quickr record QBasic can't use. */
 static uint32_t decl_record(DeclScan *const ds)
 {
     const uint8_t *const at = ds->at;
     const uint32_t t = symb_name(ds->sy, decl_name(ds, nullptr))->rec;
 
-    if (t && decl_type(ds->d, t)->alien) {
+    if (!t)
+        decl_fail_at(ds, at, E_TND);
+
+    if (decl_type(ds->d, t)->alien) {
         const uint32_t off = ds->body ? (uint32_t)(at - ds->body) : FAULT_KEEP;
         fault_raise(
             ds->d->fault,
@@ -1201,7 +1205,7 @@ static void decl_shared(DeclScan *const ds, const uint8_t flag)
 
         scop_bind(ds->sc, decl_own(ds->d), n)->flags |= flag;
 
-        for (;;) { /* past ( ) and AS type */
+        for (;;) { /* past ( ) and AS type, a TYPE's name one defined */
             const uint8_t c = *ds->at;
 
             if (!c || c == ':')
@@ -1209,7 +1213,11 @@ static void decl_shared(DeclScan *const ds, const uint8_t flag)
             if (c == ',')
                 break;
 
-            ds->at = decl_item(ds->at);
+            if (c == TK_AS && ds->at[1] == M_VAR) {
+                ds->at++;
+                decl_record(ds);
+            } else
+                ds->at = decl_item(ds->at);
         }
 
         ds->at++;

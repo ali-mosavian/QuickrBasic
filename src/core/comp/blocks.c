@@ -512,7 +512,7 @@ static void blok_procstmt(BlokScan *const sc, const uint8_t *const s, const uint
         const bool arr = after[0] == '(' && after[1] == ')';
 
         if (q[1] == M_VAR && !symb_name(sc->sy, comp_nameof(q + 1))->rec) /* no such TYPE */
-            blok_fail(sc, E_SN, 0, defoff + (uint32_t)(q + 1 - s), sc->line, nullptr, 0);
+            blok_fail(sc, E_TND, 0, defoff + (uint32_t)(q + 1 - s), sc->line, nullptr, 0);
         if (q[1] == M_VAR || arr) { /* its body past the JMP: the result emptied there */
             blok_resultarg(sc, p);
             p->entry = blok_target(sc, defoff, PAST_JMP);

@@ -283,7 +283,8 @@ enum : uint8_t {
     E_TMD = 64, /* Too many dimensions */
     E_TTB = 65, /* TYPE more than 65535 bytes */
     E_NEX = 66, /* Name not exported: FROM's, or mod.name's */
-    E_LAST = E_NEX,
+    E_TND = 67, /* TYPE not defined: an AS clause's name */
+    E_LAST = E_TND,
 };
 
 /* QBasic's ERR numbers the runtime raises (fault_qberr), as ERROR n raises them. */

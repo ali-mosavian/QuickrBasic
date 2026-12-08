@@ -1420,6 +1420,23 @@ static void redeclare(Session *const S, const uint32_t line)
     l->flags = (uint8_t)((l->flags & ~LF_NODEF) | (S->decl.deft ? 0 : LF_NODEF));
 }
 
+/* redeclare between runs, the editor's: an error is its line's alone, the run's to report. */
+static void redeclare_lenient(Session *const S, const uint32_t line)
+{
+    const bool active = S->vm.err.active;
+    uint8_t *const opip = S->vm.opip;
+    Catch c;
+    fault_push(&S->fault, &c);
+
+    if (!setjmp(c.jb)) {
+        redeclare(S, line);
+        fault_pop(&S->fault);
+    }
+
+    S->vm.err.active = active;
+    S->vm.opip = opip;
+}
+
 /* Past line's module: the program's end, or an LF_TOP, the next module's top. */
 static bool past_module(const Prog *const pg, const uint32_t line)
 {
@@ -1432,15 +1449,19 @@ static uint32_t next_line(const Prog *const pg, const uint32_t line)
 }
 
 /* QBasic module m's lines declared, its file's DEFtypes and OPTIONs from its first line. */
-static void declare_module(Session *const S, const uint32_t m)
+static void declare_module(Session *const S, const uint32_t m, const bool lenient)
 {
     const uint32_t top = modu_top_of(&S->modu, m);
     const uint32_t from = m ? top + prog_line(&S->prog, top)->len : PROGBASE;
     decl_module(&S->decl, &S->scop, &S->symb, sc_module(m), top);
     S->decl.native = modu_mod(&S->modu, m)->native;
 
-    for (uint32_t line = from; !past_module(&S->prog, line); line = next_line(&S->prog, line))
-        redeclare(S, line);
+    for (uint32_t line = from; !past_module(&S->prog, line); line = next_line(&S->prog, line)) {
+        if (lenient)
+            redeclare_lenient(S, line);
+        else
+            redeclare(S, line);
+    }
 
     S->decl.native = false;
 }
@@ -1453,7 +1474,8 @@ static uint32_t stages(Session *const S)
     return modu_stages(&S->modu);
 }
 
-void repl_declare_stage(Session *const S, const uint32_t stage)
+/* repl_declare_stage's; lenient: the editor's, between runs. */
+static void declare_stage(Session *const S, const uint32_t stage, const bool lenient)
 {
     const uint32_t n = modu_count(&S->modu), *const order = modu_ordered(&S->modu);
 
@@ -1462,9 +1484,11 @@ void repl_declare_stage(Session *const S, const uint32_t stage)
         const ModuMod *const mod = modu_mod(&S->modu, m);
 
         if (!mod->dialect && mod->stage == stage && (!m || modu_top_of(&S->modu, m)))
-            declare_module(S, m);
+            declare_module(S, m, lenient);
     }
 }
+
+void repl_declare_stage(Session *const S, const uint32_t stage) { declare_stage(S, stage, false); }
 
 void repl_declared(Session *const S)
 {
@@ -1474,7 +1498,8 @@ void repl_declared(Session *const S)
 }
 
 /* The program's lines read, declared by stages: a stage's QBasic modules, each after those it
-   imports, then each other dialect's (its Dialect.guest_declare), before the next stage's. */
+   imports, then each other dialect's (its Dialect.guest_declare), before the next stage's.
+   Lenient: the editor's, between runs: a line's error, a guest's too, is the run's to report. */
 static void declare_program(Session *const S, const bool lenient)
 {
     const uint32_t top = stages(S);
@@ -1482,7 +1507,7 @@ static void declare_program(Session *const S, const bool lenient)
 
     for (uint32_t stage = 0; stage <= top; stage++) {
         uint32_t declared = 0; /* by dial_index */
-        repl_declare_stage(S, stage);
+        declare_stage(S, stage, lenient);
 
         for (uint32_t i = 0; i < n; i++) { /* each dialect's once a stage */
             const Dialect *const d = guest_of(S, order[i]);
