@@ -576,6 +576,14 @@ CASES = {
     "qb_inps_long": ('OPEN "I.TMP" FOR OUTPUT AS #1: PRINT #1, STRING$(300, "z"); "ab": CLOSE\r\n'
                      'OPEN "I.TMP" FOR INPUT AS #1: a$ = INPUT$(301, #1): b$ = INPUT$(1, 1): CLOSE\r\n'
                      'KILL "I.TMP": PRINT LEN(a$); RIGHT$(a$, 2); b$\r\n', " 301 zab\r\n", "ERROR"),
+    # Each INPUT # read a line of its own, the last one's rest dropped: of 1,2,3 then 4,...,
+    # INPUT #1, a: INPUT #1, b gave 1 and 4.
+    "qb_input_rest": ('OPEN "IC.TMP" FOR OUTPUT AS #1: PRINT #1, "1,2,3"\r\n'
+                      'PRINT #1, "4,"; CHR$(34); "a,b"; CHR$(34); ",tail": PRINT #1, "7";: CLOSE #1\r\n'
+                      'OPEN "IC.TMP" FOR INPUT AS #1: INPUT #1, a: INPUT #1, b: PRINT a; b\r\n'
+                      "LINE INPUT #1, l$: PRINT l$\r\nINPUT #1, c: INPUT #1, s$: PRINT c; s$; EOF(1)\r\n"
+                      'LINE INPUT #1, l$: PRINT l$\r\nINPUT #1, d: PRINT d; EOF(1)\r\nCLOSE #1: KILL "IC.TMP"\r\n',
+                      " 1  2 \r\n3\r\n 4 a,b 0 \r\ntail\r\n 7 -1 \r\n", "ERROR"),
     # DEF FN had one numeric parameter: several, typed, a string's, EXIT DEF and END DEF were
     # syntax errors. Its parameters local, the rest the module's; arguments by value.
     "qb_deffn_qb": ('DEF FNadd% (a AS INTEGER, b AS INTEGER) = a + b\r\nDEF FNup$ (s$) = UCASE$(s$) + "!"\r\n'

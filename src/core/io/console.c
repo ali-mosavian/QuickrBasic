@@ -234,6 +234,7 @@ Status cons_prompt(Cons *const co)
 
 Status cons_read(Cons *const co)
 {
+    co->inat = chnl_tell(&co->chnl->ch[co->chnl->in]);
     const int32_t n = cons_getline(co);
 
     if (n < 0) {

@@ -31,6 +31,7 @@ typedef struct Cons {
     uint32_t sbcap;     /* sbuf's room, sblen's byte too */
     uint32_t inlen;     /* inbuf's line, its length */
     int32_t inpos;      /* INPUT: the end of the last field, -1 before the first */
+    uint32_t inat;      /* INPUT#: inbuf's line's offset in its file */
     bool from_file;     /* INPUT#: no prompts, a field past the line reads the next */
     bool stdin_con;     /* standard input is the console, read key by key */
     uint8_t status;     /* the I/O status (I.LD.ST), always 0 */

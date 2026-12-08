@@ -259,13 +259,21 @@ void stmt_fin(Session *const S) { input(S, ITEM_SNGL); }
 void stmt_sin(Session *const S) { input(S, ITEM_STRING); }
 void stmt_din(Session *const S) { input(S, ITEM_DOUBLE); }
 
-/* IN.END: ?Extra ignored for fields left. */
+/* IN.END: ?Extra ignored for fields left; INPUT#'s file back to the field after its last, for the
+   next read. */
 void stmt_inend(Session *const S)
 {
-    if (redo(S) || S->cons.from_file || S->cons.inpos == -1)
+    Cons *const co = &S->cons;
+
+    if (redo(S) || co->inpos == -1 || !co->inbuf[co->inpos])
         return;
-    if (S->cons.inbuf[S->cons.inpos])
-        cons_msg(&S->cons, MSG_EXTRA);
+    if (!co->from_file) {
+        cons_msg(co, MSG_EXTRA);
+        return;
+    }
+
+    Chan *const c = &S->chnl.ch[S->chnl.in];
+    fault_check(&S->fault, chnl_unread(c, co->inat + (uint32_t)co->inpos + 1));
 }
 
 /* GET to a number: the key waiting as a digit, 0 none. Syntax error: not a digit. */
