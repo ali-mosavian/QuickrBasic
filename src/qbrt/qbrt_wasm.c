@@ -1,9 +1,11 @@
 /* The runtime's device on wasm: the headless one, as on the host (qbrt_host.c), its framebuffer
    the page's to show. The music's tick is the page's thread's, as the host's tick thread. */
+#include <string.h>
 #include <time.h>
 #include "plat/pfil.h"
 #include "plat/psys.h"
 #include "qbrt/qbrt.h"
+#include "dev.h"
 #include "headless.h"
 #include "wasm.h"
 
@@ -79,6 +81,71 @@ void __wrap_dev_voice(const unsigned voice, const DevVoice *const v)
     js_voice(voice, v, 1u + v->layers);
     __real_dev_voice(voice, v);
 }
+
+/* A voice's frame and whether it sounds, the worklet's to write after each render: by voice, kept for good, as the
+   worklet may write one after it is let go. */
+typedef struct {
+    uint32_t frame, sounding;
+} Heard;
+static Heard **heard;
+static unsigned heard_count;
+
+void __real_dev_voice_open(unsigned voice);
+void __real_dev_voice_close(unsigned voice);
+
+void __wrap_dev_voice_open(const unsigned voice)
+{
+    if (voice >= heard_count) {
+        Heard **const more = dev_take((voice + 1) * 2 * sizeof *more);
+
+        if (heard)
+            memcpy(more, heard, heard_count * sizeof *more);
+        dev_give(heard);
+        heard = more;
+        heard_count = (voice + 1) * 2;
+    }
+    if (!heard[voice]) {
+        heard[voice] = dev_take(sizeof **heard);
+        js_synth_heard(voice, heard[voice]);
+    }
+    __real_dev_voice_open(voice);
+}
+
+void __wrap_dev_voice_close(const unsigned voice)
+{
+    js_synth_close(voice);
+    __real_dev_voice_close(voice);
+}
+
+void __wrap_dev_voice_seek(const unsigned voice, const unsigned long frame)
+{
+    js_synth_seek(voice, (uint32_t)frame);
+}
+
+unsigned long __wrap_dev_voice_at(const unsigned voice)
+{
+    return voice < heard_count && heard[voice] ? __atomic_load_n(&heard[voice]->frame, __ATOMIC_RELAXED) : 0;
+}
+
+int __wrap_dev_voice_sounding(const unsigned voice)
+{
+    return voice < heard_count && heard[voice] && __atomic_load_n(&heard[voice]->sounding, __ATOMIC_RELAXED);
+}
+
+/* The page gathers the frames out of the program's memory and sends them, once all have come, to the worklet, which
+   keeps them in its own, the synthesizer's. */
+int __wrap_dev_sample_new(const unsigned id, const DevSample *const m)
+{
+    return (int)js_synth_sample_new(id, (uint32_t)(m->count * m->channels * (m->bits / 8u)), m->bits, m->channels);
+}
+
+int __wrap_dev_sample_put(const unsigned id, const void *const frames, const unsigned long bytes)
+{
+    js_synth_sample_put(id, frames, (uint32_t)bytes);
+    return 1;
+}
+
+void __wrap_dev_sample_free(const unsigned id) { js_synth_sample_free(id); }
 
 void __wrap_dev_tone(const unsigned hertz)
 {

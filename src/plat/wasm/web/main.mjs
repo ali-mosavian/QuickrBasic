@@ -70,9 +70,9 @@ function keep(path, bytes) {
 
 // The speaker: a square wave, from the first key or click (a browser wants a gesture first). The
 // synthesizer's voices and the extensions' audio streams: an AudioWorklet (synth.mjs), at the rate
-// the module was told (AUDIO_RATE); those sent before it is ready wait for it.
+// the module was told (AUDIO_RATE); those sent before it is ready wait for it, and its samples before a sound too.
 let audio, osc, gain, synth;
-const voices = [];
+const waiting = [];
 const synthModule = WebAssembly.compileStreaming(fetch('synth.wasm'));
 function wake() {
   if (!audio) {
@@ -86,15 +86,17 @@ function wake() {
     Promise.all([synthModule, audio.audioWorklet.addModule('synth.mjs')]).then(([module]) => {
       synth = new AudioWorkletNode(audio, 'synth', { outputChannelCount: [2], processorOptions: { module } });
       synth.connect(audio.destination);
-      for (const v of [...streams.splice(0), ...voices.splice(0)]) synth.port.postMessage(v);
+      for (const m of [...streams.splice(0), ...waiting.splice(0)]) tell(m);
     }).catch((e) => console.error('no synthesizer:', e));
   }
   if (audio.state !== 'running') audio.resume().catch(() => {});
 }
 function voice(n, bytes) {
-  if (!audio) return;
-  if (synth) synth.port.postMessage([n, bytes]);
-  else voices.push([n, bytes]);
+  if (audio) tell([n, bytes]);
+}
+function tell(m) {
+  if (synth) synth.port.postMessage(m, m.frames ? [m.frames.buffer] : []);
+  else waiting.push(m);
 }
 const streams = [];
 function stream(spec) {
@@ -149,6 +151,8 @@ worker.onmessage = ({ data }) => {
     tone(data.tone);
   } else if ('voice' in data) {
     voice(data.voice, data.bytes);
+  } else if ('synth' in data) {
+    tell(data.synth);
   } else if ('audio' in data) {
     stream(data.audio);
   } else if ('out' in data) {

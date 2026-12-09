@@ -38,7 +38,7 @@ enum {
 };
 
 enum Stage { STAGE_ATTACK, STAGE_DECAY, STAGE_RELEASE, STAGE_CUT };
-enum { SYNTH_FM_FINE = DEV_FM + 1 }; /* FM whose modulator has a phase of its own: voice_run's kind, not a DevWave */
+enum { SYNTH_FM_FINE = DEV_SAMPLE + 1 }; /* FM, its modulator's phase its own: voice_run's kind, not a DevWave */
 
 /* SID's times from silence to full (attack) and from full to silence (decay, release), ms */
 static const uint16_t attack_ms[16] = {2, 8, 16, 24, 38, 56, 68, 80, 100, 250, 500, 800, 1000, 3000, 5000, 8000};
@@ -90,7 +90,7 @@ void synth_init(Synth *const s, const uint32_t rate, const SynthHeap *const heap
     }
 }
 
-static void give_all(const Synth *const s, SynthVoice *v)
+static void give_voices(const Synth *const s, SynthVoice *v)
 {
     while (v) {
         SynthVoice *const next = v->next;
@@ -102,8 +102,14 @@ static void give_all(const Synth *const s, SynthVoice *v)
 
 void synth_end(Synth *const s)
 {
-    give_all(s, s->voices);
-    give_all(s, s->spare);
+    give_voices(s, s->voices);
+    give_voices(s, s->spare);
+    while (s->samples) {
+        SynthSample *const next = s->samples->next;
+
+        s->heap.give(s->samples);
+        s->samples = next;
+    }
     s->voices = s->spare = nullptr;
 }
 
@@ -214,6 +220,7 @@ static void begin(const Synth *const s, SynthOsc *const o, const DevVoice *const
     o->mphase = (uint32_t)((uint64_t)o->phase * o->mul >> 16); /* where a whole ratio's would be */
     o->mphase2 = (uint32_t)((uint64_t)o->phase2 * o->mul >> 16);
     o->fed[0] = o->fed[1] = o->fed2[0] = o->fed2[1] = 0;
+    o->at_frame = o->part = 0;
     o->age = 0;
     o->lfo = 0;
     o->at = samples && from ? from : o->step;
@@ -228,12 +235,25 @@ static int32_t gain_of(const unsigned volume)
     return (int32_t)(volume * (uint32_t)VOICE_LOUD * 32768u / (HIGHEST_NIBBLE * 32767u));
 }
 
+/* Sample `id`'s frames, null none. */
+static const DevSample *frames_of(const Synth *const s, const unsigned id)
+{
+    for (const SynthSample *m = s->samples; m; m = m->next)
+        if (m->id == id)
+            return &m->frames;
+    return nullptr;
+}
+
 /* An oscillator set to `v`, its note begun if `attack`. */
 static void sound(const Synth *const s, SynthOsc *const o, const DevVoice *const v, const bool attack,
                   const bool afresh)
 {
     o->set = *v;
-    o->step = v->hertz * s->per_hertz + v->hertz * s->rest / s->rate; /* hertz * 2^32 / rate */
+    o->sample = v->wave == DEV_SAMPLE ? frames_of(s, v->sample) : nullptr;
+    if (o->sample) /* frames a sample, 2^16 one */
+        o->step = (uint32_t)(((uint64_t)v->hertz << 16) / s->rate);
+    else
+        o->step = v->hertz * s->per_hertz + v->hertz * s->rest / s->rate; /* hertz * 2^32 / rate */
     if (v->pitch)
         o->step = hundredths_of(o->step, v->pitch);
     o->mul = v->fine ? (v->ratio * 100u + v->fine) * 65536u / 100 : 0;
@@ -485,7 +505,8 @@ static int envelope_run(const Synth *const s, const SynthOsc *const o, const int
     return k < left ? (int)k : left;
 }
 
-#if defined(__i386__) && defined(_WIN32) /* DOS: voice_run's samples by plat/dos32/synthrun.asm, but a fine FM's */
+/* DOS: voice_run's samples by plat/dos32/synthrun.asm, but a fine FM's and a sample's */
+#if defined(__i386__) && defined(_WIN32)
 #define SYNTH_ASM 1
 #endif
 
@@ -519,6 +540,42 @@ static int envelope_run(const Synth *const s, const SynthOsc *const o, const int
     return sine[(o->phase + (uint32_t)bend * o->depth) >> SINE_SHIFT];
 }
 
+/* A sample's frame `i`, its channels' mean, -32768 to 32767. */
+[[gnu::always_inline]] static inline int32_t frame(const DevSample *const m, const uint32_t i)
+{
+    if (m->bits == 8) {
+        const uint8_t *const at = (const uint8_t *)m->frames + i * m->channels;
+        const int32_t first = (at[0] - 128) * 256;
+
+        return m->channels == 2 ? (first + (at[1] - 128) * 256) >> 1 : first;
+    }
+    const int16_t *const at = (const int16_t *)m->frames + i * m->channels;
+
+    return m->channels == 2 ? (at[0] + at[1]) >> 1 : at[0];
+}
+
+/* The sample's next sample, between two of its frames by the part, and on by the step. Past its end it plays again
+   from its start if it loops, else it is silent and the voice is cut. */
+[[gnu::always_inline]] static inline int32_t sampled(SynthOsc *const o)
+{
+    const DevSample *const m = o->sample;
+
+    if (!m || o->at_frame >= m->count) {
+        o->stage = STAGE_CUT;
+        return 0;
+    }
+    const uint32_t next = o->at_frame + 1 < m->count ? o->at_frame + 1 : o->set.loop ? 0 : o->at_frame;
+    const int32_t from = frame(m, o->at_frame), to = frame(m, next);
+    const int32_t out = from + ((to - from) * (int32_t)(o->part >> 1) >> 15);
+    const uint32_t part = o->part + (o->step & 0xFFFF);
+
+    o->part = (uint16_t)part;
+    o->at_frame += (o->step >> 16) + (part >> 16);
+    if (o->at_frame >= m->count && o->set.loop)
+        o->at_frame %= (uint32_t)m->count;
+    return out;
+}
+
 /* The wave's next sample, -32767 to 32767. */
 [[gnu::always_inline]] static inline int32_t wave(SynthOsc *const o, const int16_t *const sine)
 {
@@ -544,6 +601,8 @@ static int envelope_run(const Synth *const s, const SynthOsc *const o, const int
     case SYNTH_FM_FINE:
         o->mphase += o->mstep;
         return fm(o, sine, o->mphase);
+    case DEV_SAMPLE:
+        return sampled(o);
     default:
         return (o->phase >> 20 < o->set.width ? 32767 : -32767) + edge(o->phase, o->step) -
                edge(o->phase - ((uint32_t)o->set.width << 20), o->step);
@@ -558,7 +617,7 @@ static int envelope_run(const Synth *const s, const SynthOsc *const o, const int
 #ifdef SYNTH_ASM
     return one;
 #endif
-    if (!o->set.spread || o->set.wave == DEV_NOISE)
+    if (!o->set.spread || o->set.wave == DEV_NOISE || o->set.wave == DEV_SAMPLE)
         return one;
     const SynthOsc first = *o;
 
@@ -757,7 +816,7 @@ void synth_run(SynthRun *r);
             o.mstep2 = (uint32_t)((uint64_t)o.step2 * o.mul >> 16);
         }
 #ifdef SYNTH_ASM
-        if (wave_kind == SYNTH_FM_FINE) {
+        if (wave_kind == SYNTH_FM_FINE || wave_kind == DEV_SAMPLE) {
             samples_run(s, &o, sum, i, run, delta, gain, filter);
             i += run;
             continue;
@@ -800,6 +859,8 @@ void synth_run(SynthRun *r);
     into->fed2[1] = o.fed2[1];
     into->lfo = o.lfo;
     into->age = o.age;
+    into->at_frame = o.at_frame;
+    into->part = o.part;
 }
 
 #define VOICE_FILTERS(w)                                                                                               \
@@ -822,6 +883,9 @@ static void voice(const Synth *const s, SynthOsc *const o, int32_t *const sum, c
         break;
     case DEV_NOISE:
         switch (o->set.filter) { VOICE_FILTERS(DEV_NOISE) }
+        break;
+    case DEV_SAMPLE:
+        switch (o->set.filter) { VOICE_FILTERS(DEV_SAMPLE) }
         break;
     case DEV_FM:
         if (o->mul)
@@ -881,7 +945,7 @@ static void voices(Synth *const s, int32_t *const sum, int32_t *const left, int3
     for (SynthVoice *v = s->voices; v; v = v->next) {
         const SynthOsc *const o = &v->osc;
         const bool quiet = silent(v);
-        const int to = o->set.pan ? o->set.pan - PAN_MIDDLE : 0; /* -7 the left, 7 the right */
+        const int to = o->set.pan ? (o->set.pan - PAN_MIDDLE) * 100 + o->set.lean : 0; /* -700 left, 700 right */
         const bool aside = left && to && !quiet;
         const bool roomed = o->set.reverb && !quiet;
 
@@ -899,7 +963,7 @@ static void voices(Synth *const s, int32_t *const sum, int32_t *const left, int3
         }
         layered(s, v, one, n);
         if (aside) {
-            const int32_t near = PAN_MIDDLE - 1, far = near - (to < 0 ? -to : to);
+            const int32_t near = (PAN_MIDDLE - 1) * 100, far = near - (to < 0 ? -to : to);
             int32_t *const more = to < 0 ? left : right, *const less = to < 0 ? right : left;
 
             for (int i = 0; i < n; i++) {
@@ -1009,4 +1073,63 @@ void synth_render(Synth *const s, int16_t *const out, const int count)
 void synth_render_stereo(Synth *const s, int16_t *const out, const int frames)
 {
     render(s, out, frames, 2);
+}
+
+void synth_voice_seek(Synth *const s, const unsigned id, const uint32_t frame)
+{
+    SynthVoice *const v = voice_of(s, id);
+
+    if (v) {
+        v->osc.at_frame = frame;
+        v->osc.part = 0;
+    }
+}
+
+uint32_t synth_voice_at(const Synth *const s, const unsigned id)
+{
+    const SynthVoice *const v = voice_of(s, id);
+
+    return v ? v->osc.at_frame : 0;
+}
+
+bool synth_voice_sounding(Synth *const s, const unsigned id)
+{
+    SynthVoice *const v = voice_of(s, id);
+
+    return v && !silent(v);
+}
+
+bool synth_sample(Synth *const s, const unsigned id, const DevSample *const frames)
+{
+    SynthSample **at = &s->samples;
+
+    while (*at && (*at)->id != id)
+        at = &(*at)->next;
+    SynthSample *m = *at;
+
+    if (m) /* its voices cut first: none plays frames given back */
+        for (SynthVoice *v = s->voices; v; v = v->next)
+            for (int k = 0; k < DEV_LAYERS; k++) {
+                SynthOsc *const o = k ? &v->layer[k - 1] : &v->osc;
+
+                if (o->sample == &m->frames) {
+                    o->sample = nullptr;
+                    o->stage = STAGE_CUT;
+                }
+            }
+    if (!frames) {
+        if (m) {
+            *at = m->next;
+            s->heap.give(m);
+        }
+        return true;
+    }
+    if (!m) {
+        if (!(m = s->heap.take(sizeof *m)))
+            return false;
+        *m = (SynthSample){.next = s->samples, .id = id};
+        s->samples = m;
+    }
+    m->frames = *frames;
+    return true;
 }

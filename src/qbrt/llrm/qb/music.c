@@ -7,7 +7,9 @@
 
 #include "music.h"
 #include "nhstutil.h"
+#include "sample.h"
 #include "song.h"
+#include "voices.h"
 
 /* The queues count time in parts of a clock tick: a synthesizer that renders its own samples ticks them from its
    sample count (music_fine_tick, after MGL's mixer and its module player), else the clock tick runs a tick's parts
@@ -337,4 +339,6 @@ void music_halt(void)
     }
 
     song_give();
+    voices_give();
+    sample_give();
 }

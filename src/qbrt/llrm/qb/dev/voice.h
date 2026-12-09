@@ -4,11 +4,11 @@
 #define QB_DEV_VOICE_H
 
 enum { DEV_VOICES = 32, PAN_MIDDLE = 8, DEV_LAYERS = 4 };
-enum DevWave { DEV_PULSE, DEV_TRIANGLE, DEV_SAW, DEV_NOISE, DEV_FM };
+enum DevWave { DEV_PULSE, DEV_TRIANGLE, DEV_SAW, DEV_NOISE, DEV_FM, DEV_SAMPLE };
 enum DevFilter { DEV_UNFILTERED, DEV_LOW_PASS, DEV_BAND_PASS, DEV_HIGH_PASS };
 
 typedef struct DevVoice {
-    unsigned hertz;          /* 0 silences the voice at once */
+    unsigned hertz;          /* 0 silences the voice at once; DEV_SAMPLE's: the sample's frames a second */
     unsigned short width;    /* the pulse's high part, 4096ths of a period */
     unsigned short envelope; /* attack, decay, sustain, release from the high nibble: SID's 0 to 15 */
     unsigned short cutoff;   /* the filter's, Hz */
@@ -46,6 +46,16 @@ typedef struct DevVoice {
     unsigned char rate;      /* how often the vibrato's wobble goes round, tenths of a hertz, 1 to 200; 0 is 6 Hz */
     unsigned char tremolo;   /* the loudness wavers by so many 16ths of itself each way, 0 to 15, with the vibrato */
     unsigned char wobble;    /* the cutoff wavers by so many tones each way, 0 to 15, with the vibrato */
+    unsigned char loop;      /* DEV_SAMPLE: from its end it plays again from its start; 0 it ends there */
+    unsigned char lean;      /* hundredths of a step of pan past `pan` to the right, 0 to 99 */
+    unsigned short sample;   /* DEV_SAMPLE: the sample it plays (dev_sample_new's) */
 } DevVoice;
+
+/* A sample's frames, where its owner keeps them: 8-bit unsigned or 16-bit signed, a frame its channels in turn. */
+typedef struct DevSample {
+    const void *frames;
+    unsigned long count; /* frames */
+    unsigned char bits, channels;
+} DevSample;
 
 #endif

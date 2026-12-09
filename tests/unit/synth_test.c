@@ -26,6 +26,7 @@ size_t headless_voice_count(void);
 HeadlessVoice headless_voice(size_t index);
 void headless_voice_forget(void);
 size_t headless_voice_unopened(void);
+DevSample headless_sample(unsigned id);
 void headless_reset(void);
 void headless_run(long hundredths);
 
@@ -741,6 +742,133 @@ TEST(synth_stereo_puts_a_voice_where_its_pan_is)
     CHECK(tops[2][1] == tops[0][0] && tops[2][0] == 0);
     CHECK(tops[3][0] == tops[3][1] && tops[3][0] == tops[0][0]);
     CHECK(tops[4][0] == tops[4][1] && tops[4][0] == tops[0][0]);
+}
+
+/* S's hundredths: 11.50 is between 11 and 12, the far side's share by its hundredths. */
+TEST(synth_stereo_pan_in_hundredths)
+{
+    static Synth s;
+    static int16_t both[RATE / 5], far[RATE / 10];
+    int tops[3];
+
+    for (int k = 0; k < 3; k++) {
+        DevVoice v = note(441, DEV_SAW, 0x00F0);
+
+        v.pan = (unsigned char)(k < 2 ? 11 + k : 11);
+        v.lean = (unsigned char)(k == 2 ? 50 : 0);
+        start(&s, RATE);
+        synth_voice(&s, 0, &v);
+        synth_render_stereo(&s, both, RATE / 10);
+        for (int i = 0; i < RATE / 10; i++)
+            far[i] = both[i * 2];
+        tops[k] = peak(far, RATE / 10);
+    }
+    CHECK(tops[1] < tops[2] && tops[2] < tops[0] && abs(tops[2] * 2 - tops[0] - tops[1]) < 4);
+}
+
+enum { FRAMES = 1000 };
+static int16_t frames[FRAMES * 2];
+
+/* A sampled note of sample 1 at `hertz` frames a second, held, played from silence in s; sample 1 the frames. */
+static DevVoice sampled(Synth *const s, const unsigned hertz, const DevSample m)
+{
+    DevVoice v = note(hertz, DEV_SAMPLE, 0x00F0);
+
+    v.sample = 1;
+    start(s, RATE);
+    CHECK(synth_sample(s, 1, &m));
+    synth_voice(s, 0, &v);
+    return v;
+}
+
+/* A sample plays its frames at its rate: at the output's, each frame a sample, then the voice is cut; twice as fast,
+   in half the time; looped, on from its start. Where it is follows. */
+TEST(synth_sample_plays_its_frames_at_its_rate)
+{
+    static Synth s;
+    const DevSample m = {frames, FRAMES, 16, 1};
+
+    for (int i = 0; i < FRAMES; i++)
+        frames[i] = (int16_t)(i % 50 < 25 ? 8000 : -8000);
+    sampled(&s, RATE, m);
+    synth_render(&s, buf, FRAMES / 2);
+    CHECK(synth_voice_at(&s, 0) == FRAMES / 2 && synth_voice_sounding(&s, 0));
+    CHECK(rises(buf + 25, FRAMES / 2 - 25) == FRAMES / 2 / 50 - 1);
+    synth_render(&s, buf, FRAMES);
+    CHECK(peak(buf + FRAMES / 2 + 100, FRAMES / 2 - 100) == 0 && !synth_voice_sounding(&s, 0));
+    sampled(&s, RATE * 2, m);
+    synth_render(&s, buf, FRAMES / 2 + 100);
+    CHECK(peak(buf + FRAMES / 2 + 50, 50) == 0 && abs(rises(buf, FRAMES / 2) - FRAMES / 50) <= 1);
+    DevVoice v = sampled(&s, RATE, m);
+    v.loop = 1;
+    synth_voice(&s, 0, &v);
+    synth_render(&s, buf, FRAMES * 5 / 2);
+    CHECK(synth_voice_at(&s, 0) == FRAMES / 2 && synth_voice_sounding(&s, 0) && peak(buf + FRAMES * 2, 400) > 2000);
+}
+
+/* Between two frames a sample is the line between them: at half the rate, every other sample of a sample of
+   alternate +-A is half way, 0. */
+TEST(synth_sample_steps_between_frames_on_a_line)
+{
+    static Synth s;
+    int halfway = 0;
+
+    for (int i = 0; i < FRAMES; i++)
+        frames[i] = (int16_t)(i & 1 ? -16000 : 16000);
+    sampled(&s, RATE / 2, (DevSample){frames, FRAMES, 16, 1});
+    synth_render(&s, buf, FRAMES);
+    for (int i = 200; i < FRAMES; i += 2)
+        halfway += buf[i + 1] == 0 && abs(buf[i]) > 4000;
+    CHECK(halfway == (FRAMES - 200) / 2);
+    CHECK(synth_voice_at(&s, 0) == FRAMES / 2);
+}
+
+/* 8-bit unsigned frames sound as 16-bit ones 256 times them; two channels as one of their mean. */
+TEST(synth_sample_8_bit_and_stereo_sound_as_16_bit_mono)
+{
+    static Synth s;
+    static int16_t mono[FRAMES];
+    static uint8_t bytes[FRAMES];
+
+    for (int i = 0; i < FRAMES; i++) {
+        bytes[i] = (uint8_t)(128 + (i % 40 < 20 ? 60 : -60));
+        frames[i] = (int16_t)((bytes[i] - 128) * 256);
+    }
+    sampled(&s, RATE, (DevSample){frames, FRAMES, 16, 1});
+    synth_render(&s, mono, FRAMES);
+    sampled(&s, RATE, (DevSample){bytes, FRAMES, 8, 1});
+    synth_render(&s, buf, FRAMES);
+    CHECK(peak(mono, FRAMES) > 2000 && !memcmp(buf, mono, sizeof mono));
+    for (int i = FRAMES - 1; i >= 0; i--) {
+        const int16_t f = frames[i];
+
+        frames[i * 2] = (int16_t)(f + 3000);
+        frames[i * 2 + 1] = (int16_t)(f - 3000);
+    }
+    sampled(&s, RATE, (DevSample){frames, FRAMES, 16, 2});
+    synth_render(&s, buf, FRAMES);
+    CHECK(!memcmp(buf, mono, sizeof mono));
+}
+
+/* A voice set to a frame plays from there as one whose sample starts there; a sample dropped cuts its voices. */
+TEST(synth_sample_seeks_and_is_dropped)
+{
+    static Synth s;
+    static int16_t from[FRAMES / 2];
+
+    for (int i = 0; i < FRAMES; i++)
+        frames[i] = (int16_t)(i * 31 % 20000 - 10000);
+    sampled(&s, RATE, (DevSample){frames + FRAMES / 2, FRAMES / 2, 16, 1});
+    synth_render(&s, from, FRAMES / 2);
+    sampled(&s, RATE, (DevSample){frames, FRAMES, 16, 1});
+    synth_voice_seek(&s, 0, FRAMES / 2);
+    synth_render(&s, buf, FRAMES / 2);
+    CHECK(peak(from, FRAMES / 2) > 2000 && !memcmp(buf, from, sizeof from));
+    sampled(&s, RATE, (DevSample){frames, FRAMES, 16, 1});
+    synth_render(&s, buf, 100);
+    CHECK(synth_sample(&s, 1, nullptr));
+    synth_render(&s, buf, 200);
+    CHECK(peak(buf, 200) == 0 && !synth_voice_sounding(&s, 0));
 }
 
 /* The page's AudioWorklet (synth.wasm) renders filtered noise to this hash; the Mac and DOS must too. A float filter
@@ -1653,4 +1781,134 @@ TEST(synth_patches_render_as_before)
         CHECK(hash == patches[i].hash);
     }
     qbrt_realtime(true);
+}
+
+/* A test's frames, `file` its memory. */
+static int read_memory(void *const file, void *const at, const unsigned long bytes)
+{
+    memcpy(at, file, bytes);
+    return 1;
+}
+
+/* The voice log's setting `at`, rendered alone through a synthesizer that has sample `n` as the platform was given it:
+   RATE samples in buf. */
+static void render_logged(const size_t at, const int n)
+{
+    static Synth s;
+    const DevSample m = headless_sample((unsigned)n);
+    const HeadlessVoice h = headless_voice(at);
+
+    start(&s, RATE);
+    synth_voice_open(&s, h.voice);
+    CHECK(synth_sample(&s, (unsigned)n, &m));
+    synth_voice(&s, h.voice, h.v);
+    synth_render(&s, buf, RATE);
+}
+
+/* PLAY's W5 plays sample n: O3 C at its own rate, O4 C at twice it, through the synthesizer at that pitch. A sample
+   that is not there, or a layer not a sample under one, is Illegal function call. */
+TEST(play_w5_plays_a_sample_at_its_note)
+{
+    enum { FRAMES = 22050 / 2 };
+    static int16_t square[FRAMES];
+    static const char *const missing[] = {"10 PLAY \"W5,999 C\"", nullptr};
+    static const char *const mixed[] = {"10 PLAY \"W5,1 J1,200 W1 C\"", nullptr};
+    char line[64];
+    const char *const lines[] = {line, nullptr};
+
+    for (int i = 0; i < FRAMES; i++)
+        square[i] = (int16_t)(i % 50 < 25 ? 9000 : -9000);
+    const int n = sample_load(sizeof square, 22050, 16, 1, read_memory, square);
+    qbrt_realtime(false);
+    music_clear();
+    const size_t first = headless_voice_count();
+    snprintf(line, sizeof line, "10 PLAY \"T120 L4 W5,%d O3 C O4 C\"", n);
+    CHECK(n > 0 && unit_run(S, lines) == ST_OK);
+    headless_run(200);
+    qbrt_realtime(true);
+    size_t on[2] = {0};
+    unsigned k = 0;
+    for (size_t i = first; i < headless_voice_count() && k < 2; i++)
+        if (headless_voice(i).v[0].gate && headless_voice(i).v[0].wave == DEV_SAMPLE)
+            on[k++] = i;
+    CHECK(k == 2 && headless_voice(on[0]).v[0].hertz == 22050 && headless_voice(on[1]).v[0].hertz == 44100);
+    render_logged(on[1], n);
+    CHECK(abs(rises(buf, RATE / 4) - RATE / 4 / 50) <= 1); /* at twice its rate, the output's: a frame a sample */
+    music_clear();
+    CHECK(unit_run(S, missing) == E_USR && unit_run(S, mixed) == E_USR);
+    sample_free(n);
+}
+
+/* The program's voices: a sample played sounds its frames through the synthesizer, at the rate set, one set before the
+   play too (the play took the sample's own, and its first block sounded at it); rate 0 the sample's own. V7.50 half of
+   V15. */
+TEST(snd_voice_plays_its_sample_through_the_synth)
+{
+    enum { FRAMES = 4000 };
+    static int16_t square[FRAMES], at_full[RATE / 4];
+
+    for (int i = 0; i < FRAMES; i++)
+        square[i] = (int16_t)(i % 40 < 20 ? 9000 : -9000);
+    const int n = sample_load(sizeof square, RATE, 16, 1, read_memory, square), v = voices_new();
+    voices_play(v, n);
+    render_logged(headless_voice_count() - 1, n);
+    memcpy(at_full, buf, sizeof at_full);
+    voices_set_rate(v, RATE / 2);
+    voices_set_volume(v, 750);
+    voices_play(v, n);
+    render_logged(headless_voice_count() - 1, n); /* as the play sent it */
+    CHECK(abs(rises(buf, FRAMES) - FRAMES / 80) <= 1 && abs(peak(buf, FRAMES) * 2 - peak(at_full, FRAMES)) <= 2);
+    voices_set_rate(v, 0);
+    voices_play(v, n);
+    render_logged(headless_voice_count() - 1, n);
+    CHECK(abs(rises(buf, FRAMES) - FRAMES / 40) <= 1);
+    voices_free(v);
+    sample_free(n);
+}
+
+/* A test's square wave, 16-bit mono, 40 frames a period, on from frame *file. */
+static int read_square(void *const file, void *const at, const unsigned long bytes)
+{
+    unsigned long *const frame = file;
+    int16_t *const s = at;
+
+    for (unsigned long i = 0; i < bytes / 2; i++, ++*frame)
+        s[i] = (int16_t)(*frame % 40 < 20 ? 9000 : -9000);
+    return 1;
+}
+
+/* A sample larger than the program's heap (the host's: 64 MB) loads, into the platform's own memory, and plays: in the
+   heap it was Out of memory, and a game's music track did not load. */
+TEST(snd_sample_larger_than_the_heap_plays)
+{
+    enum : unsigned long { FRAMES = 40ul << 20 };
+    unsigned long frame = 0;
+    const int n = sample_load(FRAMES * 2, RATE, 16, 1, read_square, &frame);
+
+    CHECK(n > 0 && sample_frames(n) == FRAMES);
+    if (n <= 0)
+        return;
+    const int v = voices_new();
+    voices_play(v, n);
+    render_logged(headless_voice_count() - 1, n);
+    CHECK(abs(rises(buf, RATE) - RATE / 40) <= 1 && ((const int16_t *)headless_sample((unsigned)n).frames)[FRAMES - 1] < 0);
+    voices_free(v);
+    sample_free(n);
+}
+
+/* S's hundredths, as V's: S7.25 is pan 7 and 25 past it; S15.5 is past the right, Illegal function call. */
+TEST(play_s_takes_hundredths)
+{
+    static const char *const lines[] = {"10 PLAY \"S7.25 C\"", nullptr};
+    static const char *const past[] = {"10 PLAY \"S15.5 C\"", nullptr};
+
+    qbrt_realtime(false);
+    music_clear();
+    const size_t first = headless_voice_count();
+    CHECK(unit_run(S, lines) == ST_OK);
+    headless_run(50);
+    qbrt_realtime(true);
+    CHECK(headless_voice(first).v[0].pan == 7 && headless_voice(first).v[0].lean == 25);
+    music_clear();
+    CHECK(unit_run(S, past) == E_USR);
 }

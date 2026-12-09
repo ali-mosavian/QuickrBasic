@@ -27,14 +27,14 @@ may be `=var;` as in QBasic's commands. A number out of range is Illegal functio
 | Command | Sets | Range | Default |
 |---|---|---|---|
 | `V`n | volume, with up to two decimals: `V4.5` | 0–15 | 8 |
-| `W`n | wave: 0 pulse, 1 triangle, 2 sawtooth, 3 noise, 4 FM | 0–4 | 0 |
+| `W`n[`,`s] | wave: 0 pulse, 1 triangle, 2 sawtooth, 3 noise, 4 FM, 5 sample s (below) | n 0–5, s 1–65535 | 0 |
 | `Q`n | pulse width, percent high (wave 0 only) | 1–99 | 50 |
 | `H`a`,`d`,`s`,`r[`,`f] | envelope: attack, decay, sustain level, release, all four needed; fade (below) | 0–15 each | `H0,0,15,0` |
 | `Y`m[`,`f[`,`r[`,`s[`,`t]]]] | filter: 0 off, 1 low-pass, 2 band-pass, 3 high-pass; cutoff in Hz; resonance; sweep (below) | m 0–3, f 30–12000, r t 0–15, s 0 or 30–12000 | off, 1000, 0, 0, 0 |
 | `Z`r[`,`d[`,`f[`,`l[`,`b[`,`s]]]]] | FM's modulator: ratio, depth, fall, level, feedback, start (below) | r 0.01–15.99, d f l s 0–15, b 0–7 | `Z1,8,0,15,0,15` |
 | `U`n[`,`r[`,`a[`,`c]]] | vibrato: depth, rate, tremolo, the cutoff's wobble (below) | n a c 0–15, r 1–200 | `U0,60,0,0` |
 | `K`t[`,`q[`,`u[`,`p]]] | glide: time, from over, from under, from hundredths (below) | t q 0–15, u 0–24, p 0–1600 | `K0,0,0,0` |
-| `S`n | stereo place: 1 the left, 8 the middle, 15 the right | 1–15 | 8 |
+| `S`n | stereo place, with up to two decimals: 1 the left, 8 the middle, 15 the right | 1–15 | 8 |
 | `R`n | reverb: how much of the voice the room answers | 0–15 | 0 |
 | `I`n | unison: a second copy of the voice, n × 2 cents sharp | 0–15 | 0 |
 | `J`n[`,`p] | layer: the one the commands after it set; its pitch (below) | n 0–3, p 0–1600 | `J0` |
@@ -50,6 +50,15 @@ A number left off the end of `Y`, `Z`, `K` or `U` keeps its last value.
 | 2 | sawtooth | bright and buzzy: strings and brass once filtered |
 | 3 | noise | a hiss whose colour follows the note's pitch: drums, wind, explosions |
 | 4 | FM | a sine bent by a second sine: basses, brass, organs, bells, kicks |
+| 5 | sample | a recording: `W5,`s plays sample s (below) |
+
+### Samples: `W5`
+
+`W5,`s plays sample s, read from a file by `snd`'s `sample_load` or `sample_raw` (below). `O3 C`
+plays it at its own rate; each octave up doubles the rate, as a tape played faster. It plays once,
+then is silent. Envelope, filter, vibrato, glide, `V`, `S` and `R` apply to it as to any wave; `I`
+does not. Its layers are samples too, at its rate times their pitch. A sample that is not there is
+Illegal function call.
 
 ### Envelope: `H`
 
@@ -131,7 +140,8 @@ Where it starts:
 
 ### Stereo, reverb, unison: `S`, `R`, `I`
 
-- `S` places the voice between the left (1) and the right (15). A Sound Blaster is mono.
+- `S` places the voice between the left (1) and the right (15), in hundredths: `S7.5` is half way
+  from 7 to 8. A Sound Blaster is mono.
 - `R` sends that much of the voice to one shared room, whose tail lasts about a second. Keep drums
   and bass dry.
 - `I` plays the voice twice, the copy n × 2 cents sharp: the two beat against each other, as a
@@ -222,6 +232,31 @@ data 48, 24, 2, 61, 60
 music ev(), 0
 ```
 
+## Samples and voices: `snd`
+
+`import snd` reads sounds from files and plays them on voices of the program's own, through the same
+synthesizer, besides `PLAY`'s 32. A sample or a voice is a number.
+
+| Function | Does |
+|---|---|
+| `sample_load(file)` | a WAV file's sample: PCM, 8 or 16 bits, mono or stereo |
+| `sample_raw(file, offset, bytes, rate, bits, channels)` | `bytes` of a file from `offset`: frames of 8-bit unsigned or 16-bit signed samples, 1 or 2 channels, `rate` a second |
+| `sample_free s` | the sample gone; voices playing it stop |
+| `sample_frames(s)` | its frames |
+| `voice_new()` | a voice, silent: volume 15, pan 8, once; numbered 33 on |
+| `voice_free v` | it sounds on to its end, then its number is the next voice's |
+| `voice_play v, s` | sample s from its start, at the rate set |
+| `voice_stop v` | it lets go: its release |
+| `voice_set_volume v, x` | `V`'s 0–15, with hundredths |
+| `voice_set_pan v, x` | `S`'s 1–15, with hundredths |
+| `voice_set_rate v, hz` | frames a second, to 1000000; 0, as a new voice's, the sample's own |
+| `voice_set_loop v, on` | from its end it plays on from its start |
+| `voice_position(v)`, `voice_set_position v, frame` | the frame it is at, as last heard; on from a frame |
+| `voice_playing(v)` | whether it is sounding |
+
+A stereo sample plays as the mean of its channels, placed by its pan. A value out of range, or a
+voice or sample that is not there, is Illegal function call; a file not WAV, Bad file mode.
+
 ## Loudness
 
 Every voice at `V15` is as loud as it gets; the voices are added. When the sum would pass full
@@ -238,6 +273,10 @@ bass 10 to 12, drums 10 to 14.
 | DOS without one | voice 1 only, on the PC speaker, as a square wave: put the melody first |
 
 `SOUND`, `BEEP` and a `PLAY` with one string and none of these commands always use the speaker.
+
+A sample is kept out of the program's memory, so a long one fits: on the Mac and Linux in the
+host's, in the browser in the synthesizer's own. DOS keeps it in the one heap, which holds all of
+its memory.
 
 ## Example
 

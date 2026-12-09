@@ -44,8 +44,9 @@ void music_start(void);
 /* Whether `voice` has nothing of PLAY's queued or sounding: a song may take it. */
 int music_idle(unsigned voice);
 
-/* PLAY's note n, 1 to 84, in Hz (play.c). */
-unsigned play_hertz(int note);
+/* PLAY's note n, 1 to 84, in Hz in sound v (play.c); a sample's frames a second, its own rate at O3 C, 0 none. From
+   the tick too. */
+unsigned play_hertz(const DevVoice *v, int note);
 /* `commands`, PLAY's, set a fresh sound and its layers, which `sound` takes; a note among them is an Illegal function
    call (play.c). */
 void play_sound(SD *commands, DevVoice sound[DEV_LAYERS]);

@@ -39,6 +39,9 @@ HeadlessVoice headless_voice(size_t index);
 void headless_voice_forget(void);
 /* The voices set that dev_voice_open had not opened since dev_synth_close: a synthesizer would not play them. */
 size_t headless_voice_unopened(void);
+/* Sample `id` once all its frames have come; none: no frames. A voice's frame is the one dev_voice_seek gave it, and it
+   sounds while its last dev_voice holds a note: nothing renders here. */
+DevSample headless_sample(unsigned id);
 /* The logs' memory, the platform's: log as bytes, null when there is none; given back. From the tick's thread
    too. */
 void *headless_log_resize(void *log, size_t bytes);

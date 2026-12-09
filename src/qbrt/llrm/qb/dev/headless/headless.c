@@ -1,4 +1,5 @@
 #define _POSIX_C_SOURCE 200809L
+#include <stdint.h>
 #include <string.h>
 #include <time.h>
 
@@ -30,8 +31,19 @@ static HeadlessTone *tones;
 static size_t tone_count, tone_cap;
 static HeadlessVoice *voice_log;
 static size_t voice_count, voice_cap;
-static unsigned char voice_opened[DEV_VOICES]; /* by dev_voice_open, till dev_synth_close */
-static size_t voice_unopened;
+/* A voice by its number: opened by dev_voice_open till dev_voice_close or dev_synth_close; the frame it was set to; its
+   last setting's gate. */
+static struct VoiceState {
+    unsigned char opened, sounding;
+    unsigned long frame;
+} *voice_state;
+static size_t voice_states, voice_unopened;
+/* A sample by its number: its frames in headless_log_resize's memory, the host's; the bytes of them come so far. */
+static struct SampleState {
+    DevSample m;
+    unsigned long filled;
+} *samples;
+static size_t sample_cap;
 
 /* *log, of *cap records of size bytes, holds count + 1, grown by doubling; false: most reached, or no memory. */
 static int log_room(void *log, size_t *cap, size_t count, size_t size, size_t most)
@@ -183,10 +195,27 @@ void dev_tone(unsigned hertz)
     }
 }
 
+/* *table, of *cap records of size bytes, holds n + 1, those added zeroed; false: no memory. */
+static int table_room(void *table, size_t *cap, size_t n, size_t size)
+{
+    while (n >= *cap) {
+        const size_t was = *cap;
+        char *at;
+
+        if (!log_room(table, cap, was, size, SIZE_MAX))
+            return 0;
+        memcpy(&at, table, sizeof at);
+        memset(at + was * size, 0, (*cap - was) * size);
+    }
+    return 1;
+}
+
 void dev_voice(unsigned voice, const DevVoice *v)
 {
-    if (voice >= DEV_VOICES || !voice_opened[voice])
+    if (voice >= voice_states || !voice_state[voice].opened)
         voice_unopened++;
+    else
+        voice_state[voice].sounding = v->gate && v->hertz;
     if (log_room(&voice_log, &voice_cap, voice_count, sizeof *voice_log, VOICE_LOG)) {
         voice_log[voice_count].voice = voice;
         memcpy(voice_log[voice_count].v, v, (1 + v->layers) * sizeof *v);
@@ -199,15 +228,78 @@ void dev_synth_open(void) {}
 
 void dev_voice_open(unsigned voice)
 {
-    if (voice < DEV_VOICES)
-        voice_opened[voice] = 1;
+    if (table_room(&voice_state, &voice_states, voice, sizeof *voice_state))
+        voice_state[voice].opened = 1;
+}
+
+void dev_voice_close(unsigned voice)
+{
+    if (voice < voice_states)
+        voice_state[voice] = (struct VoiceState){0};
+}
+
+void dev_voice_seek(unsigned voice, unsigned long frame)
+{
+    if (voice < voice_states)
+        voice_state[voice].frame = frame;
+}
+
+unsigned long dev_voice_at(unsigned voice)
+{
+    return voice < voice_states ? voice_state[voice].frame : 0;
+}
+
+int dev_voice_sounding(unsigned voice)
+{
+    return voice < voice_states && voice_state[voice].sounding;
+}
+
+static unsigned long sample_bytes(const DevSample *m)
+{
+    return m->count * (m->bits / 8u) * m->channels;
+}
+
+int dev_sample_new(unsigned id, const DevSample *m)
+{
+    void *const frames = table_room(&samples, &sample_cap, id, sizeof *samples)
+                             ? headless_log_resize(0, sample_bytes(m))
+                             : 0;
+
+    if (frames)
+        samples[id] = (struct SampleState){{frames, m->count, m->bits, m->channels}, 0};
+    return frames != 0;
+}
+
+int dev_sample_put(unsigned id, const void *frames, unsigned long bytes)
+{
+    struct SampleState *const s = &samples[id];
+
+    memcpy((char *)s->m.frames + s->filled, frames, bytes);
+    s->filled += bytes;
+    return 1;
+}
+
+void dev_sample_free(unsigned id)
+{
+    if (id >= sample_cap)
+        return;
+    headless_log_free((void *)samples[id].m.frames);
+    samples[id] = (struct SampleState){0};
+}
+
+DevSample headless_sample(unsigned id)
+{
+    const struct SampleState *const s = id < sample_cap ? &samples[id] : 0;
+
+    return s && s->m.frames && s->filled == sample_bytes(&s->m) ? s->m : (DevSample){0};
 }
 
 void dev_audio_init(void) {}
 
 void dev_synth_close(void)
 {
-    memset(voice_opened, 0, sizeof voice_opened);
+    if (voice_states)
+        memset(voice_state, 0, voice_states * sizeof *voice_state);
 }
 
 size_t headless_voice_unopened(void)

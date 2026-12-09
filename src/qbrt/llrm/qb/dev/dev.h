@@ -41,11 +41,23 @@ void dev_key_discard(void);
 
 /* The speaker: a tone of `hertz` until the next call; 0 is silence. */
 void dev_tone(unsigned hertz);
-/* The synthesizer's voice 0 to DEV_VOICES - 1 (PLAY a$, b$, ...) set to `v` until the next call for it; a platform
-   with only the speaker plays voice 0 there. From the tick too. */
+/* The synthesizer's voice set to `v` until the next call for it: 0 to DEV_VOICES - 1 PLAY's (PLAY a$, b$, ...), the
+   rest the program's own (voices.c); a platform with only the speaker plays voice 0 there. From the tick too. */
 void dev_voice(unsigned voice, const DevVoice *v);
 /* The voice ready for dev_voice: its memory taken now, outside the tick. Out of memory when there is none. */
 void dev_voice_open(unsigned voice);
+/* The voice let go: it sounds on to its silence, its memory then the next voice's. */
+void dev_voice_close(unsigned voice);
+/* A sampled voice on from its sample's frame `frame`; the frame it is at, and whether it sounds, as last rendered. */
+void dev_voice_seek(unsigned voice, unsigned long frame);
+unsigned long dev_voice_at(unsigned voice);
+int dev_voice_sounding(unsigned voice);
+/* Sample `id`: m's count of frames, of its bits and channels (its frames none), held in the platform's own memory, not
+   the program's heap; 0: no room. Its frames come by dev_sample_put, in order, copied; it sounds once all have, 0 from
+   the last: no room. dev_sample_free lets it go, its voices cut. */
+int dev_sample_new(unsigned id, const DevSample *m);
+int dev_sample_put(unsigned id, const void *frames, unsigned long bytes);
+void dev_sample_free(unsigned id);
 /* A note for the synthesizer is queued: a platform that starts it on demand does so now, outside the tick. Called
    for every such note. dev_synth_close stops it when the program ends. */
 void dev_synth_open(void);

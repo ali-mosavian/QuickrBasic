@@ -70,7 +70,7 @@ endif
 
 # llrm's QB runtime (graphics, sound, the screen), src/qbrt/llrm: its portable part, then DOS's
 QBRT := src/qbrt/llrm
-QBRT_PORTABLE := $(addprefix qb/,console.c cntext.c cngfx.c gfx.c gline.c gcirc.c gpaint.c gputget.c gdraw.c play.c music.c song.c \
+QBRT_PORTABLE := $(addprefix qb/,console.c cntext.c cngfx.c gfx.c gline.c gcirc.c gpaint.c gputget.c gdraw.c play.c music.c song.c sample.c voices.c \
 	screen.c scrfn.c sleep.c sticks.c timer.c varptr.c error.c rtinit.c nhstutil.c nheap.c)
 QBRT_DOS_C := $(QBRT_PORTABLE) $(addprefix qb/,dos/m32/ad.c posix/block.c dev/dos/gfxdev.c \
 	$(addprefix dev/dos/m32/,clock.c con.c key.c prn.c sb.c text.c tone.c))
@@ -494,7 +494,7 @@ WASM_OBJ := $(WASM_C:src/%.c=build/wasm/obj/%.o) $(WASM_QBRT_C:%.c=build/wasm/qb
 	build/wasm/obj/qbrt/qbrt_wasm.o
 # the runtime's text screen is pscr's (src/plat/wasm/rtext.c), its tones the page's too (qbrt_wasm.c); frame and
 # render_stack the page's display
-WASM_WRAP := gd_set_mode dev_tone dev_voice $(addprefix dev_text_,size cursor move cursor_show get put write scroll pages_reset pages copy)
+WASM_WRAP := gd_set_mode dev_tone dev_voice $(addprefix dev_voice_,open close seek at sounding) $(addprefix dev_sample_,new put free) $(addprefix dev_text_,size cursor move cursor_show get put write scroll pages_reset pages copy)
 WASM_LDFLAGS := --no-entry --export=__main_void --export=__wasm_call_ctors --export=__stack_pointer --export=host_tick_fire --import-memory \
 	--export-table --growable-table \
 	--shared-memory --initial-memory=33554432 --max-memory=1073741824 --stack-first -z stack-size=8388608 \
@@ -544,9 +544,9 @@ build/web/demos/MODULES: $(shell find src/plat/wasm/web/demos -mindepth 2 -name 
 	{ cd src/plat/wasm/web/demos && find . -mindepth 2 -name '*.bas' | sed 's|^\./||'; \
 		printf '%s\n' $(notdir $(filter %.bas,$(GFX_DEMOS))); } | sort > $(CURDIR)/$@
 # the synthesizer alone, for the page's AudioWorklet (web/synth.mjs)
-build/web/synth.wasm: src/plat/wasm/worklet/worklet.c src/plat/synth/synth.c src/plat/synth/synth.h
+build/web/synth.wasm: src/plat/wasm/worklet/worklet.c src/plat/synth/synth.c src/plat/synth/synth.h src/core/util/heap.c
 	@mkdir -p $(@D)
-	$(CLANG) --target=wasm32-unknown-unknown -ffreestanding -nostdlib -mbulk-memory -std=c23 -O2 -Wall -Wextra -Isrc \
+	$(CLANG) --target=wasm32-unknown-unknown -ffreestanding -nostdlib -mbulk-memory -std=c23 -O2 -Wall -Wextra -Isrc -Isrc/core -Isrc/lib/include \
 		-Wl,--no-entry -Wl,--export-dynamic $(filter %.c,$^) -o $@
 build/web/ide.wasm: build/wasm/ide.wasm
 	@mkdir -p $(@D)

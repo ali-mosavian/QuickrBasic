@@ -1285,7 +1285,7 @@ static Exports qr_exported(const QProg *const p, const uint32_t k, QMem *const m
             .resarg = f->byarg,
         };
 
-        bool ok = !f->ntp && !f->ytx && !f->native && qr_et(p, f->result, &e->result.et) &&
+        bool ok = !f->ntp && !f->ytx && qr_et(p, f->result, &e->result.et) &&
                   e->result.et != ET_BY;
 
         if (!ok && f->rtype) /* a FUNCTION still, an error where called */

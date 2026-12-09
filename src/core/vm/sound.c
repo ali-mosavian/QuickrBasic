@@ -1,5 +1,6 @@
 /* The speaker's services (syscalls.def): SOUND, PLAY, PLAY of voices and PLAY(n), into llrm's music queue
- * (qbrt/qbrt.h), which the runtime's tick plays; instrument, music, note and beat(), its songs.
+ * (qbrt/qbrt.h), which the runtime's tick plays; instrument, music, note and beat(), its songs; snd's samples and
+ * voices (stdlib/snd.bas).
  *
  * # asm structure
  * | asm | here | |
@@ -7,7 +8,9 @@
  * | (none) | snd_* | NEW |
  */
 #include "session.h"
+#include "io/file.h"
 #include "io/repl.h"
+#include "io/slice.h"
 #include "mem/array.h"
 #include "mem/string.h"
 #include "qbrt/qbrt.h"
@@ -117,4 +120,139 @@ void snd_beat(Session *const S)
 {
     qbrt_tick_poll();
     exec_push(&S->vm, (Cell){.f = song_beat()});
+}
+
+/* bytes of the file at `file`, a PfilHandle, to at: false, fewer */
+static int read_frames(void *const file, void *const at, const unsigned long bytes)
+{
+    uint32_t got;
+
+    return pfil_read(*(PfilHandle *)file, at, (uint32_t)bytes, &got) == PFIL_OK && got == bytes;
+}
+
+/* The sample of s in file h, h closed, `err` the slice's: its number pushed. */
+static void sample_push(Session *const S, const PfilHandle h, const SampleSlice s, uint16_t err)
+{
+    int n = 0;
+
+    if (!err && pfil_seek(h, (int32_t)s.offset, PFIL_SET, nullptr) != PFIL_OK)
+        err = QB_PAST_END;
+    if (!err)
+        n = sample_load(s.bytes, s.rate, s.bits, s.channels, read_frames, (void *)&h);
+    pfil_close(h);
+    if (err)
+        fault_qberr(&S->fault, err);
+    if (n == QBRT_SAMPLE_NO_MEMORY)
+        repl_error(S, E_OM);
+    if (n == QBRT_SAMPLE_SHORT)
+        fault_qberr(&S->fault, QB_PAST_END);
+    exec_pushi(&S->vm, n);
+}
+
+void snd_sample_load(Session *const S)
+{
+    const PfilHandle h = file_read_open(S, exec_popa(&S->vm));
+    SampleSlice s;
+    const uint16_t err = wav_slice(h, &s);
+
+    sample_push(S, h, s, err);
+}
+
+void snd_sample_raw(Session *const S)
+{
+    SampleSlice s;
+
+    s.channels = (uint8_t)exec_popi(&S->vm);
+    s.bits = (uint8_t)exec_popi(&S->vm);
+    s.rate = (uint32_t)exec_popi(&S->vm);
+    s.bytes = (uint32_t)exec_popi(&S->vm);
+    s.offset = (uint32_t)exec_popi(&S->vm);
+    const PfilHandle h = file_read_open(S, exec_popa(&S->vm));
+
+    sample_push(S, h, s, raw_slice(h, &s));
+}
+
+void snd_sample_free(Session *const S)
+{
+    sample_free(exec_popi(&S->vm));
+}
+
+void snd_sample_frames(Session *const S)
+{
+    exec_pushi(&S->vm, (int32_t)sample_frames(exec_popi(&S->vm)));
+}
+
+void snd_voice_new(Session *const S)
+{
+    exec_pushi(&S->vm, voices_new());
+}
+
+void snd_voice_free(Session *const S)
+{
+    voices_free(exec_popi(&S->vm));
+}
+
+void snd_voice_play(Session *const S)
+{
+    const int32_t s = exec_popi(&S->vm);
+
+    voices_play(exec_popi(&S->vm), s);
+}
+
+void snd_voice_stop(Session *const S)
+{
+    voices_stop(exec_popi(&S->vm));
+}
+
+/* A double in hundredths, rounded; past a long's range, Illegal function call. */
+static long hundredths(Session *const S, const double x)
+{
+    if (!(x > -1e7 && x < 1e7))
+        repl_error(S, E_IQ);
+    return (long)(x * 100 + (x < 0 ? -0.5 : 0.5));
+}
+
+void snd_voice_volume(Session *const S)
+{
+    const long volume = hundredths(S, exec_popd(&S->vm));
+
+    voices_set_volume(exec_popi(&S->vm), volume);
+}
+
+void snd_voice_pan(Session *const S)
+{
+    const long pan = hundredths(S, exec_popd(&S->vm));
+
+    voices_set_pan(exec_popi(&S->vm), pan);
+}
+
+void snd_voice_rate(Session *const S)
+{
+    const long hertz = (hundredths(S, exec_popd(&S->vm)) + 50) / 100;
+
+    voices_set_rate(exec_popi(&S->vm), hertz);
+}
+
+void snd_voice_loop(Session *const S)
+{
+    const int32_t loop = exec_popi(&S->vm);
+
+    voices_set_loop(exec_popi(&S->vm), loop);
+}
+
+void snd_voice_at(Session *const S)
+{
+    exec_pushi(&S->vm, (int32_t)voices_position(exec_popi(&S->vm)));
+}
+
+void snd_voice_seek(Session *const S)
+{
+    const int32_t frame = exec_popi(&S->vm);
+
+    voices_set_position(exec_popi(&S->vm), frame);
+}
+
+void snd_voice_playing(Session *const S)
+{
+    exec_pushi(&S->vm, voices_playing(exec_popi(&S->vm)) ? -1 : 0);
 }

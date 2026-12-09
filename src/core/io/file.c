@@ -810,6 +810,14 @@ void file_bsave(Session *const S)
     S->vm.sp += 3;
 }
 
+PfilHandle file_read_open(Session *const S, const Addr s)
+{
+    PfilHandle h;
+
+    file_dos(&S->fault, pfil_open(file_name_of(&S->file, s), PFIL_READ, &h));
+    return h;
+}
+
 void file_bload(Session *const S)
 {
     const uint32_t flag = S->vm.sp++->u;

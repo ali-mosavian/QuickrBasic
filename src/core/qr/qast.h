@@ -399,7 +399,7 @@ struct QFn {
     bool sig;  /* its signature resolved */
     QVar *res; /* its result's variable, null none */
     QStmt *def, *end;
-    uint32_t proc;          /* its procedure (comp/blocks.h), qlink's */
+    uint32_t proc;          /* its procedure (comp/blocks.h), qlink's; a native's 0 but QBasic's */
     QFn *next;              /* the program's next */
     bool native;            /* native fn: no body, its calls the entry's code */
     const struct QNat *nat; /* a native's entry (qnat.h) */

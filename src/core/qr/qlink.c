@@ -289,17 +289,18 @@ static uint32_t qlink_npar(const QFn *const f)
     return n;
 }
 
-/* Does fn f run nowhere: unchecked, native, inline, a generic's model, a test without --test? */
-static bool qlink_none(const QProg *const p, const QFn *const f)
-{
-    return !f->sig || f->idle || f->native || qast_inline(f) || qast_generic(f) ||
-           (f->test && !p->testing);
-}
-
 /* Does QBasic call the fn token t names (QMod.called)? */
 static bool qlink_called(const QProg *const p, const QTok *const t)
 {
     return t && t->line < p->src.nlines && p->mods[p->src.lines[t->line].mod].called;
+}
+
+/* Does fn f run nowhere: unchecked, inline, a generic's model, a test without --test, a native
+   but a public one QBasic calls, which calls no native? */
+static bool qlink_none(const QProg *const p, const QFn *const f)
+{
+    return !f->sig || f->idle || qast_inline(f) || qast_generic(f) || (f->test && !p->testing) ||
+           (f->native && (f->priv || !qlink_called(p, f->name)));
 }
 
 /* The module of the fn token t names: one QBasic calls's (mem/module.h), else 0. */
@@ -452,8 +453,8 @@ static void qlink_vars(Comp *const C, const QProg *const p)
 
     for (QVar *v = p->vars; v; v = v->next) {
         if (v->constant || v->place ||
-            (v->fn && (v->fn->inl || v->fn->idle || v->fn->native || qast_generic(v->fn) ||
-                       (v->fn->test && !p->testing))))
+            (v->fn && (v->fn->inl || v->fn->idle || (v->fn->native && !v->fn->proc) ||
+                       qast_generic(v->fn) || (v->fn->test && !p->testing))))
             continue;
 
         const QTok *const name = v->kind == QV_TEMP || v->kind == QV_RESULT ? &hidden : v->name;

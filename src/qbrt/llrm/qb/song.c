@@ -183,7 +183,7 @@ static void start(unsigned sound, unsigned pitch, unsigned long length, unsigned
     Held *const h = &sg->held[voice];
 
     memcpy(h->sound, sg->instruments[sound], sizeof h->sound);
-    h->sound[0].hertz = play_hertz((int)pitch);
+    h->sound[0].hertz = play_hertz(h->sound, (int)pitch);
     h->sound[0].gate = 1;
     h->sound[0].trigger = ++h->trigger;
     h->loud = (byte)loud;

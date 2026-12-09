@@ -220,7 +220,7 @@ static const char diag_msgs[] =
     "`{name}` is not a variable-length STRING, the one kind of variable SADD and SSEG take\0"
     "use VARPTR for any other variable\0"
     "Parameter type mismatch /quickr\0"
-    "`{name}` is a Quickr function whose parameters or result QBasic has no equal for: a byte, a ubyte outside a list, an unsigned or long integer, an optional, an Error, a list result, a list of lists, a fixed array, a dict, an enum, a function value; or it is generic, a generator, a native\0"
+    "`{name}` is a Quickr function whose parameters or result QBasic has no equal for: a byte, a ubyte outside a list, an unsigned or long integer, an optional, an Error, a list result, a list of lists, a fixed array, a dict, an enum, a function value; or it is generic or a generator\0"
     "keep the function's parameters and result to int, short, single, double, string, bool and records of them, its parameters to lists of those and of ubyte too\0"
     "Type mismatch /quickr\0"
     "`{name}` is a Quickr record with a field QBasic has no equal for, or a private one\0"
