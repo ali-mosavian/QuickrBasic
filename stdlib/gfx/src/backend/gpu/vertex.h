@@ -26,13 +26,13 @@ enum {
 /* x, y a pixel's centre at whole numbers, a fixed host's at halves; z its depth, 1/z of a corner's z (0 far, as gfx's
    depth); w its z where texels go in perspective, else 1. u, v texels, the one at a pixel's centre
    drawn, kept inside the rectangle rx, ry, rw by rh. Its colour is the texel's lit by light and
-   tinted by r, g, b as software's ink (soft/ink.h); SOLID's, r, g, b. alpha: 0 to 63. */
+   tinted by r, g, b as software's ink (soft/ink.h); SOLID's, r, g, b. alpha: 0 to 63. An index
+   texel goes through remap table remap first (0 none), then the palette's row. */
 typedef struct {
     float x, y, z, w, u, v;
     uint16_t rx, ry, rw, rh;
     uint8_t r, g, b, light;
-    uint8_t row, alpha;
-    uint16_t stages;
+    uint16_t row, alpha, stages, remap;
 } GpuVertex;
 
 /* A circle's or an arc's vertex. With DISC, a pixel is drawn where its centre p is within disc's

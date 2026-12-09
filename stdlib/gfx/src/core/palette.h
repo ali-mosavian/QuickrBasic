@@ -12,6 +12,10 @@
  * - a blend table for each mode and alpha asked for, the last few kept: 256 rows by the colour
  *   drawn, 256 by what is there (64 KB).
  * A palette_row, light and tint mix asked for is a row of 256 indices, made through the map.
+ *
+ * A remap table is 256 indices an index is first changed to, exactly: tables 1 to 255 are the
+ * program's, kept from the first set, each index itself till then; table 0 is each index itself.
+ * A mix asked for with a table reads index i's colour at the table's index i.
  */
 #ifndef GFX_PALETTE_H
 #define GFX_PALETTE_H
@@ -25,12 +29,13 @@ enum {
     PAL_WHITE = PX_WHITE,
     PAL_BLENDS = 4,
     PAL_CELLS = 1 << 15,
+    PAL_REMAPS = 256,
 };
 
 /* What a mix of a row was made from. */
 typedef struct {
-    int32_t row, light;
-    uint32_t tint, changed[2]; /* row 0's changes and row's */
+    int32_t row, light, remap;
+    uint32_t tint, changed[3]; /* row 0's changes, row's, and the remap tables' with remap */
 } PalKey;
 
 typedef struct {
@@ -52,6 +57,8 @@ typedef struct {
     PalKey pixels_key;
     PxFormat pixels_from, pixels_into;
     uint32_t asked;
+    uint8_t *remaps;   /* PAL_REMAPS tables of PAL_COLOURS indices: null, none set */
+    uint32_t remapped; /* their changes, counted */
 } Palette;
 
 void pal_default(Palette *p);
@@ -64,28 +71,43 @@ uint8_t pal_nearest(const uint32_t *row, uint32_t rgb);
 uint8_t pal_nearest_drawn(const uint32_t *row, uint32_t rgb);
 /* Row 0's index for rgb through the map, to *index: false, no memory. */
 bool pal_index(Palette *p, uint32_t rgb, uint8_t *index);
-/* The indices index i draws as: row's colour i (row 0 itself), lit by light (0 to 63) and
-   multiplied by tint, to *lut; null each as it is. false: no memory. */
-bool pal_lut(Palette *p, int32_t row, int32_t light, uint32_t tint, const uint8_t **lut);
+/* Remap table t (1 to PAL_REMAPS - 1) set to indices: false, no memory. */
+bool pal_set_remap(Palette *p, int32_t t, const uint8_t *indices);
+/* Remap table t's indices: null, each index itself. */
+const uint8_t *pal_remap(const Palette *p, int32_t t);
+/* Every remap table, PAL_REMAPS of PAL_COLOURS indices: null, no memory. */
+const uint8_t *pal_remaps(Palette *p);
+/* The indices index i draws as: remap table remap's index i, then row's colour of it (row 0
+   itself), lit by light (0 to 63) and multiplied by tint, to *lut; null each as it is. false: no
+   memory. */
+bool pal_lut(
+    Palette *p,
+    int32_t row,
+    int32_t light,
+    uint32_t tint,
+    int32_t remap,
+    const uint8_t **lut
+);
 /* The blend table of mode at alpha (0 to 63): null, no memory. */
 const uint8_t *pal_blend(Palette *p, BlendMode mode, int32_t alpha);
 /* rgb lit by light and multiplied by tint. */
 uint32_t pal_shade(uint32_t rgb, int32_t light, uint32_t tint);
 /* The map of row 0: null, no memory. */
 const uint8_t *pal_map(Palette *p);
-/* What row lit by light and multiplied by tint is made from. */
-PalKey pal_key(const Palette *p, int32_t row, int32_t light, uint32_t tint);
+/* What row lit by light and multiplied by tint, through remap table remap, is made from. */
+PalKey pal_key(const Palette *p, int32_t row, int32_t light, uint32_t tint, int32_t remap);
 bool pal_same(PalKey a, PalKey b);
-/* The colours each index of row draws as, &HFFRRGGBB, lit by light and multiplied by tint: null,
-   no memory. */
-const uint32_t *pal_argb(Palette *p, int32_t row, int32_t light, uint32_t tint);
-/* px_table's of texels of format from into into, lit by light and multiplied by tint, row's
-   colours from 8 bits: null, no memory. */
+/* The colours each index draws as through remap table remap, &HFFRRGGBB: row's, lit by light and
+   multiplied by tint. Null, no memory. */
+const uint32_t *pal_argb(Palette *p, int32_t row, int32_t light, uint32_t tint, int32_t remap);
+/* px_table's of texels of format from into into, lit by light and multiplied by tint, from 8 bits
+   through remap table remap, then row's colours: null, no memory. */
 const uint32_t *pal_pixels(
     Palette *p,
     int32_t row,
     int32_t light,
     uint32_t tint,
+    int32_t remap,
     PxFormat from,
     PxFormat into
 );

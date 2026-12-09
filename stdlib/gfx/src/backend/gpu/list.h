@@ -17,7 +17,7 @@
 
 /* The list's buffers; a draw's textures; the bytes it holds before it is played, as a host keeps
    a copy of what it plays. */
-enum { LIST_VERTICES = 1, LIST_DISCS, LIST_INDICES, LIST_TEXTURES = 3, LIST_MOST = 256 << 10 };
+enum { LIST_VERTICES = 1, LIST_DISCS, LIST_INDICES, LIST_TEXTURES = 4, LIST_MOST = 256 << 10 };
 
 typedef struct {
     uint32_t *words;

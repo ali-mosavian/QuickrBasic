@@ -1,8 +1,8 @@
 // gfx's one shader, its pixels, in whole numbers as software's ink (soft/ink.h) works them: with
 // DISC, only those stdlib/gfx/disc.h's rule covers, worked as it works them; the texel at the
-// pixel's centre, kept in its rectangle (u repeating with WRAP); an index through the palette's
-// row; keyed; lit and tinted, or the vertex's colour alone (SOLID); with ADD, alpha's share of it,
-// which the pipeline adds, as it mixes BLEND's. Into an 8-bit target (EIGHT) it draws an index, in
+// pixel's centre, kept in its rectangle (u repeating with WRAP); an index through the remap
+// table, then the palette's row; keyed by the texel; lit and tinted, or the vertex's colour alone
+// (SOLID); with ADD, alpha's share of it, which the pipeline adds, as it mixes BLEND's. Into an 8-bit target (EIGHT) it draws an index, in
 // alpha, and its colour in row 0: a texel's index through the row, lit and tinted, matched by the
 // palette's map as pal_lut does; a colour, matched; SOLID's, the vertex's red; a blend (MIX, ADD),
 // of its index's colour in row 0 and the pixel behind's, read from its copy, matched, as
@@ -39,14 +39,16 @@ const uint LEVELS_MOST = 16u;
 layout(set = 2, binding = 0) uniform sampler2D s0;
 layout(set = 2, binding = 1) uniform sampler2D s1;
 layout(set = 2, binding = 2) uniform sampler2D s2;
+layout(set = 2, binding = 3) uniform sampler2D s3;
 #define source s0
 #define palette s1
 #define behind s2
+#define remaps s3
 
 layout(location = 0) in vec2 v_texel;
 layout(location = 1) flat in uvec4 v_rect;
 layout(location = 2) flat in uvec4 v_tint; // r, g, b, light
-layout(location = 3) flat in uvec4 v_more; // row, alpha, stages
+layout(location = 3) flat in uvec4 v_more; // row, alpha, stages, remap table
 layout(location = 4) in vec2 v_at;
 layout(location = 5) flat in vec4 v_disc;
 layout(location = 6) flat in vec4 v_sweep;
@@ -159,6 +161,15 @@ float index_in(vec4 c, uint stages) { return (stages & ALPHA) != 0u ? c.a : c.r;
 
 uint index_of(vec4 c, uint stages) { return uint(index_in(c, stages) * 255.0 + 0.5); }
 
+// index through the vertex's remap table, a row of remaps; table 0 each index itself.
+uint remapped(uint index)
+{
+    if (v_more.w == 0u)
+        return index;
+
+    return uint(texelFetch(remaps, ivec2(index, v_more.w), 0).r * 255.0 + 0.5);
+}
+
 // Index i drawn into an 8-bit target: its colour in row 0, and itself.
 vec4 eight_bit(uint i)
 {
@@ -207,7 +218,7 @@ uvec3 texel(ivec2 t, uint stages, bool indices, out bool drawn)
     drawn = kept(c, stages);
 
     if ((stages & INDEXED) != 0u) {
-        uint index = index_of(c, stages);
+        uint index = remapped(index_of(c, stages));
         return indices ? uvec3(looked_up(index)) : lit(colour_of(v_more.x, index), true);
     }
 

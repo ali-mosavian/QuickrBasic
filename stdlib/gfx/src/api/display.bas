@@ -4,7 +4,8 @@
 '     The screen is a surface (gfx.surface) the host shows
 '     in a window or full screen. The palette is global:
 '     row 0 is the colours of every 8-bit surface, the
-'     other rows draw.set_palette_row's.
+'     other rows draw.set_palette_row's. So are the remap
+'     tables, draw.set_remap's.
 '     docs/gfx-extension-design.md has the design.
 ' :::::::::::
 
@@ -136,7 +137,7 @@ end type
 '         Its turn and size; an arc's start angle.
 '       flags, colour:
 '         The call's.
-'       light, tint, alpha, palette_row:
+'       light, tint, alpha, palette_row, remap:
 '         The draw.set_* settings it was drawn with.
 ' :::::::::::
 type Command
@@ -155,6 +156,7 @@ type Command
     tint as long
     alpha as integer
     palette_row as integer
+    remap as integer
 end type
 
 ' :::::::::::
@@ -362,6 +364,44 @@ declare sub get_palette cdecl ( _
 declare sub set_palette_from cdecl ( _
     byval row as integer, _
     byval image as long _
+)
+
+' :::::::::::
+' Sets a remap table.
+'
+'     Args:
+'       table:
+'         1 to 255; table 0 is each index itself.
+'       indices:
+'         Each index's index under the table, from
+'         index 0; past 256 unused.
+'
+'     Raises:
+'       Illegal function call: no such table, or fewer
+'       than 256 indices.
+' :::::::::::
+declare sub set_remap cdecl ( _
+    byval table as integer, _
+    indices() as byte _
+)
+
+' :::::::::::
+' Gets a remap table.
+'
+'     Args:
+'       table:
+'         0 to 255; one never set is each index itself.
+'       indices:
+'         Set to each index's index under the table, from
+'         index 0.
+'
+'     Raises:
+'       Illegal function call: no such table, or fewer
+'       than 256 indices.
+' :::::::::::
+declare sub get_remap cdecl ( _
+    byval table as integer, _
+    indices() as byte _
 )
 
 ' :::::::::::

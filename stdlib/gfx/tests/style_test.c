@@ -148,3 +148,144 @@ TEST(gfx_shared_edges_blend_once)
         for (int32_t x = 0; x < 8; x++)
             CHECK(PX(x, y) == 6 || PX(x, y) == 7);
 }
+
+/* Remap table t set to each index itself but from's to's: false, raised. */
+static bool remap(Session *const S, const int32_t t, const uint8_t from, const uint8_t to)
+{
+    uint8_t table[256];
+
+    for (uint32_t i = 0; i < 256; i++)
+        table[i] = (uint8_t)i;
+
+    table[from] = to;
+    QxArray a = gfx_array(table, 256, 1);
+    return !CALL("display.set_remap", I(t), ARRAY(&a)).error;
+}
+
+/* Index 3 remapped to 200 draws 200, exactly: row 0's nearest to its green is 9. */
+TEST(gfx_remap_is_exact_at_8_bits)
+{
+    const int32_t s = canvas(S);
+    CHECK(remap(S, 1, 3, 200));
+    CHECK(!CALL("draw.set_remap", I(1)).error);
+    CALL("draw.sprite", I(SURF_SCREEN), F(0), F(0), I(s), I(0));
+    CHECK(PX(0, 0) == 1 && PX(1, 0) == 200 && PX(2, 0) == 200);
+}
+
+/* On a 32-bit canvas index 3 remapped to 4 draws row 0's colour 4. */
+TEST(gfx_remap_draws_a_direct_canvas_the_remapped_colour)
+{
+    int32_t row[256] = {[3] = 0xFFFFFF, [4] = 0xFF0000};
+
+    uint8_t texels[] = {0, 3};
+
+    QxArray a = gfx_array(row, 256, 4), b = gfx_array(texels, 2, 1);
+    gfx_fresh(S);
+    const int32_t s = CALL("surface.new", I(2), I(1)).result.i;
+    CALL("surface.write", I(s), I(0), I(0), I(2), I(1), ARRAY(&b));
+    CHECK(!CALL("display.open", I(4), I(1), I(32), I(0)).error);
+    CALL("display.set_palette", I(0), ARRAY(&a));
+    CHECK(remap(S, 1, 3, 4));
+    CALL("draw.set_remap", I(1));
+    CALL("draw.sprite", I(SURF_SCREEN), F(0), F(0), I(s), I(0));
+    CHECK(PX(0, 0) == 0 && PX(1, 0) == 0xFF0000);
+}
+
+/* Keyed by the texel, not the table: 0 stays clear though the table sends it to 4, and 3 sent
+   to 0 is drawn 0. OPAQUE draws 0 as the table's 4. */
+TEST(gfx_remap_leaves_index_0_clear)
+{
+    const int32_t s = canvas(S);
+    uint8_t table[256];
+
+    for (uint32_t i = 0; i < 256; i++)
+        table[i] = (uint8_t)i;
+
+    table[0] = 4;
+    table[3] = 0;
+    QxArray a = gfx_array(table, 256, 1);
+    CALL("display.set_remap", I(1), ARRAY(&a));
+    CALL("draw.set_remap", I(1));
+    CALL("draw.sprite", I(SURF_SCREEN), F(0), F(0), I(s), I(0));
+    CALL("draw.sprite", I(SURF_SCREEN), F(4), F(0), I(s), I(GFX_DRAW_OPAQUE));
+    ROW(0, "10014001");
+}
+
+/* 3 goes to 4, red, then the light: at 31 &H7D0000, nearest 5. Lit first it would be 2, kept by
+   the table. The table set again, to magenta: &H7D007D, nearest 7. Then the row: row 2's colour
+   4, blue, 6. */
+TEST(gfx_remap_goes_before_the_light_and_the_row)
+{
+    const int32_t s = canvas(S);
+    int32_t row[256] = {[4] = 0x0000FF};
+
+    QxArray a = gfx_array(row, 256, 4);
+    CALL("display.set_palette", I(2), ARRAY(&a));
+    CHECK(remap(S, 1, 3, 4));
+    CALL("draw.set_remap", I(1));
+    CALL("draw.set_light", I(31));
+    CALL("draw.sprite", I(SURF_SCREEN), F(0), F(0), I(s), I(0));
+    CHECK(remap(S, 1, 3, 8));
+    CALL("draw.sprite", I(SURF_SCREEN), F(4), F(0), I(s), I(0));
+    ROW(0, "15511771");
+
+    CHECK(remap(S, 1, 3, 4));
+    CALL("draw.set_light", I(63));
+    CALL("draw.set_palette_row", I(2));
+    CALL("draw.sprite", I(SURF_SCREEN), F(0), F(1), I(s), I(0));
+    ROW(1, "16611111");
+}
+
+/* None at first and after draw.reset; a call logs its table; a table never set, and table 0, are
+   each index itself; a set one reads back as set. Shapes ignore it. */
+TEST(gfx_remap_is_none_by_default)
+{
+    const int32_t s = canvas(S);
+    uint8_t got[256];
+    gfx_display_command c;
+
+    QxArray a = gfx_array(got, 256, 1);
+    CHECK(CALL("draw.get_remap").result.i == 0);
+    CHECK(!CALL("display.get_remap", I(7), ARRAY(&a)).error && got[3] == 3 && got[255] == 255);
+
+    CHECK(remap(S, 7, 3, 4));
+    CALL("display.get_remap", I(7), ARRAY(&a));
+    CHECK(got[3] == 4 && got[2] == 2);
+    CALL("display.get_remap", I(0), ARRAY(&a));
+    CHECK(got[3] == 3);
+
+    CALL("draw.set_remap", I(7));
+    CHECK(CALL("draw.get_remap").result.i == 7);
+    CALL("draw.sprite", I(SURF_SCREEN), F(0), F(0), I(s), I(0));
+    CALL("draw.rect", I(SURF_SCREEN), F(3), F(0), F(3), F(0), I(3), I(GFX_DRAW_FILL));
+    CALL("display.get_drawn", I(2), REF(&c));
+    CHECK(c.kind == GFX_DISPLAY_DREW_SPRITE && c.remap == 7);
+    ROW(0, "14431111");
+
+    CALL("draw.reset");
+    CHECK(CALL("draw.get_remap").result.i == 0);
+    CALL("draw.sprite", I(SURF_SCREEN), F(4), F(0), I(s), I(0));
+    ROW(0, "14431331");
+}
+
+/* A table outside 0 to 255, table 0 set, fewer than 256 indices or not bytes: illegal. */
+TEST(gfx_remap_refuses_what_is_no_table)
+{
+    canvas(S);
+    uint8_t table[256] = {};
+
+    int32_t longs[256] = {};
+
+    QxArray all = gfx_array(table, 256, 1), short_ = gfx_array(table, 255, 1);
+    QxArray wide = gfx_array(longs, 256, 4);
+    CHECK(CALL("draw.set_remap", I(-1)).error == 5);
+    CHECK(CALL("draw.set_remap", I(256)).error == 5);
+    CHECK(!CALL("draw.set_remap", I(255)).error);
+    CHECK(CALL("display.set_remap", I(0), ARRAY(&all)).error == 5);
+    CHECK(CALL("display.set_remap", I(256), ARRAY(&all)).error == 5);
+    CHECK(CALL("display.set_remap", I(1), ARRAY(&short_)).error == 5);
+    CHECK(CALL("display.set_remap", I(1), ARRAY(&wide)).error == 5);
+    CHECK(CALL("display.get_remap", I(-1), ARRAY(&all)).error == 5);
+    CHECK(CALL("display.get_remap", I(256), ARRAY(&all)).error == 5);
+    CHECK(CALL("display.get_remap", I(1), ARRAY(&short_)).error == 5);
+}

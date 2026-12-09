@@ -8,7 +8,8 @@
  * light over 63, as the shader's lit does. A root's texture is its own, never a page's; an 8-bit
  * root's is INDEX, drawn from and into (gpu.c). An index texel draws through LOOKUP, sent here
  * when its words change: into an 8-bit target the lut's indices, else the row's colours lit and
- * tinted, its vertex white. Into an 8-bit target a colour is an index, in r, g and b; SMOOTH is
+ * tinted, its vertex white; each through the remap table first.
+ * Into an 8-bit target a colour is an index, in r, g and b; SMOOTH is
  * nearest; MIX and ADD are the host's (backend.c). A disc is drawn as its rows (backend.c).
  */
 #ifndef GFX_GPU_FIXED_H

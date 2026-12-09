@@ -230,13 +230,14 @@ print sum&
 # The GPU's frame against pages', a feature to a 160 by 120 cell of a 640 by 480 screen, each drawn
 # in a view of its cell: shapes; sprites keyed, flipped, OPAQUE; turned and a strip; polygons flat,
 # affine, in perspective; by depth; sprites lit, tinted; shapes lit and tinted; SOLID; BLEND and
-# ADD, shapes and sprites; SMOOTH; palette rows (8 bits); text; a surface drawn into, then drawn;
+# ADD, shapes and sprites; SMOOTH; palette rows (8 bits), an 8-bit texture through remap tables;
+# text; a surface drawn into, then drawn;
 # a surface drawn into, its pixels read back and drawn as colours, two indices of one colour among
 # them, then row 0 put back. {depth}, {bytes} a pixel, {spread} a colour's step. The frame is drawn once,
 # then shown.
 GPU_CELLS = (
     "shapes", "sprites", "turned", "polys", "depth", "lit", "tinted", "lit shapes",
-    "solid", "blend", "add", "smooth", "rows", "text, tiles", "drawn into", "read back",
+    "solid", "blend", "add", "smooth", "rows, remaps", "text, tiles", "drawn into", "read back",
 )
 # Cells whose texels the GPU picks by its own interpolation, not software's 16.16 walk: told, not failed.
 GPU_LOOSE = ("turned", "polys", "depth", "smooth")
@@ -249,11 +250,13 @@ CARD_NEAR = 8
 CARD_LOOSE = ("shapes",)
 # A card's cells of flat colours: exact, as it shows 565 widened as gfx widens it; not at 8 bits, where the VGA
 # shows the palette at 6 bits a channel.
-CARD_EXACT = ("lit shapes", "solid", "rows")
+CARD_EXACT = ("lit shapes", "solid", "rows, remaps")
 # A card's blends at 8 bits mix colours, where software's take the palette's nearest: told, not failed.
 CARD_NEAR_AT = {(name, 8): 255 for name in ("blend", "add")}
 GPU_SCENE = """import gfx.display, gfx.draw, gfx.surface
 from gfx.draw import Vec2, Vertex
+' 8 bits at any depth: made before the screen
+ix& = gfx.surface.new(37, 23)
 canvas& = gfx.display.open(640, 480, {depth}, 0)
 dim cell&(15)
 for k = 0 to 15
@@ -381,6 +384,24 @@ if {depth} = 8 then
     next
     gfx.draw.reset
 end if
+' remap tables, any depth: none, two, one lit
+dim ipic(37 * 23 - 1) as byte, remap(255) as byte
+for i = 0 to 37 * 23 - 1
+    ipic(i) = ((i * 7 + i \\ 37) mod 9) * 29
+next
+gfx.surface.write ix&, 0, 0, 37, 23, ipic()
+for t = 1 to 2
+    for i = 0 to 255
+        remap(i) = (i * 37 * t + 11) and 255
+    next
+    gfx.display.set_remap t, remap()
+next
+for i = 0 to 3
+    gfx.draw.set_remap i mod 3
+    if i = 3 then gfx.draw.set_light 40
+    gfx.draw.sprite c&, i * 40, 88, ix&, 0
+next
+gfx.draw.reset
 ' text
 c& = cell&(13)
 for i = 0 to 9

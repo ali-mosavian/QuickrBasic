@@ -1,5 +1,5 @@
-/* The palette on the GPU (backend/gpu/gpu.h's gpu_palette): its rows, then row 0's map; on a
-   fixed host, row 0 as COLOURS. */
+/* The palette on the GPU (backend/gpu/gpu.h's gpu_palette, gpu_remaps): its rows, then row 0's
+   map; the remap tables; on a fixed host, row 0 as COLOURS. */
 #include "backend/gpu/gpu.h"
 #include "core/mem.h"
 
@@ -87,4 +87,31 @@ bool gpu_palette(Gpu *const g, Palette *const pal, const bool map)
 
     g->mapped = send_map(g, pal) ? row0 : 0;
     return g->mapped;
+}
+
+bool gpu_remaps(Gpu *const g, Palette *const pal)
+{
+    enum { BYTES = PAL_REMAPS * PAL_COLOURS };
+
+    const uint32_t changes = pal->remapped + 1;
+
+    if (changes == g->remapped)
+        return true;
+
+    /* copied: the tables may change before the list is played */
+    const uint8_t *const tables = pal_remaps(pal);
+    uint8_t *const sent = tables ? list_keep(&g->list, BYTES) : nullptr;
+    uint32_t args[8] = {GPU_REMAPS, 0, 0, PAL_COLOURS, PAL_REMAPS, PAL_COLOURS};
+
+    if (!sent)
+        return false;
+
+    mem_copy(sent, tables, BYTES);
+    list_pointer(args + 6, sent);
+
+    if (!list_op(&g->list, QX_LIST_UPLOAD, args, 8))
+        return false;
+
+    g->remapped = changes;
+    return true;
 }

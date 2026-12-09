@@ -27,7 +27,7 @@ bool ink_begin(
         .alpha = (uint8_t)p->alpha,
     };
 
-    if (eight && !pal_lut(pal, p->palette_row, p->light, p->tint, &k->lut))
+    if (eight && !pal_lut(pal, p->palette_row, p->light, p->tint, 0, &k->lut))
         return false;
 
     if (eight && k->solid && !pal_index(pal, solid, &index))
@@ -50,6 +50,7 @@ bool ink_source(
 )
 {
     const bool eight = into == PX_8;
+    const int32_t remap = from == PX_8 ? p->remap : 0;
     k->source = from;
 
     const bool colours = from != PX_8 || k->smooth; /* matched to row 0 at 8 bits */
@@ -57,12 +58,17 @@ bool ink_source(
     if (eight && colours && !k->map && !(k->map = pal_map(pal)))
         return false;
 
+    if (eight && remap && !pal_lut(pal, p->palette_row, p->light, p->tint, remap, &k->lut))
+        return false;
+
+    k->effects = k->effects || (eight && k->lut);
+
     if (!k->solid && !(eight && from == PX_8) &&
-        !(k->pixels = pal_pixels(pal, p->palette_row, p->light, p->tint, from, into)))
+        !(k->pixels = pal_pixels(pal, p->palette_row, p->light, p->tint, remap, from, into)))
         return false;
 
     return (eight && !k->smooth) || from != PX_8 || k->argb ||
-           (k->argb = pal_argb(pal, p->palette_row, p->light, p->tint));
+           (k->argb = pal_argb(pal, p->palette_row, p->light, p->tint, remap));
 }
 
 void ink_solid(Ink *const k, const Style *const p, const PxFormat into, const uint32_t colour)

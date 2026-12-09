@@ -9,6 +9,8 @@
  * - solid: every texel drawn is colour, the target's index or &HFFRRGGBB.
  * - smooth: SMOOTH's, a texture's four texels round a pixel mixed: argb and, at 8 bits, map made
    for any source, as the mix is a colour.
+ * - An index texel goes through the style's remap table first, in lut, argb and pixels; a shape's
+ *   colour does not. It is keyed as it was.
  * - An 8-bit target: lut, the index each index draws as; map, 5 bits a channel to the nearest
  *   index; blend, 256 rows by the index drawn and 256 by the one there.
  * - Another: argb, the colour each index draws as; SMOOTH's from a direct texture, each texel's

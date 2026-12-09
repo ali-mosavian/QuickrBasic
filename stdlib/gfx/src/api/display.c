@@ -188,6 +188,40 @@ void gfx_display_get_palette(const int32_t row, const QxArray *const colours)
         out[i] = (int32_t)(pal->rows[row][i] & PAL_WHITE);
 }
 
+/* The palette, table in lo to hi and indices() a table's: null, raised. */
+static Palette *remap_for(const int32_t table, const int32_t lo, const QxArray *const indices)
+{
+    Gx *const g = gx_get();
+
+    if (!g || !gx_array(indices, 1, 0) ||
+        gx_illegal(
+            table < lo || table >= PAL_REMAPS || indices->count < PAL_COLOURS,
+            "no such remap table, or fewer than 256 indices"
+        ))
+        return nullptr;
+
+    return &g->palette;
+}
+
+/* Table 0 is each index itself, not the program's. */
+void gfx_display_set_remap(const int32_t table, const QxArray *const indices)
+{
+    Palette *const pal = remap_for(table, 1, indices);
+
+    if (pal && !pal_set_remap(pal, table, indices->data))
+        gx_fail(ERR_MEMORY);
+}
+
+void gfx_display_get_remap(const int32_t table, const QxArray *const indices)
+{
+    const Palette *const pal = remap_for(table, 0, indices);
+    const uint8_t *const r = pal ? pal_remap(pal, table) : nullptr;
+    uint8_t *const out = indices->data;
+
+    for (uint32_t i = 0; pal && i < PAL_COLOURS; i++)
+        out[i] = r ? r[i] : (uint8_t)i;
+}
+
 void gfx_display_set_palette_from(const int32_t row, const int32_t image)
 {
     Gx *const g = gx_get();
@@ -259,6 +293,7 @@ void gfx_display_get_drawn(const int32_t n, gfx_display_command *const d)
         .tint = (int32_t)c->tint,
         .alpha = c->alpha,
         .palette_row = c->palette_row,
+        .remap = c->remap,
     };
 }
 

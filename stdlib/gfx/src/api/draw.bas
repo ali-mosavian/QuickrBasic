@@ -143,6 +143,27 @@ declare sub set_palette_row cdecl (byval row as integer)
 declare function get_palette_row cdecl () as integer
 
 ' :::::::::::
+' Sets the remap table 8-bit surfaces are drawn through.
+'
+'     An index becomes the table's, exactly, before its
+'     light and palette row. Index 0 is still left out
+'     unless OPAQUE. Shapes and direct surfaces ignore it.
+'
+'     Args:
+'       table:
+'         0 to 255 (display.set_remap); 0 none.
+'
+'     Raises:
+'       Illegal function call: no such table.
+' :::::::::::
+declare sub set_remap cdecl (byval table as integer)
+
+' :::::::::::
+' Gets the remap table 8-bit surfaces are drawn through.
+' :::::::::::
+declare function get_remap cdecl () as integer
+
+' :::::::::::
 ' Sets text's font.
 '
 '     Args:
@@ -161,7 +182,7 @@ declare function get_font cdecl () as long
 
 ' :::::::::::
 ' Sets every setting as at the start: light 63, tint
-' &HFFFFFF, alpha 63, palette row 0, font 0.
+' &HFFFFFF, alpha 63, palette row 0, remap 0, font 0.
 ' :::::::::::
 declare sub reset cdecl ()
 

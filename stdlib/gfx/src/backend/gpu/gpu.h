@@ -10,7 +10,8 @@
  * byte a texel drawn from; drawn into, RGBA, its colour through row 0 and its index in alpha, or
  * on a fixed host indices still. An 8-bit canvas is shown as it is, its colours made again at a
  * flip after row 0 changed; a fixed host's through COLOURS, sent when row 0 changed. The
- * palette's texture holds its rows, then row 0's map (palette.h), sent when a draw needs it. A root
+ * palette's texture holds its rows, then row 0's map (palette.h), sent when a draw needs it; the
+ * remap tables' holds a table a row, sent whole when a draw through one finds them changed. A root
  * drawn into is ahead on the GPU (drawn) until gpu_sync reads it back, by the rows asked for: those
  * stay the CPU's till the GPU draws in it again. A draw reads its texture and
  * the palette. A texture keeps the rows the CPU wrote since it was sent (gpu_wrote), so it sends
@@ -32,11 +33,12 @@
 #include "backend/gpu/list.h"
 #include "core/surface.h"
 
-/* The palette's texture, the copy of what is behind, the first atlas page's, a page's side; a
-   root's depth texture is its handle with GPU_DEPTH's kind. */
+/* The palette's texture, the copy of what is behind, the remap tables', the first atlas page's, a
+   page's side; a root's depth texture is its handle with GPU_DEPTH's kind. */
 enum {
     GPU_PALETTE = SOURCE_FONT + 1,
     GPU_BEHIND,
+    GPU_REMAPS,
     GPU_PAGE_FIRST,
     GPU_PAGE = 1024,
     GPU_DEPTH = 8,
@@ -128,6 +130,7 @@ typedef struct {
     uint32_t palette;           /* the palette's changes when sent, and 1; 0 not yet */
     uint32_t mapped;            /* row 0's changes when the map was sent, and 1; 0 not yet */
     uint32_t row0;              /* row 0's changes when the palette was last sent, and 1 */
+    uint32_t remapped;          /* the remap tables' changes when sent, and 1; 0 not yet */
     uint32_t coloured;          /* those an 8-bit canvas's colours are of; 0 none */
     uint32_t colours;           /* fixed: those COLOURS last sent; 0 none */
     GpuLookup lookups[QX_LIST_LOOKUPS]; /* fixed: each the host holds */
@@ -186,6 +189,8 @@ bool gpu_target(Gpu *g, uint32_t id, uint32_t deep, int32_t w, int32_t h, Rect c
 /* The palette sent, if it changed, and row 0's map when map; a fixed host's 8-bit canvas, row 0 as
    COLOURS: false, no memory. */
 bool gpu_palette(Gpu *g, Palette *pal, bool map);
+/* The remap tables sent, if they changed since: false, no memory. */
+bool gpu_remaps(Gpu *g, Palette *pal);
 /* n vertices, four a quad, drawn as t's call: false, no memory. */
 bool gpu_draw(Gpu *g, const GpuCall *t, const GpuVertex *v, uint32_t n);
 /* v's colour is the tint's alone, never keyed: its texel does not matter. */

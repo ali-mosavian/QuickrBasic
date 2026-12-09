@@ -49,9 +49,11 @@ void pal_done(Palette *const p)
     mem_free(p->lut);
     mem_free(p->argb);
     mem_free(p->pixels);
+    mem_free(p->remaps);
     p->lut = nullptr;
     p->argb = nullptr;
     p->pixels = nullptr;
+    p->remaps = nullptr;
 }
 
 void pal_set(Palette *const p, const int32_t row, const uint32_t *const colours, const uint32_t n)
@@ -129,6 +131,32 @@ uint32_t pal_shade(const uint32_t rgb, const int32_t light, const uint32_t tint)
     return out;
 }
 
+const uint8_t *pal_remaps(Palette *const p)
+{
+    if (p->remaps || !(p->remaps = mem_alloc(PAL_REMAPS * PAL_COLOURS)))
+        return p->remaps;
+
+    for (uint32_t i = 0; i < PAL_REMAPS * PAL_COLOURS; i++)
+        p->remaps[i] = (uint8_t)i;
+
+    return p->remaps;
+}
+
+bool pal_set_remap(Palette *const p, const int32_t t, const uint8_t *const indices)
+{
+    if (!pal_remaps(p))
+        return false;
+
+    mem_copy(p->remaps + t * PAL_COLOURS, indices, PAL_COLOURS);
+    p->remapped++;
+    return true;
+}
+
+const uint8_t *pal_remap(const Palette *const p, const int32_t t)
+{
+    return t && p->remaps ? p->remaps + t * PAL_COLOURS : nullptr;
+}
+
 /* The light table, made from row 0 when not there: null, no memory. */
 static const uint8_t *light(Palette *const p)
 {
@@ -147,38 +175,60 @@ static const uint8_t *light(Palette *const p)
     return p->light;
 }
 
-/* The key of row, light and tint as the rows are now. */
-PalKey pal_key(const Palette *const p, const int32_t row, const int32_t l, const uint32_t tint)
+/* The key of row, light, tint and remap table remap as the rows and tables are now. */
+PalKey pal_key(
+    const Palette *const p,
+    const int32_t row,
+    const int32_t l,
+    const uint32_t tint,
+    const int32_t remap
+)
 {
-    return (PalKey){row, l, tint, {p->changed[0], p->changed[row]}};
+    return (PalKey){
+        row,
+        l,
+        remap,
+        tint,
+        {p->changed[0], p->changed[row], remap ? p->remapped : 0},
+    };
 }
 
 bool pal_same(const PalKey a, const PalKey b)
 {
-    return a.row == b.row && a.light == b.light && a.tint == b.tint &&
-           a.changed[0] == b.changed[0] && a.changed[1] == b.changed[1];
+    return a.row == b.row && a.light == b.light && a.remap == b.remap && a.tint == b.tint &&
+           a.changed[0] == b.changed[0] && a.changed[1] == b.changed[1] &&
+           a.changed[2] == b.changed[2];
 }
+
+/* Index i through remap table r, null each itself. */
+static uint8_t remapped(const uint8_t *const r, const uint32_t i) { return r ? r[i] : (uint8_t)i; }
 
 bool pal_lut(
     Palette *const p,
     const int32_t row,
     const int32_t l,
     const uint32_t tint,
+    const int32_t remap,
     const uint8_t **const lut
 )
 {
+    const uint8_t *const r = pal_remap(p, remap);
+    const bool unshaded = !row && tint == PAL_WHITE;
+
     *lut = nullptr;
 
-    if (!row && tint == PAL_WHITE && l == PAL_FULL)
+    if (unshaded && l == PAL_FULL) {
+        *lut = r;
         return true;
+    }
 
-    if (!row && tint == PAL_WHITE) {
+    if (unshaded && !r) {
         const uint8_t *const table = light(p);
         *lut = table ? table + l * PAL_COLOURS : nullptr;
         return table;
     }
 
-    const PalKey k = pal_key(p, row, l, tint);
+    const PalKey k = pal_key(p, row, l, tint, remap);
 
     if (!p->lut || !pal_same(p->lut_key, k)) {
         const uint8_t *const m = pal_map(p);
@@ -187,7 +237,7 @@ bool pal_lut(
             return false;
 
         for (uint32_t i = 0; i < PAL_COLOURS; i++)
-            p->lut[i] = m[px_cell(pal_shade(p->rows[row][i], l, tint))];
+            p->lut[i] = m[px_cell(pal_shade(p->rows[row][remapped(r, i)], l, tint))];
 
         p->lut_key = k;
     }
@@ -196,9 +246,16 @@ bool pal_lut(
     return true;
 }
 
-const uint32_t *pal_argb(Palette *const p, const int32_t row, const int32_t l, const uint32_t tint)
+const uint32_t *pal_argb(
+    Palette *const p,
+    const int32_t row,
+    const int32_t l,
+    const uint32_t tint,
+    const int32_t remap
+)
 {
-    const PalKey k = pal_key(p, row, l, tint);
+    const uint8_t *const r = pal_remap(p, remap);
+    const PalKey k = pal_key(p, row, l, tint, remap);
 
     if (p->argb && pal_same(p->argb_key, k))
         return p->argb;
@@ -207,7 +264,7 @@ const uint32_t *pal_argb(Palette *const p, const int32_t row, const int32_t l, c
         return nullptr;
 
     for (uint32_t i = 0; i < PAL_COLOURS; i++)
-        p->argb[i] = PX_OPAQUE | pal_shade(p->rows[row][i], l, tint);
+        p->argb[i] = PX_OPAQUE | pal_shade(p->rows[row][remapped(r, i)], l, tint);
 
     p->argb_key = k;
     return p->argb;
@@ -218,16 +275,17 @@ const uint32_t *pal_pixels(
     const int32_t row,
     const int32_t l,
     const uint32_t tint,
+    const int32_t remap,
     const PxFormat from,
     const PxFormat into
 )
 {
-    const PalKey k = pal_key(p, row, l, tint);
+    const PalKey k = pal_key(p, row, l, tint, remap);
 
     if (p->pixels && pal_same(p->pixels_key, k) && p->pixels_from == from && p->pixels_into == into)
         return p->pixels;
 
-    const uint32_t *const argb = from == PX_8 ? pal_argb(p, row, l, tint) : nullptr;
+    const uint32_t *const argb = from == PX_8 ? pal_argb(p, row, l, tint, remap) : nullptr;
 
     if ((from == PX_8 && !argb) ||
         (!p->pixels && !(p->pixels = mem_alloc(PX_TABLE * sizeof *p->pixels))))

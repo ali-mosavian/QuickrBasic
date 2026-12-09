@@ -93,19 +93,17 @@ static void drawn(
     const uint8_t alpha
 )
 {
-    const uint32_t w[DRAW_WORDS - 1] = {
+    const uint32_t w[QX_DRAW_TEXTURES] = {
         pipeline,
         buffer,
         LIST_INDICES,
         first / QUAD * QUAD_INDICES,
         n / QUAD * QUAD_INDICES,
         alpha,
-        textures[0],
-        textures[1],
-        textures[2],
     };
 
     mem_copy(d, w, sizeof w);
+    mem_copy(d + QX_DRAW_TEXTURES, textures, LIST_TEXTURES * sizeof *textures);
 }
 
 /* n of size bytes each onto the array, *count of them, and drawn from buffer: false, no memory. */

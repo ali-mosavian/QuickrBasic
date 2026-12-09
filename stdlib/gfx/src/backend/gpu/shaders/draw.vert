@@ -1,7 +1,7 @@
 // gfx's one shader, its vertices (gpu/vertex.h's GpuVertex; with DISC, GpuDisc): a pixel's
 // centre at whole numbers to the target's clip space, its depth z and its w (perspective's, so
 // texels and depth are interpolated as software's); the texel, its rectangle, tint, light, row,
-// alpha, stages, disc and sweep passed on, and the position for the disc's test.
+// alpha, stages, remap table, disc and sweep passed on, and the position for the disc's test.
 // tools/shaders.py makes each host's from it.
 #version 450
 
@@ -9,7 +9,7 @@ layout(location = 0) in vec4 at; // x, y, z, w
 layout(location = 1) in vec2 texel;
 layout(location = 2) in uvec4 rect;
 layout(location = 3) in uvec4 tint;  // r, g, b, light
-layout(location = 4) in uvec4 more;  // row, alpha, stages' low byte and high
+layout(location = 4) in uvec4 more;  // row, alpha, stages, remap
 #ifdef DISC
 layout(location = 5) in vec4 disc;
 layout(location = 6) in vec4 sweep;
@@ -36,7 +36,7 @@ void main()
     v_texel = texel;
     v_rect = rect;
     v_tint = tint;
-    v_more = uvec4(more.xy, more.z | more.w << 8, 0u);
+    v_more = more;
     v_at = at.xy;
 #ifdef DISC
     v_disc = disc;
