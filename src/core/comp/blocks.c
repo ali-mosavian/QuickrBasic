@@ -28,7 +28,7 @@
  * | bk_find | blok_find | MIRROR; the entry, not its index |
  * | bk_lineof | prog_lineof (mem/program.c) | MOVED |
  * | bk_proc | blok_procof | D3 |
- * | bk_line, bk_stmt, bk_next, bk_new, bk_push, bk_top, bk_fail, bk_clause, bk_close, bk_exits, bk_target | blok_scanline, blok_stmt, blok_next, blok_add, blok_push, blok_top, blok_fail, blok_clause, blok_close, blok_exits, blok_target | MIRROR |
+ * | bk_line, bk_stmt, bk_next, bk_new, bk_push, bk_top, bk_fail, bk_clause, bk_close, bk_exits, bk_target | blok_scanline, blok_stmt, blok_next, blok_add, blok_push, blok_top, blok_fail, blok_clause, blok_close, blok_exits, blok_target | MIRROR; D5 |
  * | g_blk, g_prc, g_ppar, g_pbyv | Blok.blocks, Blok.procs, Proc.params | D4 |
  * | g_bst, NBST | BlokScan.open | MIRROR; a block table (util/btab.h) |
  *
@@ -38,6 +38,10 @@
  * - D3. The procedure only; the caller sets the scopes (scop_proc).
  * - D4. The tables live in Blok's arena and link by pointer: a chain's next (link) and a
  *   CASE's SELECT (sel) are pointers, not indices.
+ * - D5. A parameter that is no name ends the count (Proc.bad), as in the asm, which compiled a line
+ *   when first run. Here every line compiles first: a call before the header reads its arguments
+ *   past the count and does not err, so the header's line is the error, after any earlier line's;
+ *   a DEF FN's, whose compile skips its list, at Proc.bad.
  */
 #include "comp/blocks.h"
 #include <string.h>
@@ -401,18 +405,28 @@ static BlockEnt *blok_next(BlokScan *const sc, const uint8_t *const v, BlockEnt 
 }
 
 /* The parameter list at q, past the '(': ( [BYVAL] n[()] [AS type] ), each into out (null: only
-   counted); their count. */
-static uint16_t blok_params(BlokScan *const sc, const uint8_t *q, Param *const out)
+   counted); their count, up to one that is no name, at *bad (D5). */
+static uint16_t blok_params(
+    const BlokScan *const sc,
+    const uint8_t *q,
+    Param *const out,
+    uint32_t *const bad
+)
 {
     uint16_t n = 0;
+
+    if (*q == ')')
+        return 0;
 
     for (;;) {
         const bool byval = *q == TK_BYVAL;
 
         if (byval)
             q++;
-        if (*q != M_VAR)
+        if (*q != M_VAR) {
+            *bad = (uint32_t)(q - sc->body);
             return n;
+        }
         if (out)
             out[n] = (Param){.at = (uint32_t)(q - at(sc->pg->base)), .byval = byval};
 
@@ -497,11 +511,11 @@ static void blok_procstmt(BlokScan *const sc, const uint8_t *const s, const uint
 
     if (*q == '(') {
         q++;
-        p->npar = blok_params(sc, q, nullptr);
+        p->npar = blok_params(sc, q, nullptr, &p->bad);
 
         if (p->npar) {
             p->params = blok_alloc(sc, p->npar * sizeof *p->params);
-            blok_params(sc, q, p->params);
+            blok_params(sc, q, p->params, &p->bad);
         }
 
         q = blok_pastparams(q);
@@ -570,11 +584,11 @@ static void blok_native(BlokScan *const sc, const uint8_t *const s)
         return;
 
     q++;
-    p->npar = blok_params(sc, q, nullptr);
+    p->npar = blok_params(sc, q, nullptr, &p->bad);
 
     if (p->npar) {
         p->params = blok_alloc(sc, p->npar * sizeof *p->params);
-        blok_params(sc, q, p->params);
+        blok_params(sc, q, p->params, &p->bad);
     }
 }
 

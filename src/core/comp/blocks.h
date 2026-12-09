@@ -41,6 +41,7 @@ typedef struct {
     uint32_t result; /* a FUNCTION's result variable */
     uint32_t nframe; /* its frame's cells (comp/frame.c) */
     Param *params;
+    uint32_t bad;  /* a parameter that is no name: its offset in its line, 0 none (blocks.c D5) */
     uint32_t skip; /* past its END: a target */
     /* PF_NATIVE: its extension's entry, and its result's kind (qx/qx.h's letter, 0 a SUB's): link's */
     const QxEntry *native;
