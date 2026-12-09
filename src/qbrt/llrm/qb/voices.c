@@ -8,6 +8,7 @@ enum { FULL = 100, HIGHEST = 15, MIDDLE = 8 };
 
 typedef struct Voice {
     DevVoice sound;
+    unsigned long rate; /* 0: the sample's own */
     unsigned char taken;
 } Voice;
 
@@ -58,7 +59,7 @@ int voices_new(void)
     v = &voices[i];
     dev_synth_open();
     dev_voice_open(id_of(v));
-    *v = (Voice){{.envelope = 0x00F0, .wave = DEV_SAMPLE, .volume = HIGHEST, .pan = MIDDLE}, 1};
+    *v = (Voice){{.envelope = 0x00F0, .wave = DEV_SAMPLE, .volume = HIGHEST, .pan = MIDDLE}, 0, 1};
     return (int)(i + DEV_VOICES + 1);
 }
 
@@ -80,7 +81,7 @@ void voices_play(const int v, const int s)
     if (!rate)
         illegal();
     at->sound.sample = (unsigned short)s;
-    at->sound.hertz = (unsigned)rate;
+    at->sound.hertz = (unsigned)(at->rate ? at->rate : rate);
     at->sound.gate = 1;
     at->sound.trigger++;
     sound(at);
@@ -123,9 +124,10 @@ void voices_set_rate(const int v, const long hertz)
 {
     Voice *const at = voice_of(v);
 
-    if (hertz < 1 || hertz > SAMPLE_RATE_MOST)
+    if (hertz < 0 || hertz > SAMPLE_RATE_MOST)
         illegal();
-    at->sound.hertz = (unsigned)hertz;
+    at->rate = (unsigned long)hertz;
+    at->sound.hertz = (unsigned)(hertz ? at->rate : sample_rate(at->sound.sample));
     sound(at);
 }
 

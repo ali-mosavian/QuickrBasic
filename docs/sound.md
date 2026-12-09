@@ -245,11 +245,11 @@ synthesizer, besides `PLAY`'s 32. A sample or a voice is a number.
 | `sample_frames(s)` | its frames |
 | `voice_new()` | a voice, silent: volume 15, pan 8, once; numbered 33 on |
 | `voice_free v` | it sounds on to its end, then its number is the next voice's |
-| `voice_play v, s` | sample s from its start, at its own rate |
+| `voice_play v, s` | sample s from its start, at the rate set |
 | `voice_stop v` | it lets go: its release |
 | `voice_set_volume v, x` | `V`'s 0–15, with hundredths |
 | `voice_set_pan v, x` | `S`'s 1–15, with hundredths |
-| `voice_set_rate v, hz` | frames a second, to 1000000 |
+| `voice_set_rate v, hz` | frames a second, to 1000000; 0, as a new voice's, the sample's own |
 | `voice_set_loop v, on` | from its end it plays on from its start |
 | `voice_position(v)`, `voice_set_position v, frame` | the frame it is at, as last heard; on from a frame |
 | `voice_playing(v)` | whether it is sounding |

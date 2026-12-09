@@ -1839,7 +1839,8 @@ TEST(play_w5_plays_a_sample_at_its_note)
     sample_free(n);
 }
 
-/* The program's voices: a sample played sounds its frames through the synthesizer, at the rate set; V7.50 half of
+/* The program's voices: a sample played sounds its frames through the synthesizer, at the rate set, one set before the
+   play too (the play took the sample's own, and its first block sounded at it); rate 0 the sample's own. V7.50 half of
    V15. */
 TEST(snd_voice_plays_its_sample_through_the_synth)
 {
@@ -1854,10 +1855,13 @@ TEST(snd_voice_plays_its_sample_through_the_synth)
     memcpy(at_full, buf, sizeof at_full);
     voices_set_rate(v, RATE / 2);
     voices_set_volume(v, 750);
-    voices_play(v, n); /* its own rate again */
-    voices_set_rate(v, RATE / 2);
-    render_logged(headless_voice_count() - 1, n);
+    voices_play(v, n);
+    render_logged(headless_voice_count() - 1, n); /* as the play sent it */
     CHECK(abs(rises(buf, FRAMES) - FRAMES / 80) <= 1 && abs(peak(buf, FRAMES) * 2 - peak(at_full, FRAMES)) <= 2);
+    voices_set_rate(v, 0);
+    voices_play(v, n);
+    render_logged(headless_voice_count() - 1, n);
+    CHECK(abs(rises(buf, FRAMES) - FRAMES / 40) <= 1);
     voices_free(v);
     sample_free(n);
 }

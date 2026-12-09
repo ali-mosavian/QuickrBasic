@@ -14,12 +14,12 @@ native function sample_frames(s as int) as int
 native function voice_new() as int
 ' it sounds on to its silence, then is gone
 native function voice_free(v as int)
-' sample s from its start, at its own rate; stopped, it releases
+' sample s from its start, at the rate set; stopped, it releases
 native function voice_play(v as int, s as int)
 native function voice_stop(v as int)
 native function voice_set_volume(v as int, volume as double)
 native function voice_set_pan(v as int, pan as double)
-' frames a second; voice_play sets the sample's own
+' frames a second; 0, as a new voice's, the sample's own
 native function voice_set_rate(v as int, hertz as double)
 ' from its end it plays on from its start
 native function voice_set_loop(v as int, on as bool)
