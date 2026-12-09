@@ -40,6 +40,7 @@
 #include "vm/event.h"
 #include "vm/exec.h"
 #include "vm/flow.h"
+#include "vm/input.h"
 #include "vm/stmts.h"
 #include "vm/system.h"
 #include "vm/using.h"
@@ -86,6 +87,7 @@ struct Session {
     Syst syst;
     Usng usng;
     Vdev vdev;
+    Vinp vinp;
 };
 
 /* ---- the debugger --------------------------------------------------------------------------- */

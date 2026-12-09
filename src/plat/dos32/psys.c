@@ -14,6 +14,7 @@ enum { ENV_MAX = 0x10000 }; /* the environment and the program's path at most */
 CDECL void pstop_hook(volatile uint8_t *flag, uint8_t bit);
 CDECL void pstop_unhook(void);
 CDECL void ptick_unhook(void); /* pclk's and pkey's tick (ptick.asm) */
+CDECL void pkbd_unhook(void);  /* input's INT 9 (pkbd.asm) */
 
 enum { INT_TERMINATE = 0x22, CH_CR = 0x0D, PATH_MAX = 127 };
 
@@ -23,6 +24,7 @@ void psys_exit(const uint8_t code)
 {
     pstop_unhook();
     ptick_unhook();
+    pkbd_unhook();
     PdosRegs r = {.eax = pdos_fn(DOS_EXIT, code)};
 
     pdos_int(INT_DOS, &r);
@@ -94,6 +96,7 @@ uint32_t pdos_env(const char *const name, char *const out, const uint32_t cap)
             memcpy(out, value, copied);
             out[copied] = 0;
         }
+
         break;
     }
 

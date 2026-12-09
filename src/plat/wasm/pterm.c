@@ -6,6 +6,7 @@
  * only looks for a key (the editor's, INKEY$'s) is slowed to POLLS a millisecond: it waits that
  * millisecond out on tail, so a key ends the wait.
  */
+#include <stddef.h>
 #include "plat/host/host.h"
 #include "wasm.h"
 
@@ -30,6 +31,18 @@ HostScans *scans(void)
 HostDisplay *display(void)
 {
     return host_display();
+}
+
+/* Input's events (host.h), for the page to write as they come (web/wasm.mjs's put): the layout it
+   writes. */
+static_assert(sizeof(PinpEvent) == 24 && offsetof(PinpEvent, code) == 20);
+static_assert(offsetof(HostInput, pushed) == HOST_INPUT * sizeof(PinpEvent));
+static_assert(offsetof(HostInput, open) == offsetof(HostInput, pushed) + 8);
+
+[[clang::export_name("input")]]
+HostInput *input(void)
+{
+    return host_input();
 }
 
 /* What the page saw (host.h), for gfx's poll. */

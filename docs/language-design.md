@@ -13,7 +13,7 @@ the note says what.
 
 ```basic
 option dialect quickr
-from keys import Key
+from input import Key
 from math import Vec
 import keys
 import random
@@ -1034,7 +1034,8 @@ dicts and iterables. Everything else is in a module.
 | `random` | `seed`, `int(a, b)`, `real(a, b)`, `pick` | RND, RANDOMIZE |
 | `time` | `now`, `ticks`, `sleep`, `Clock` | TIMER, DATE$, TIME$, SLEEP |
 | `fs` | `File`, `read_text`, `write_text`, `list` | OPEN, GET, PUT, SEEK, LOF, CLOSE, FILES |
-| `keys` | `Key`, `next`, `pressed`, `down`, `held_for`, `Mouse`, `mouse`, `clicked` | INKEY$, PEN |
+| `input` | `update`, `key_down`, `key_pressed`, `key_released`, `typed`, `mouse_x`, `mouse_y`, `wheel`, `mouse_down`, `pads`, `pad_down`, `axis`, `next`, `Key`, `Button`, `Pad`, `Axis`, `InputEvent` | INP(&H60), STICK, STRIG |
+| `keys` | `next`, `pressed`, `down`, `Mouse`, `mouse`, `clicked` | INKEY$, PEN |
 | `os` | `args`, `env`, `exit`, `run` | COMMAND$, ENVIRON$, END, SHELL |
 | `gfx` | windows, canvases, drawing, sprites, fonts | SCREEN, PSET, LINE, CIRCLE, PAINT, GET, PUT, PALETTE |
 | `synth` | instruments and songs | PLAY, SOUND, BEEP |
@@ -1087,12 +1088,31 @@ dicts and iterables. Everything else is in a module.
   `write_text(path, s)`. `list(pattern = "*.*")` gives the platform's DOS names, upper case on
   the host.
 
+`input`:
+
+- `update()`, once a frame, takes every change since the last into the state the rest read. None
+  is lost, however many come between two.
+- `key_down(k)` is held now; `key_pressed(k)` and `key_released(k)` hold for the one update the
+  change came at. `Key` is a key's place on a US keyboard, whatever the layout types with it.
+  `typed()` is the text typed since the last update, as the layout spells it.
+- A key held repeats as the platform repeats it: an event of kind `key_repeat`, never a second
+  `key_down`, and no change of state.
+- `mouse_x()` and `mouse_y()` are the pixel of what is shown; `wheel()` the notches since the last
+  update, up positive. `mouse_down(b)`, `mouse_pressed(b)` and `mouse_released(b)` as the keys'.
+- `pads()` is one past the last pad's slot. `pad_down(p, b)`, `pad_pressed` and `pad_released`
+  as the keys'; `axis(p, a)` a stick's -1 to 1, a trigger's 0 to 1. Buttons and axes are SDL's
+  standard gamepad's: `Pad.a` is the bottom face button.
+- `next(e)` gives this update's changes, an `InputEvent` each, in the order they came: false when
+  none is left. `e.at` is in seconds of `gfx.display.clock()`'s clock.
+- **In the VM**, SDL's events, the page's and DOS's own INT 9 handler's are one stream
+  (`plat/pinp.h`). DOS has no pads, and keeps 4096 keyboard bytes between two updates. A program's
+  own byte to the 8042 (port 64h's D2, then port 60h) is the keyboard's, on DOS and the host.
+
 `keys`:
 
-- `Key` is a plain enum; `k.code()` gives its code as `next()` gives it.
-- `next()` is the next key's code, 0 none waiting. `pressed(k)` is true once for each press.
-- The platforms report key presses and repeats, never releases: `down(k)` is true for `held_for`
-  (0.55 s) after `k`'s last press or repeat.
+- `next()` is the next key's code, 0 none waiting; `k.code()` gives `k`'s. `pressed(k)` is true
+  once for each press. `k` is `input`'s `Key`.
+- `down(k)` is `input.key_down(k)` after an `input.update()`.
 
 `os` and `io`:
 

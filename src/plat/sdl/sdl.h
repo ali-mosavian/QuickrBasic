@@ -13,6 +13,14 @@ int32_t sdl_bios_key(const SDL_KeyboardEvent *e);
 /* The key at s as the keyboard's scan code, 0 none. */
 uint8_t sdl_scan(SDL_Scancode s);
 uint8_t sdl_shift(SDL_Keymod mod);
+/* The character e types, ASCII's printable ones; 0 none, with Ctrl, Alt or the GUI key too. */
+uint8_t sdl_text(const SDL_KeyboardEvent *e);
+
+/* input.c: e as input's events, if it is the keyboard's, the wheel's or a gamepad's. */
+void sdl_input_saw(const SDL_Event *e);
+/* The mouse at pixel x, y of what the window shows, its buttons down (1 left, 2 right, 4 middle,
+   8 and 16 the side ones): input's events for what changed. */
+void sdl_input_mouse(int32_t x, int32_t y, uint8_t buttons);
 
 /* audio.c: the speaker and the synthesizer's voices (plat/synth). */
 void sdl_audio_open(void);

@@ -1,5 +1,5 @@
-/* INP and OUT on a host: the VGA's DAC (the runtime's, the colours shown) and status, the 8042's command to type a
-   key. */
+/* INP and OUT on a host: the VGA's DAC (the runtime's, the colours shown) and status, the 8042's command to give a
+   byte as the keyboard's: port 60h, input and, for a key going down, the BIOS see it. */
 #include <stdatomic.h>
 
 #include "plat/host/host.h"
@@ -14,11 +14,11 @@ enum : uint16_t {
     PORT_DAC_DATA = 0x3C9,
     PORT_STATUS = 0x3DA,
 };
-enum : uint8_t { KBD_WRITE_OUTPUT = 0xD2, RETRACE = 8, NO_KEYBOARD = 0xFF };
+enum : uint8_t { KBD_WRITE_OUTPUT = 0xD2, RETRACE = 8, NO_KEYBOARD = 0xFF, KEY_UP = 0x80 };
 
 static struct {
     uint8_t status;
-    bool kbd_write; /* the next data byte is a key typed */
+    bool kbd_write; /* the next data byte is the keyboard's */
     uint8_t scan;   /* the keyboard's last byte read */
     uint32_t seen;  /* the frames shown when the retrace was last read as begun */
 } ports = {.scan = NO_KEYBOARD};
@@ -39,6 +39,16 @@ void host_scan_push(const uint8_t scan)
     atomic_store(&scans.pushed, at + 1);
 }
 
+/* The 8042's byte v given as the keyboard's (D2): a key going down types its BIOS key. */
+static void typed(const uint8_t v)
+{
+    host_scan_push(v);
+    host_input_scan(v);
+
+    if (!(v & KEY_UP))
+        host_key_push((uint16_t)(v << 8));
+}
+
 static HostDisplay display;
 
 HostDisplay *host_display(void) { return &display; }
@@ -52,6 +62,7 @@ uint8_t psys_inp(const uint16_t port)
     case PORT_DAC_WRITE:
     case PORT_DAC_DATA:
         return (uint8_t)qb_port_in(port);
+
     case PORT_KBD_DATA: {
         /* a byte a look, in order: a press and a release between two looks are both seen */
         const uint32_t at = atomic_load(&scans.read);
@@ -98,7 +109,7 @@ void psys_outp(const uint16_t port, const uint8_t v)
 
     case PORT_KBD_DATA:
         if (ports.kbd_write)
-            host_key_push((uint16_t)(v << 8));
+            typed(v);
 
         ports.kbd_write = false;
         break;
