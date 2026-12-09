@@ -1001,7 +1001,6 @@ static void render(Synth *const s, int16_t *const out, const int count, const in
     }
 }
 
-
 void synth_render(Synth *const s, int16_t *const out, const int count)
 {
     render(s, out, count, 1);
