@@ -379,6 +379,33 @@ static void qcg_simple(QCg *const g, const QStmt *const s)
     }
 }
 
+/* Native s's procedure, for QBasic, which calls no native: the native's code on its parameters,
+   its result returned. */
+static void qcg_natproc(QCg *const g, const QStmt *const s)
+{
+    QFn *const f = s->fn;
+    QExpr *const args = qast_alloc(g->mem, (f->npar + 1) * sizeof *args);
+    QExpr **const argv = qast_alloc(g->mem, (f->npar + 1) * sizeof *argv);
+
+    for (uint32_t k = 0; k < f->npar; k++) {
+        args[k] = qcg_named(f->params[k].var);
+        argv[k] = &args[k];
+    }
+
+    const QExpr call = {.kind = QE_CALL, .fn = f, .argv = argv, .nargv = f->npar, .type = f->result};
+    qcg_to(g, O_JMP, s, BOFF, TO_STMT);
+
+    if (f->res) {
+        const QExpr res = qcg_named(f->res);
+        qcg_set(g, &res, &call);
+    } else
+        qcg_call(g, &call, nullptr);
+
+    code_op(g->c, O_PRET);
+    code_dword(g->c, f->proc);
+    code_dword(g->c, 0);
+}
+
 /* A statement a debugger stops at: one that does something, not a block's end or else. */
 static bool qcg_stops(const QStmt *const s)
 {
@@ -631,6 +658,8 @@ static void qcg_body(QCg *const g, const QStmt *const s)
     }
 
     case QS_FN:
+        if (s->fn->native && s->fn->proc)
+            qcg_natproc(g, s);
         if (s->fn->native)
             return;
 
