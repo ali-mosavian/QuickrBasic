@@ -1510,6 +1510,8 @@ CASES |= {
                                     {"shown.bas": bas("sub show (byval key as integer)", " print key", "end sub")}),
                              "shown.bas:1: Syntax error\r\n  sub show (byval key as integer)", None),
     "import_params_error": (bas("print f(2, 3)", "function f (x, 1)", "end function"), ".BAS:2: Syntax error", None),
+    # The header's error came from the block scan, ahead of an earlier line's own.
+    "import_params_after_error": (bas("x =", "sub s (byval key as integer)", "end sub"), ".BAS:1: Syntax error", None),
 }
 
 # Each file its own module: its variables, CONSTs, labels, line numbers, DEFtypes and OPTIONs. One

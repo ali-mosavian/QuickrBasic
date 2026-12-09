@@ -38,9 +38,9 @@
  * - D3. The procedure only; the caller sets the scopes (scop_proc).
  * - D4. The tables live in Blok's arena and link by pointer: a chain's next (link) and a
  *   CASE's SELECT (sel) are pointers, not indices.
- * - D5. A parameter that is no name is a Syntax error at it. The asm stopped counting there and
- *   compiled a line when first run; here every line compiles first, a call before the header
- *   checked against the short count.
+ * - D5. A parameter that is no name ends the count (Proc.bad), as in the asm, which compiled a line
+ *   when first run. Here every line compiles first: a call before the header reads its arguments
+ *   past the count and does not err, so the header's line is the error, after any earlier line's.
  */
 #include "comp/blocks.h"
 #include <string.h>
@@ -404,8 +404,13 @@ static BlockEnt *blok_next(BlokScan *const sc, const uint8_t *const v, BlockEnt 
 }
 
 /* The parameter list at q, past the '(': ( [BYVAL] n[()] [AS type] ), each into out (null: only
-   counted); their count. Syntax error at one that is no name (D5). */
-static uint16_t blok_params(BlokScan *const sc, const uint8_t *q, Param *const out)
+   counted); their count, up to one that is no name, at *bad (D5). */
+static uint16_t blok_params(
+    const BlokScan *const sc,
+    const uint8_t *q,
+    Param *const out,
+    uint32_t *const bad
+)
 {
     uint16_t n = 0;
 
@@ -417,8 +422,10 @@ static uint16_t blok_params(BlokScan *const sc, const uint8_t *q, Param *const o
 
         if (byval)
             q++;
-        if (*q != M_VAR)
-            blok_fail(sc, E_SN, 0, (uint32_t)(q - sc->body), sc->line, nullptr, 0);
+        if (*q != M_VAR) {
+            *bad = (uint32_t)(q - sc->body);
+            return n;
+        }
         if (out)
             out[n] = (Param){.at = (uint32_t)(q - at(sc->pg->base)), .byval = byval};
 
@@ -503,11 +510,11 @@ static void blok_procstmt(BlokScan *const sc, const uint8_t *const s, const uint
 
     if (*q == '(') {
         q++;
-        p->npar = blok_params(sc, q, nullptr);
+        p->npar = blok_params(sc, q, nullptr, &p->bad);
 
         if (p->npar) {
             p->params = blok_alloc(sc, p->npar * sizeof *p->params);
-            blok_params(sc, q, p->params);
+            blok_params(sc, q, p->params, &p->bad);
         }
 
         q = blok_pastparams(q);
@@ -576,11 +583,11 @@ static void blok_native(BlokScan *const sc, const uint8_t *const s)
         return;
 
     q++;
-    p->npar = blok_params(sc, q, nullptr);
+    p->npar = blok_params(sc, q, nullptr, &p->bad);
 
     if (p->npar) {
         p->params = blok_alloc(sc, p->npar * sizeof *p->params);
-        blok_params(sc, q, p->params);
+        blok_params(sc, q, p->params, &p->bad);
     }
 }
 

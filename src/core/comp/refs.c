@@ -967,8 +967,9 @@ Node *ref_result(Comp *const C)
     return C->check ? resunlinked(C, b, arr) : nullptr;
 }
 
-/* ct_args: for each of the procedure's parameters, its argument, to call n. */
-static void args(Comp *const C, Node *const n, const Proc *const pr)
+/* ct_args: for each of the procedure's parameters, its argument, to call n; to the ')' when paren.
+   A header with a parameter that is no name: the rest read, none an error (blocks.c D5). */
+static void args(Comp *const C, Node *const n, const Proc *const pr, const bool paren)
 {
     const bool def = pr->flags & PF_DEF; /* a DEF FN's: by value */
     Node *last = nullptr;
@@ -989,6 +990,13 @@ static void args(Comp *const C, Node *const n, const Proc *const pr)
 
         ast_link(n, &last, a);
     }
+
+    if (!pr->bad)
+        return;
+    if (blok_nargs(pr) && comp_cur(C) == ',')
+        C->p++;
+
+    ref_dropargs(C, paren);
 }
 
 /* Name a parameter of the procedure being compiled or a declared variable: a FUNCTION's name
@@ -1023,10 +1031,10 @@ Node *ref_call(
     if (pr->result)
         n->type = expr_ktype[symb_var(C->symb, pr->result)->info & (SK_DBL | VK_MASK)];
     if (form == ARGS_BARE)
-        args(C, n, pr);
+        args(C, n, pr, false);
     else if (form == ARGS_PAREN && *C->p == '(') {
         C->p++;
-        args(C, n, pr);
+        args(C, n, pr, true);
         comp_close(C);
     } else if (blok_nargs(pr)) { /* its frame would read cells the caller never pushed */
         C->p = name;
