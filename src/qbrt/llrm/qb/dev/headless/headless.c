@@ -38,7 +38,11 @@ static struct VoiceState {
     unsigned long frame;
 } *voice_state;
 static size_t voice_states, voice_unopened;
-static DevSample *samples; /* by number, dev_sample's */
+/* A sample by its number: its frames in headless_log_resize's memory, the host's; the bytes of them come so far. */
+static struct SampleState {
+    DevSample m;
+    unsigned long filled;
+} *samples;
 static size_t sample_cap;
 
 /* *log, of *cap records of size bytes, holds count + 1, grown by doubling; false: most reached, or no memory. */
@@ -250,16 +254,44 @@ int dev_voice_sounding(unsigned voice)
     return voice < voice_states && voice_state[voice].sounding;
 }
 
-int dev_sample(unsigned id, const DevSample *m)
+static unsigned long sample_bytes(const DevSample *m)
 {
-    if (table_room(&samples, &sample_cap, id, sizeof *samples))
-        samples[id] = m ? *m : (DevSample){0};
+    return m->count * (m->bits / 8u) * m->channels;
+}
+
+int dev_sample_new(unsigned id, const DevSample *m)
+{
+    void *const frames = table_room(&samples, &sample_cap, id, sizeof *samples)
+                             ? headless_log_resize(0, sample_bytes(m))
+                             : 0;
+
+    if (frames)
+        samples[id] = (struct SampleState){{frames, m->count, m->bits, m->channels}, 0};
+    return frames != 0;
+}
+
+int dev_sample_put(unsigned id, const void *frames, unsigned long bytes)
+{
+    struct SampleState *const s = &samples[id];
+
+    memcpy((char *)s->m.frames + s->filled, frames, bytes);
+    s->filled += bytes;
     return 1;
+}
+
+void dev_sample_free(unsigned id)
+{
+    if (id >= sample_cap)
+        return;
+    headless_log_free((void *)samples[id].m.frames);
+    samples[id] = (struct SampleState){0};
 }
 
 DevSample headless_sample(unsigned id)
 {
-    return id < sample_cap ? samples[id] : (DevSample){0};
+    const struct SampleState *const s = id < sample_cap ? &samples[id] : 0;
+
+    return s && s->m.frames && s->filled == sample_bytes(&s->m) ? s->m : (DevSample){0};
 }
 
 void dev_audio_init(void) {}

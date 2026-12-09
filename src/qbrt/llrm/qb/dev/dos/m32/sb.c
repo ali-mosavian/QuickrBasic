@@ -5,6 +5,7 @@
    auto-initialize) and interrupts as each half ends; the interrupt fills that half from the streams open, the
    synthesizer (plat/synth) one of them. The card is started by the first stream, the synthesizer's at its first note,
    so a program that never uses one never touches it, nor takes the memory either needs. */
+#include <string.h>
 #include "device.h"
 #include "llrm_os.h"
 #include "music.h"
@@ -407,17 +408,75 @@ int dev_voice_sounding(unsigned voice)
     return sounding;
 }
 
-/* The frames read where they are: in the heap, DPMI's memory taken at the start, which the card's interrupt reads the
-   voices from too. DOS maps no file. */
-int dev_sample(unsigned id, const DevSample *m)
+/* A sample by its number: its frames in the heap, which holds every DPMI block, taken at the start, and which the
+   card's interrupt reads the voices from too; the bytes of them come so far. With no card none is kept; with none
+   kept, no table. */
+typedef struct {
+    DevSample m;
+    unsigned long filled;
+} CardSample;
+
+static CardSample *samples;
+static unsigned sample_cap, sample_count;
+
+int dev_sample_new(unsigned id, const DevSample *m)
 {
+    const unsigned long bytes = m->count * (m->bits / 8u) * m->channels;
+    void *frames;
+
     if (!synth_on)
         return 1;
+    if (id >= sample_cap) {
+        CardSample *const more = dev_try((id + 1) * 2 * sizeof *more);
+
+        if (!more)
+            return 0;
+        if (samples)
+            memcpy(more, samples, sample_cap * sizeof *more);
+        dev_give(samples);
+        samples = more;
+        sample_cap = (id + 1) * 2;
+    }
+    frames = dev_try(bytes);
+    if (frames) {
+        samples[id] = (CardSample){{frames, m->count, m->bits, m->channels}, 0};
+        sample_count++;
+    }
+    return frames != 0;
+}
+
+int dev_sample_put(unsigned id, const void *frames, unsigned long bytes)
+{
+    CardSample *const s = id < sample_cap && samples[id].m.frames ? &samples[id] : 0;
+
+    if (!s)
+        return 1;
+    memcpy((char *)s->m.frames + s->filled, frames, bytes);
+    s->filled += bytes;
+    if (!synth_on || s->filled < s->m.count * (s->m.bits / 8u) * s->m.channels)
+        return 1;
     const uint32_t token = paud_lock();
-    const bool kept = synth_sample(synth, id, m);
+    const bool kept = synth_sample(synth, id, &s->m);
 
     paud_unlock(token);
-    if (!kept)
-        qb_error(BE_MEMORY);
-    return 1;
+    return kept;
+}
+
+void dev_sample_free(unsigned id)
+{
+    if (id >= sample_cap || !samples[id].m.frames)
+        return;
+    if (synth_on) {
+        const uint32_t token = paud_lock();
+
+        synth_sample(synth, id, 0);
+        paud_unlock(token);
+    }
+    dev_give((void *)samples[id].m.frames);
+    samples[id] = (CardSample){0};
+    if (--sample_count)
+        return;
+    dev_give(samples);
+    samples = 0;
+    sample_cap = 0;
 }

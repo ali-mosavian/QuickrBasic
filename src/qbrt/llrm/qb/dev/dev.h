@@ -52,9 +52,12 @@ void dev_voice_close(unsigned voice);
 void dev_voice_seek(unsigned voice, unsigned long frame);
 unsigned long dev_voice_at(unsigned voice);
 int dev_voice_sounding(unsigned voice);
-/* Sample `id` the frames *m describes, from dev_take, or none (null), its voices cut. Nonzero: the platform reads them
-   where they are, kept till it has none; 0: it took a copy, they may be given back now. */
-int dev_sample(unsigned id, const DevSample *m);
+/* Sample `id`: m's count of frames, of its bits and channels (its frames none), held in the platform's own memory, not
+   the program's heap; 0: no room. Its frames come by dev_sample_put, in order, copied; it sounds once all have, 0 from
+   the last: no room. dev_sample_free lets it go, its voices cut. */
+int dev_sample_new(unsigned id, const DevSample *m);
+int dev_sample_put(unsigned id, const void *frames, unsigned long bytes);
+void dev_sample_free(unsigned id);
 /* A note for the synthesizer is queued: a platform that starts it on demand does so now, outside the tick. Called
    for every such note. dev_synth_close stops it when the program ends. */
 void dev_synth_open(void);

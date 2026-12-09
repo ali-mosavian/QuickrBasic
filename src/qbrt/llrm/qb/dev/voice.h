@@ -48,7 +48,7 @@ typedef struct DevVoice {
     unsigned char wobble;    /* the cutoff wavers by so many tones each way, 0 to 15, with the vibrato */
     unsigned char loop;      /* DEV_SAMPLE: from its end it plays again from its start; 0 it ends there */
     unsigned char lean;      /* hundredths of a step of pan past `pan` to the right, 0 to 99 */
-    unsigned short sample;   /* DEV_SAMPLE: the sample it plays (dev_sample's) */
+    unsigned short sample;   /* DEV_SAMPLE: the sample it plays (dev_sample_new's) */
 } DevVoice;
 
 /* A sample's frames, where its owner keeps them: 8-bit unsigned or 16-bit signed, a frame its channels in turn. */

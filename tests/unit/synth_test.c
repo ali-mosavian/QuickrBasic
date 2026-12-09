@@ -1866,6 +1866,36 @@ TEST(snd_voice_plays_its_sample_through_the_synth)
     sample_free(n);
 }
 
+/* A test's square wave, 16-bit mono, 40 frames a period, on from frame *file. */
+static int read_square(void *const file, void *const at, const unsigned long bytes)
+{
+    unsigned long *const frame = file;
+    int16_t *const s = at;
+
+    for (unsigned long i = 0; i < bytes / 2; i++, ++*frame)
+        s[i] = (int16_t)(*frame % 40 < 20 ? 9000 : -9000);
+    return 1;
+}
+
+/* A sample larger than the program's heap (the host's: 64 MB) loads, into the platform's own memory, and plays: in the
+   heap it was Out of memory, and a game's music track did not load. */
+TEST(snd_sample_larger_than_the_heap_plays)
+{
+    enum : unsigned long { FRAMES = 40ul << 20 };
+    unsigned long frame = 0;
+    const int n = sample_load(FRAMES * 2, RATE, 16, 1, read_square, &frame);
+
+    CHECK(n > 0 && sample_frames(n) == FRAMES);
+    if (n <= 0)
+        return;
+    const int v = voices_new();
+    voices_play(v, n);
+    render_logged(headless_voice_count() - 1, n);
+    CHECK(abs(rises(buf, RATE) - RATE / 40) <= 1 && ((const int16_t *)headless_sample((unsigned)n).frames)[FRAMES - 1] < 0);
+    voices_free(v);
+    sample_free(n);
+}
+
 /* S's hundredths, as V's: S7.25 is pan 7 and 25 past it; S15.5 is past the right, Illegal function call. */
 TEST(play_s_takes_hundredths)
 {

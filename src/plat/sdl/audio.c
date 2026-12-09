@@ -18,7 +18,9 @@ void __real_dev_voice(unsigned voice, const DevVoice *v);
 void __real_dev_voice_open(unsigned voice);
 void __real_dev_voice_close(unsigned voice);
 void __real_dev_voice_seek(unsigned voice, unsigned long frame);
-int __real_dev_sample(unsigned id, const DevSample *m);
+int __real_dev_sample_put(unsigned id, const void *frames, unsigned long bytes);
+void __real_dev_sample_free(unsigned id);
+DevSample headless_sample(unsigned id); /* the runtime's (dev/headless/headless.h) */
 int host_tick_fine_fire(void); /* the runtime's (dev/host/tick.h) */
 
 enum { FINE_RATE = 4661 }; /* music.h's MUSIC_FINE_RATE */
@@ -83,13 +85,26 @@ int __wrap_dev_voice_sounding(const unsigned voice)
     return sounding;
 }
 
-/* The frames read where they are, in the program's memory: no copy of a large sample. */
-int __wrap_dev_sample(const unsigned id, const DevSample *const m)
+/* The frames read where the runtime's device keeps them, in the host's memory, once all have come. */
+int __wrap_dev_sample_put(const unsigned id, const void *const frames, const unsigned long bytes)
+{
+    __real_dev_sample_put(id, frames, bytes);
+    const DevSample m = headless_sample(id);
+
+    if (!m.frames)
+        return 1;
+    const uint32_t token = paud_lock();
+    const bool kept = synth_sample(&synth, id, &m);
+    paud_unlock(token);
+    return kept;
+}
+
+void __wrap_dev_sample_free(const unsigned id)
 {
     const uint32_t token = paud_lock();
-    synth_sample(&synth, id, m);
+    synth_sample(&synth, id, nullptr);
     paud_unlock(token);
-    return __real_dev_sample(id, m);
+    __real_dev_sample_free(id);
 }
 
 static bool device_start(void) { return true; }

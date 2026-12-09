@@ -137,6 +137,7 @@ export function imports(memory, host) {
     return b.length;
   };
   const listings = new Map(); // path -> its entries, from index 0's call
+  const gathered = new Map(); // a sample's id -> { sample, frames, bits, channels, at }: its frames so far
 
   const qb = {
     fs_open: (p, flags) => run(() => {
@@ -223,8 +224,28 @@ export function imports(memory, host) {
     synth_heard: (heard, at) => host.synth?.({ heard, memory, at }),
     synth_close: (close) => host.synth?.({ close }),
     synth_seek: (seek, frame) => host.synth?.({ seek, frame }),
-    synth_sample: (sample, p, n, bits, channels) =>
-      host.synth?.({ sample, frames: p ? u8().slice(p, p + n) : null, bits, channels }),
+    synth_sample_new: (sample, n, bits, channels) => {
+      if (!host.synth) return 1;
+      try {
+        gathered.set(sample, { sample, frames: new Uint8Array(n), bits, channels, at: 0 });
+        return 1;
+      } catch {
+        return 0;
+      }
+    },
+    synth_sample_put: (sample, p, n) => {
+      const g = gathered.get(sample);
+      if (!g) return;
+      g.frames.set(u8().subarray(p, p + n), g.at);
+      g.at += n;
+      if (g.at < g.frames.length) return;
+      gathered.delete(sample);
+      host.synth({ sample, frames: g.frames, bits: g.bits, channels: g.channels });
+    },
+    synth_sample_free: (sample) => {
+      gathered.delete(sample);
+      host.synth?.({ sample, frames: null });
+    },
     ext_load: (p, n, name, len) => {
       try {
         return loadExt(memory, host.ex, u8().slice(p, p + n), new TextDecoder().decode(u8().slice(name, name + len)));

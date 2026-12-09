@@ -494,7 +494,7 @@ WASM_OBJ := $(WASM_C:src/%.c=build/wasm/obj/%.o) $(WASM_QBRT_C:%.c=build/wasm/qb
 	build/wasm/obj/qbrt/qbrt_wasm.o
 # the runtime's text screen is pscr's (src/plat/wasm/rtext.c), its tones the page's too (qbrt_wasm.c); frame and
 # render_stack the page's display
-WASM_WRAP := gd_set_mode dev_tone dev_voice $(addprefix dev_voice_,open close seek at sounding) dev_sample $(addprefix dev_text_,size cursor move cursor_show get put write scroll pages_reset pages copy)
+WASM_WRAP := gd_set_mode dev_tone dev_voice $(addprefix dev_voice_,open close seek at sounding) $(addprefix dev_sample_,new put free) $(addprefix dev_text_,size cursor move cursor_show get put write scroll pages_reset pages copy)
 WASM_LDFLAGS := --no-entry --export=__main_void --export=__wasm_call_ctors --export=__stack_pointer --export=host_tick_fire --import-memory \
 	--export-table --growable-table \
 	--shared-memory --initial-memory=33554432 --max-memory=1073741824 --stack-first -z stack-size=8388608 \

@@ -132,15 +132,20 @@ int __wrap_dev_voice_sounding(const unsigned voice)
     return voice < heard_count && heard[voice] && __atomic_load_n(&heard[voice]->sounding, __ATOMIC_RELAXED);
 }
 
-/* The worklet keeps a copy in its own memory, the synthesizer's: the program's may be given back. */
-int __wrap_dev_sample(const unsigned id, const DevSample *const m)
+/* The page gathers the frames out of the program's memory and sends them, once all have come, to the worklet, which
+   keeps them in its own, the synthesizer's. */
+int __wrap_dev_sample_new(const unsigned id, const DevSample *const m)
 {
-    if (m)
-        js_synth_sample(id, m->frames, (uint32_t)(m->count * m->channels * (m->bits / 8u)), m->bits, m->channels);
-    else
-        js_synth_sample(id, nullptr, 0, 0, 0);
-    return 0;
+    return (int)js_synth_sample_new(id, (uint32_t)(m->count * m->channels * (m->bits / 8u)), m->bits, m->channels);
 }
+
+int __wrap_dev_sample_put(const unsigned id, const void *const frames, const unsigned long bytes)
+{
+    js_synth_sample_put(id, frames, (uint32_t)bytes);
+    return 1;
+}
+
+void __wrap_dev_sample_free(const unsigned id) { js_synth_sample_free(id); }
 
 void __wrap_dev_tone(const unsigned hertz)
 {

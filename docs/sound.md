@@ -274,9 +274,9 @@ bass 10 to 12, drums 10 to 14.
 
 `SOUND`, `BEEP` and a `PLAY` with one string and none of these commands always use the speaker.
 
-A sample is read whole into the program's memory, where the Mac's and DOS's synthesizer play it; DOS
-maps no file. In the browser the synthesizer keeps a copy in its own memory, and the program's is
-given back.
+A sample is kept out of the program's memory, so a long one fits: on the Mac and Linux in the
+host's, in the browser in the synthesizer's own. DOS keeps it in the one heap, which holds all of
+its memory.
 
 ## Example
 

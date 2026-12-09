@@ -1,14 +1,13 @@
-/* Samples (sample.h). Each one's frames are read into the runtime's memory and told to the platform (dev_sample),
-   which reads them there or takes a copy of its own, and then they are given back at once. The table is blocks, and
-   a list of them, that never move: a song's note reads a sample's rate in the tick. */
+/* Samples (sample.h). Each one's frames are the platform's, in its own memory (dev_sample_new): a track is larger than
+   the program's heap. They are read a part at a time into the runtime's memory and copied there. The table is blocks,
+   and a list of them, that never move: a song's note reads a sample's rate in the tick. */
 #include "sample.h"
 
-enum { BLOCK = 64, BLOCKS = 1024 }; /* DevVoice's `sample` is 16 bits */
+enum { BLOCK = 64, BLOCKS = 1024, PART = 0x8000 }; /* DevVoice's `sample` is 16 bits */
 
 typedef struct Sample {
-    DevSample m; /* none: count 0 */
+    DevSample m; /* its frames the platform's; none: count 0 */
     unsigned long rate;
-    void *frames; /* the runtime's, while the platform reads them there */
 } Sample;
 
 static Sample **blocks; /* BLOCKS of them, taken at the first sample: sample n is block (n - 1) / BLOCK's */
@@ -43,23 +42,31 @@ int sample_load(const unsigned long bytes, const unsigned long rate, const unsig
     const unsigned frame = bits / 8u * channels;
     const unsigned long whole = bytes / frame * frame;
     const int n = whole ? slot() : 0;
-    void *const frames = n ? dev_try(whole) : 0;
-    Sample *at;
+    const DevSample m = {0, whole / frame, (unsigned char)bits, (unsigned char)channels};
+    void *const part = n ? dev_try(PART) : 0;
+    unsigned long done, size;
+    int got = n;
 
-    if (!frames)
+    if (!part)
         return SAMPLE_NO_MEMORY;
-    if (!read(file, frames, whole)) {
-        dev_give(frames);
-        return SAMPLE_SHORT;
-    }
-    at = &blocks[(n - 1) / BLOCK][(n - 1) % BLOCK];
-    *at = (Sample){{frames, whole / frame, (unsigned char)bits, (unsigned char)channels}, rate, frames};
     dev_synth_open();
-    if (!dev_sample((unsigned)n, &at->m)) {
-        dev_give(frames);
-        at->frames = 0;
+    if (!dev_sample_new((unsigned)n, &m)) {
+        dev_give(part);
+        return SAMPLE_NO_MEMORY;
     }
-    return n;
+    for (done = 0; got == n && done < whole; done += size) {
+        size = whole - done < PART ? whole - done : PART;
+        if (!read(file, part, size))
+            got = SAMPLE_SHORT;
+        else if (!dev_sample_put((unsigned)n, part, size))
+            got = SAMPLE_NO_MEMORY;
+    }
+    dev_give(part);
+    if (got != n)
+        dev_sample_free((unsigned)n);
+    else
+        blocks[(n - 1) / BLOCK][(n - 1) % BLOCK] = (Sample){m, rate};
+    return got;
 }
 
 void sample_free(const int n)
@@ -68,8 +75,7 @@ void sample_free(const int n)
 
     if (!s)
         return;
-    dev_sample((unsigned)n, 0);
-    dev_give(s->frames);
+    dev_sample_free((unsigned)n);
     *s = (Sample){0};
 }
 
