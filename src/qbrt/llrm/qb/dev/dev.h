@@ -42,8 +42,10 @@ void dev_key_discard(void);
 /* The speaker: a tone of `hertz` until the next call; 0 is silence. */
 void dev_tone(unsigned hertz);
 /* The synthesizer's voice 0 to DEV_VOICES - 1 (PLAY a$, b$, ...) set to `v` until the next call for it; a platform
-   with only the speaker plays voice 0 there. */
+   with only the speaker plays voice 0 there. From the tick too. */
 void dev_voice(unsigned voice, const DevVoice *v);
+/* The voice ready for dev_voice: its memory taken now, outside the tick. Out of memory when there is none. */
+void dev_voice_open(unsigned voice);
 /* A note for the synthesizer is queued: a platform that starts it on demand does so now, outside the tick. Called
    for every such note. dev_synth_close stops it when the program ends. */
 void dev_synth_open(void);

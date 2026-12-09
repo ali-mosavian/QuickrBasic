@@ -309,6 +309,11 @@ void dev_audio_init(void) { paud_device(&card_device); }
 
 static void QX_CALL synth_stream(int16_t *out, int32_t frames) { synth_render(synth, out, frames); }
 
+/* taken with the card held off: dev_try's null, not dev_take's error, which would leave it held */
+static void *voice_take(const size_t bytes) { return dev_try(bytes); }
+
+static const SynthHeap voice_heap = {voice_take, dev_give};
+
 void dev_synth_open(void)
 {
     uint32_t rate;
@@ -317,7 +322,7 @@ void dev_synth_open(void)
     if (synth_on || (card.tried && !card.opened))
         return;
     synth = dev_take(sizeof *synth);
-    synth_init(synth, card_device.rate);
+    synth_init(synth, card_device.rate, &voice_heap);
     synth_clock(synth, music_fine_tick, MUSIC_FINE_RATE);
     synth_on = paud_open(synth_stream, &rate, &stereo);
     if (!synth_on) {
@@ -332,6 +337,7 @@ void dev_synth_close(void)
         return;
     synth_on = 0;
     paud_close(synth_stream);
+    synth_end(synth);
     dev_give(synth);
     synth = 0;
 }
@@ -345,4 +351,16 @@ void dev_voice(unsigned voice, const DevVoice *v)
         paud_unlock(token);
     } else if (voice == 0)
         dev_tone(v->gate ? v->hertz : 0);
+}
+
+void dev_voice_open(unsigned voice)
+{
+    if (!synth_on)
+        return;
+    const uint32_t token = paud_lock();
+    const bool opened = synth_voice_open(synth, voice);
+
+    paud_unlock(token);
+    if (!opened)
+        qb_error(BE_MEMORY);
 }

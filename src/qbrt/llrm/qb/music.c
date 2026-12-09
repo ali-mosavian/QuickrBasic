@@ -222,8 +222,10 @@ void music_queue(unsigned voice, byte synth, const DevVoice *v, long sound, long
 
     if (!at)
         at = voices[voice] = dev_take(sizeof *at);
-    if (synth)
+    if (synth) {
         dev_synth_open();
+        dev_voice_open(voice);
+    }
     wait_for_turn(at);
     n = &at->queue[at->head];
     n->synth = synth;
@@ -273,7 +275,11 @@ void music_clear(void)
 
 void music_start(void)
 {
+    unsigned i;
+
     dev_synth_open();
+    for (i = 0; i < DEV_VOICES; i++) /* a song's note takes its voice in the tick */
+        dev_voice_open(i);
     if (!tick_started) {
         dev_tick_start();
         tick_started = 1;

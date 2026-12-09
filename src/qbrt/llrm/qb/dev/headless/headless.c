@@ -30,6 +30,8 @@ static HeadlessTone *tones;
 static size_t tone_count, tone_cap;
 static HeadlessVoice *voice_log;
 static size_t voice_count, voice_cap;
+static unsigned char voice_opened[DEV_VOICES]; /* by dev_voice_open, till dev_synth_close */
+static size_t voice_unopened;
 
 /* *log, of *cap records of size bytes, holds count + 1, grown by doubling; false: most reached, or no memory. */
 static int log_room(void *log, size_t *cap, size_t count, size_t size, size_t most)
@@ -183,6 +185,8 @@ void dev_tone(unsigned hertz)
 
 void dev_voice(unsigned voice, const DevVoice *v)
 {
+    if (voice >= DEV_VOICES || !voice_opened[voice])
+        voice_unopened++;
     if (log_room(&voice_log, &voice_cap, voice_count, sizeof *voice_log, VOICE_LOG)) {
         voice_log[voice_count].voice = voice;
         memcpy(voice_log[voice_count].v, v, (1 + v->layers) * sizeof *v);
@@ -193,9 +197,23 @@ void dev_voice(unsigned voice, const DevVoice *v)
 
 void dev_synth_open(void) {}
 
+void dev_voice_open(unsigned voice)
+{
+    if (voice < DEV_VOICES)
+        voice_opened[voice] = 1;
+}
+
 void dev_audio_init(void) {}
 
-void dev_synth_close(void) {}
+void dev_synth_close(void)
+{
+    memset(voice_opened, 0, sizeof voice_opened);
+}
+
+size_t headless_voice_unopened(void)
+{
+    return voice_unopened;
+}
 
 size_t headless_voice_count(void)
 {

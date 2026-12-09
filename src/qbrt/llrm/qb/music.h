@@ -39,7 +39,7 @@ unsigned music_waiting(void);
 void music_clear(void);
 /* The program has ended: music_clear, the tick stops, and the queues and songs' tables are given back. */
 void music_halt(void);
-/* The synthesizer open and the tick running, for notes that are not queued (song.c). */
+/* The synthesizer and its voices open and the tick running, for notes that are not queued (song.c). */
 void music_start(void);
 /* Whether `voice` has nothing of PLAY's queued or sounding: a song may take it. */
 int music_idle(unsigned voice);

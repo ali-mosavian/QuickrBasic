@@ -1,17 +1,21 @@
 /* The host's audio device on the Mac (plat/paud.h): SDL's stream, each stream open mixed in its callback; the speaker
  * and the synthesizer's voices (plat/synth) one of them. With no audio device the program runs silent. The runtime's
  * tones and voices come here by wrap.h, and go on to its own device. */
+#include <stdlib.h>
+
 #include "sdl.h"
 #include "plat/paud.h"
 #include "plat/synth/synth.h"
 
 enum { RATE = 44100, CHUNK = 1024 };
 
+static const SynthHeap heap = {malloc, free};
 static Synth synth = {.rate = RATE};
 static SDL_AudioStream *stream;
 
 void __real_dev_tone(unsigned hertz);
 void __real_dev_voice(unsigned voice, const DevVoice *v);
+void __real_dev_voice_open(unsigned voice);
 int host_tick_fine_fire(void); /* the runtime's (dev/host/tick.h) */
 
 enum { FINE_RATE = 4661 }; /* music.h's MUSIC_FINE_RATE */
@@ -34,6 +38,14 @@ void __wrap_dev_voice(const unsigned voice, const DevVoice *const v)
     synth_voice(&synth, voice, v);
     paud_unlock(token);
     __real_dev_voice(voice, v);
+}
+
+void __wrap_dev_voice_open(const unsigned voice)
+{
+    const uint32_t token = paud_lock();
+    synth_voice_open(&synth, voice);
+    paud_unlock(token);
+    __real_dev_voice_open(voice);
 }
 
 static bool device_start(void) { return true; }
@@ -79,7 +91,7 @@ void sdl_audio_open(void)
 {
     const SDL_AudioSpec spec = {.format = SDL_AUDIO_S16, .channels = 2, .freq = RATE};
 
-    synth_init(&synth, RATE);
+    synth_init(&synth, RATE, &heap);
     synth_clock(&synth, tick, FINE_RATE);
     stream = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &spec, fill, nullptr);
 

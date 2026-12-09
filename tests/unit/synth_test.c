@@ -25,12 +25,32 @@ HeadlessTone headless_tone(size_t index);
 size_t headless_voice_count(void);
 HeadlessVoice headless_voice(size_t index);
 void headless_voice_forget(void);
+size_t headless_voice_unopened(void);
 void headless_reset(void);
 void headless_run(long hundredths);
 
 enum { RATE = 44100, TICK_SAMPLES = RATE * 10 / 182 };
 
 static int16_t buf[RATE];
+
+/* s from silence at `rate`, PLAY's voices open as the program's side opens them; its voices before given back. */
+static void start(Synth *const s, const uint32_t rate)
+{
+    synth_end(s);
+    synth_init(s, rate, &(SynthHeap){malloc, free});
+    for (unsigned k = 0; k < DEV_VOICES; k++)
+        synth_voice_open(s, k);
+}
+
+/* Voice `id` of s, open. */
+static SynthVoice *voice_at(const Synth *const s, const unsigned id)
+{
+    SynthVoice *v = s->voices;
+
+    while (v->id != id)
+        v = v->next;
+    return v;
+}
 
 /* SID's first voice as PLAY's defaults set it, with `wave` and `envelope`. */
 static DevVoice note(const unsigned hertz, const unsigned wave, const unsigned envelope)
@@ -42,7 +62,7 @@ static DevVoice note(const unsigned hertz, const unsigned wave, const unsigned e
 /* `v` from silence, n samples of it in buf. */
 static void sound(Synth *const s, const DevVoice v, const int n)
 {
-    synth_init(s, RATE);
+    start(s, RATE);
     synth_voice(s, 0, &v);
     synth_render(s, buf, n);
 }
@@ -69,7 +89,7 @@ static int peak(const int16_t *const s, const int n)
 /* A second of each wave at 440 Hz rises 440 times; noise far more often. */
 TEST(synth_waves_have_their_pitch)
 {
-    Synth s;
+    static Synth s;
 
     for (unsigned w = DEV_PULSE; w <= DEV_SAW; w++) {
         sound(&s, note(440, w, 0x00F0), RATE);
@@ -83,7 +103,7 @@ TEST(synth_waves_have_their_pitch)
    saw climbs, then falls at once. */
 TEST(synth_waves_have_their_shape)
 {
-    Synth s;
+    static Synth s;
     DevVoice v = note(441, DEV_PULSE, 0x00F0);
     v.width = 1024;
     sound(&s, v, RATE);
@@ -110,7 +130,7 @@ TEST(synth_waves_have_their_shape)
    the sine again while it is as loud. */
 TEST(synth_fm_bends_a_sine)
 {
-    Synth s;
+    static Synth s;
     DevVoice v = note(441, DEV_FM, 0x00F0);
     v.ratio = 3;
     v.fall = 0x0F;
@@ -149,7 +169,7 @@ TEST(synth_fm_bends_a_sine)
 TEST(synth_layers_sound_as_voices_added)
 {
     static int16_t apart[RATE / 2];
-    Synth s;
+    static Synth s;
     DevVoice v[3] = {note(200, DEV_FM, 0x0A50), note(200, DEV_NOISE, 0x1630), note(200, DEV_SAW, 0x0400)};
     v[0].depth = 3;
     v[0].volume = 6;
@@ -160,15 +180,15 @@ TEST(synth_layers_sound_as_voices_added)
     v[1].cutoff = 3000;
     v[2].pitch = 276;
     v[2].volume = 3;
-    synth_init(&s, RATE);
+    start(&s, RATE);
     for (unsigned k = 0; k < 3; k++) {
         DevVoice one = v[k];
         one.layers = 0;
         synth_voice(&s, k, &one);
     }
     synth_render(&s, apart, RATE / 2);
-    synth_init(&s, RATE);
-    s.osc[0].phase = 12345; /* a voice's last note left it anywhere */
+    start(&s, RATE);
+    voice_at(&s, 0)->osc.phase = 12345; /* a voice's last note left it anywhere */
     synth_voice(&s, 0, v);
     synth_render(&s, buf, RATE / 2);
     CHECK(peak(buf, RATE / 2) > 3000 && !memcmp(buf, apart, sizeof apart));
@@ -179,7 +199,7 @@ TEST(synth_layers_sound_as_voices_added)
 TEST(synth_layered_hits_sound_alike)
 {
     static int16_t first[RATE / 10];
-    Synth s;
+    static Synth s;
     DevVoice v[2] = {note(147, DEV_FM, 0x0300), note(147, DEV_NOISE, 0x0300)};
     v[0].depth = 0;
     v[0].layers = 1;
@@ -187,7 +207,7 @@ TEST(synth_layered_hits_sound_alike)
     v[1].filter = DEV_BAND_PASS;
     v[1].cutoff = 2400;
     v[1].resonance = 6;
-    synth_init(&s, RATE);
+    start(&s, RATE);
     for (int hit = 0; hit < 3; hit++) {
         v[0].gate = 1;
         v[0].trigger = (unsigned char)(hit + 1);
@@ -206,7 +226,7 @@ TEST(synth_layered_hits_sound_alike)
    hiss swells in. The bend only fell. */
 TEST(synth_fm_bend_rises)
 {
-    Synth s;
+    static Synth s;
     DevVoice v = note(441, DEV_FM, 0x00F0);
     v.depth = 10;
     v.fall = 0x6F; /* to full in 204 ms */
@@ -226,8 +246,8 @@ TEST(synth_fm_bend_rises)
 static double off_the_note(const DevVoice v)
 {
     static int16_t two[2 * RATE];
-    Synth s;
-    synth_init(&s, RATE);
+    static Synth s;
+    start(&s, RATE);
     synth_voice(&s, 0, &v);
     synth_render(&s, two, 2 * RATE);
     const int16_t *const x = two + RATE;
@@ -305,7 +325,7 @@ static void spacing(const int from, int *const least, int *const most)
 /* A modulator that bends itself is brighter: the carrier's steepest step grows. */
 TEST(synth_fm_feedback_brightens)
 {
-    Synth s;
+    static Synth s;
     DevVoice v = note(441, DEV_FM, 0x00F0);
     int steep[2];
 
@@ -326,7 +346,7 @@ TEST(synth_fm_feedback_brightens)
    fifth of a second. */
 TEST(synth_vibrato_wavers_after_a_wait)
 {
-    Synth s;
+    static Synth s;
     DevVoice v = note(441, DEV_TRIANGLE, 0x00F0);
     int least, most;
 
@@ -337,7 +357,7 @@ TEST(synth_vibrato_wavers_after_a_wait)
     sound(&s, v, RATE);
     spacing(RATE / 4, &least, &most);
     CHECK(least <= 98 && most >= 102 && least >= 96 && most <= 104);
-    synth_init(&s, RATE);
+    start(&s, RATE);
     synth_voice(&s, 0, &v);
     synth_render(&s, buf, RATE / 6);
     int last = -1, off = 0;
@@ -372,7 +392,7 @@ static void tens(const int from, int *const top)
 TEST(synth_tremolo_and_wobble_at_their_rate)
 {
     static int16_t two[2 * RATE];
-    Synth s;
+    static Synth s;
     DevVoice v = note(441, DEV_TRIANGLE, 0x00F0);
     int top[100], least = 1 << 30, most = 0, turns = 0;
     v.rate = 100; /* 10 Hz */
@@ -391,7 +411,7 @@ TEST(synth_tremolo_and_wobble_at_their_rate)
     v.cutoff = 800;
     v.rate = 20; /* 2 Hz */
     v.wobble = 12;
-    synth_init(&s, RATE);
+    start(&s, RATE);
     synth_voice(&s, 0, &v);
     synth_render(&s, two, 2 * RATE);
     double dull = 1e30, bright = 0;
@@ -407,7 +427,7 @@ TEST(synth_tremolo_and_wobble_at_their_rate)
    all through. */
 TEST(synth_unison_beats)
 {
-    Synth s;
+    static Synth s;
     DevVoice v = note(441, DEV_SAW, 0x00F0);
     int least[2], most[2];
 
@@ -430,11 +450,11 @@ TEST(synth_unison_beats)
    its last; and a note told to fall from twice its pitch starts with more. */
 TEST(synth_glide_slides_to_the_note)
 {
-    Synth s;
+    static Synth s;
     DevVoice v = note(220, DEV_TRIANGLE, 0x00F0);
 
     v.glide = 9;
-    synth_init(&s, RATE);
+    start(&s, RATE);
     synth_voice(&s, 0, &v);
     synth_render(&s, buf, RATE / 2);
     CHECK(rises(buf + RATE / 4, RATE / 20) >= 10 && rises(buf + RATE / 4, RATE / 20) <= 12); /* no last note: no slide */
@@ -464,7 +484,7 @@ TEST(synth_glide_slides_to_the_note)
    least: the tom's fall of 1.4 times was no patch's. */
 TEST(synth_glide_from_hundredths)
 {
-    Synth s;
+    static Synth s;
     DevVoice v = note(1000, DEV_TRIANGLE, 0x00F0);
     v.glide = 4; /* 40 ms */
     v.over = 140;
@@ -479,7 +499,7 @@ TEST(synth_glide_from_hundredths)
 /* H8,0,8,4: 100 ms of attack to full, a decay to about half, held, then a release to silence. */
 TEST(synth_envelope_attacks_sustains_releases)
 {
-    Synth s;
+    static Synth s;
     DevVoice v = note(1000, DEV_SAW, 0x8084);
     sound(&s, v, RATE / 20); /* 50 ms */
     const int half_way = peak(buf + RATE / 20 - RATE / 100, RATE / 100);
@@ -499,7 +519,7 @@ TEST(synth_envelope_attacks_sustains_releases)
 /* A low-pass at 300 Hz leaves little of a 3 kHz saw; a high-pass leaves most. */
 TEST(synth_filter_passes_its_band)
 {
-    Synth s;
+    static Synth s;
     int got[2];
 
     for (int f = 0; f < 2; f++) {
@@ -517,7 +537,7 @@ TEST(synth_filter_passes_its_band)
    35 to 47 dB under till 400 ms. */
 TEST(synth_envelope_falls_on_from_its_sustain)
 {
-    Synth s;
+    static Synth s;
     DevVoice v = note(1000, DEV_SAW, 0x0280); /* 48 ms to a sustain of 8 */
     sound(&s, v, RATE / 2);
     const int held = peak(buf + RATE / 2 - RATE / 100, RATE / 100);
@@ -532,7 +552,7 @@ TEST(synth_envelope_falls_on_from_its_sustain)
    belonged between them could not be trimmed. */
 TEST(synth_volume_in_hundredths)
 {
-    Synth s;
+    static Synth s;
     int tops[3];
     for (int k = 0; k < 3; k++) {
         DevVoice v = note(440, DEV_PULSE, 0x00F0);
@@ -549,7 +569,7 @@ TEST(synth_volume_in_hundredths)
    the note: a pluck's brightness fell with its loudness or not at all. */
 TEST(synth_cutoff_sweeps)
 {
-    Synth s;
+    static Synth s;
     DevVoice v = note(110, DEV_SAW, 0x00F0);
     v.filter = DEV_LOW_PASS;
     v.cutoff = 400;
@@ -575,7 +595,7 @@ TEST(synth_limits_many_voices)
     static int16_t out[RATE];
     int flat = 0;
 
-    synth_init(&s, RATE);
+    start(&s, RATE);
     for (unsigned k = 0; k < DEV_VOICES; k++) {
         const DevVoice v = note(110 + 7 * k, DEV_PULSE, 0x00F0);
 
@@ -596,6 +616,68 @@ TEST(synth_limits_many_voices)
     CHECK(peak(out + RATE - RATE / 10, RATE / 10) == 12000);
 }
 
+/* More voices at once than the old fixed 32: forty, each the same quiet note, are forty times one. */
+TEST(synth_voices_past_32_sound_at_once)
+{
+    enum { VOICES = 40, N = RATE / 4 };
+    static Synth s;
+    static int16_t one[N];
+    DevVoice quiet = note(220, DEV_TRIANGLE, 0x00F0);
+    int same = 1;
+
+    quiet.volume = 1; /* forty at once under full: none turned down */
+    start(&s, RATE);
+    synth_voice(&s, 0, &quiet);
+    synth_render(&s, one, N);
+    start(&s, RATE);
+    for (unsigned k = 0; k < VOICES; k++) {
+        CHECK(synth_voice_open(&s, k));
+        synth_voice(&s, k, &quiet);
+    }
+    synth_render(&s, buf, N);
+    for (int i = 0; i < N; i++)
+        same &= buf[i] == VOICES * one[i];
+    CHECK(peak(one, N) > 0 && same);
+}
+
+static int voices_taken;
+static void *voice_taken(const size_t bytes)
+{
+    voices_taken++;
+    return malloc(bytes);
+}
+
+/* A voice let go sounds on through its release as one kept does, then is the next one opened: render takes nothing
+   from the heap, and nor does a voice opened while one let go waits. */
+TEST(synth_voice_let_go_sounds_on_then_is_reused)
+{
+    static Synth kept, closed;
+    static int16_t out[RATE];
+    Synth *const both[] = {&kept, &closed};
+    DevVoice v = note(330, DEV_SAW, 0x00F5);
+
+    voices_taken = 0;
+    for (int i = 0; i < 2; i++) {
+        synth_init(both[i], RATE, &(SynthHeap){voice_taken, free});
+        synth_voice_open(both[i], 40);
+        synth_voice(both[i], 40, &v);
+    }
+    synth_render(&kept, buf, RATE / 10);
+    synth_render(&closed, out, RATE / 10);
+    v.gate = 0;
+    synth_voice(&kept, 40, &v);
+    synth_voice(&closed, 40, &v);
+    synth_voice_close(&closed, 40);
+    synth_render(&kept, buf, RATE);
+    synth_render(&closed, out, RATE);
+    CHECK(peak(out, RATE / 10) > 1000 && !memcmp(buf, out, sizeof out));
+    synth_render(&closed, out, RATE);
+    CHECK(peak(out, RATE) == 0 && voices_taken == 2);
+    CHECK(synth_voice_open(&closed, 41) && voices_taken == 2);
+    synth_end(&kept);
+    synth_end(&closed);
+}
+
 /* A voice the room answers (R) sounds on after it is cut, fading, and is gone in three seconds; one it does not
    answer stops dead, as every voice did: between its notes a tune was silence, where a recording has a room. */
 TEST(synth_room_answers_a_voice)
@@ -609,7 +691,7 @@ TEST(synth_room_answers_a_voice)
         const DevVoice off = {0};
 
         v.reverb = wet ? 8 : 0;
-        synth_init(&s, RATE);
+        start(&s, RATE);
         synth_voice(&s, 0, &v);
         synth_render(&s, out, RATE / 2);
         synth_voice(&s, 0, &off);
@@ -640,7 +722,7 @@ TEST(synth_stereo_puts_a_voice_where_its_pan_is)
         DevVoice v = note(441, DEV_SAW, 0x00F0);
 
         v.pan = pans[k];
-        synth_init(&s, RATE);
+        start(&s, RATE);
         synth_voice(&s, 0, &v);
         synth_render_stereo(&s, both, RATE / 10);
         for (int i = 0; i < RATE / 10; i++) {
@@ -649,7 +731,7 @@ TEST(synth_stereo_puts_a_voice_where_its_pan_is)
         }
         tops[k][0] = peak(left, RATE / 10);
         tops[k][1] = peak(right, RATE / 10);
-        synth_init(&s, RATE);
+        start(&s, RATE);
         synth_voice(&s, 0, &v);
         synth_render(&s, mono, RATE / 10);
         CHECK(peak(mono, RATE / 10) == (tops[k][0] > tops[k][1] ? tops[k][0] : tops[k][1]));
@@ -665,7 +747,7 @@ TEST(synth_stereo_puts_a_voice_where_its_pan_is)
    once differed by arm64's fused multiply-adds. */
 TEST(synth_renders_as_the_page_does)
 {
-    Synth s;
+    static Synth s;
     DevVoice v = note(3000, DEV_NOISE, 0x5A93);
     v.width = 1000;
     v.cutoff = 900;
@@ -683,8 +765,8 @@ TEST(synth_renders_as_the_page_does)
    rendered in uneven pieces: the samples as they were before rendering went a voice a block at a time. */
 TEST(synth_six_voices_render_as_before)
 {
-    Synth s;
-    synth_init(&s, 15873);
+    static Synth s;
+    start(&s, 15873);
     synth_tone(&s, 440);
     for (unsigned k = 0; k < 6; k++) {
         DevVoice v = note(110 + 97 * k, k % 4, 0x1A63 + 0x1111 * k);
@@ -700,13 +782,13 @@ TEST(synth_six_voices_render_as_before)
         if (at >= RATE / 2 && at - piece < RATE / 2) {
             synth_tone(&s, 0);
             for (unsigned k = 0; k < DEV_VOICES; k += 2) {
-                DevVoice v = s.osc[k].set;
+                DevVoice v = voice_at(&s, k)->osc.set;
                 v.gate = 0;
                 synth_voice(&s, k, &v);
             }
         }
         if (at >= RATE * 3 / 4 && at - piece < RATE * 3 / 4) { /* one cut off at once */
-            DevVoice v = s.osc[1].set;
+            DevVoice v = voice_at(&s, 1)->osc.set;
             v.hertz = 0;
             synth_voice(&s, 1, &v);
         }
@@ -773,8 +855,8 @@ TEST(play_of_one_string_sounds_as_before)
     /* the ticks' tones rendered: the last tone set in each tick sounds through it */
     static int16_t old[TICK_SAMPLES], now[TICK_SAMPLES];
     OldSpeaker o = {0};
-    Synth s;
-    synth_init(&s, RATE);
+    static Synth s;
+    start(&s, RATE);
     uint32_t want = 0;
     for (long tick = 0, at = 0; tick <= before[TONES - 1].tick + 2; tick++) {
         for (; at < TONES && before[at].tick == tick; at++)
@@ -860,8 +942,8 @@ static void clock_tick(void)
 
 TEST(synth_clock_ticks_by_its_samples)
 {
-    Synth s;
-    synth_init(&s, RATE);
+    static Synth s;
+    start(&s, RATE);
     synth_clock(&s, clock_tick, 4661);
     clock_calls = 0;
     clock_synth = &s;
@@ -892,7 +974,7 @@ TEST(synth_note_sounds_alike_at_every_tick)
     enum { N = RATE / 4, TICKS = 4 };
     static const int ticks[TICKS] = {3, 2, 5, 8};
     static int16_t first[N], out[RATE];
-    Synth s;
+    static Synth s;
     phase_voice[0] = note(880, DEV_FM, 0x2025);
     phase_voice[0].depth = 3;
     phase_voice[0].glide = 2;
@@ -908,7 +990,7 @@ TEST(synth_note_sounds_alike_at_every_tick)
         phase_voice[!layer].volume = 0;
         phase_voice[layer].volume = 15;
         for (int k = 0; k < TICKS; k++) {
-            synth_init(&s, RATE);
+            start(&s, RATE);
             synth_clock(&s, phase_tick, 4661);
             phase_synth = &s;
             phase_calls = 0;
@@ -1193,6 +1275,24 @@ TEST(play_voice_ends_with_the_program)
     CHECK(headless_tone_count() > tones && headless_tone(tones).hertz == 524);
 }
 
+/* PLAY's voices and a song's are opened on the program's side before the tick sets them: the Mac's and DOS's tick
+   runs in their render, which takes no memory, so a voice it set unopened would be silent. */
+TEST(play_and_songs_open_their_voices_first)
+{
+    static const char *const lines[] = {"10 PLAY \"C\", \"E\"",
+                                        "20 instrument 64, \"W1\": note 64, 40, 24, 100", nullptr};
+
+    qbrt_realtime(false);
+    music_clear(); /* an earlier test's music */
+    const size_t voices = headless_voice_count(), unopened = headless_voice_unopened();
+    CHECK(unit_run(S, lines) == ST_OK);
+    headless_run(300);
+    qbrt_realtime(true);
+    CHECK(headless_voice_count() >= voices + 6); /* each note on and off, the song's too */
+    CHECK(headless_voice_unopened() == unopened);
+    music_clear();
+}
+
 /* A string a voice, all 32 starting together: there were six, then ten. */
 TEST(play_of_32_strings_plays_32_voices)
 {
@@ -1336,7 +1436,7 @@ static uint32_t played_hash(Session *const S, const char *const strings, const u
     headless_voice_forget();
     played_from = 0;
     CHECK(unit_run(S, lines) == ST_OK);
-    synth_init(&s, rate);
+    start(&s, rate);
     synth_clock(&s, play_tick, 4661);
     played = &s;
     uint32_t hash = 0;
