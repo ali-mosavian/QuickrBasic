@@ -10,9 +10,11 @@
 #ifdef VIEW_REAL_TONE
 #define dev_tone __real_dev_tone
 #define dev_voice __real_dev_voice
+#define dev_voice_open __real_dev_voice_open
 #else
 #define dev_tone __wrap_dev_tone
 #define dev_voice __wrap_dev_voice
+#define dev_voice_open __wrap_dev_voice_open
 #endif
 #define gd_set_mode VIEW_TEXT(gd_set_mode)
 #define dev_text_size VIEW_TEXT(dev_text_size)

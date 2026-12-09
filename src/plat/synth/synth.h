@@ -1,4 +1,4 @@
-/* The synthesizer: the speaker's square wave, as QB's, and 32 voices after the Commodore SID's (a pulse, triangle,
+/* The synthesizer: the speaker's square wave, as QB's, and voices after the Commodore SID's (a pulse, triangle,
    saw, noise or two-operator FM wave each, its ADSR envelope and its own resonant filter), mixed to 16-bit samples. Portable and
    self-contained: the Mac's audio callback (plat/sdl/audio.c), the page's AudioWorklet (built alone to synth.wasm),
    DOS's Sound Blaster interrupt and the tests render the same samples. All integer: no FPU state to keep in an
@@ -6,6 +6,7 @@
 #ifndef SYNTH_H
 #define SYNTH_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #include "qbrt/llrm/qb/dev/voice.h"
@@ -36,7 +37,6 @@ typedef struct SynthOsc {
     int32_t f, damping, low, band; /* the filter's: f and damping 2^16 is 1, its state in 256ths of a sample */
     /* FM with a fine ratio: the ratio (2^16 is 1), the modulator's own phase and step, and the unison's */
     uint32_t mul, mphase, mstep, mphase2, mstep2;
-    uint8_t more; /* a voice's: how many of its layers may be sounding */
     /* the cutoff's sweep: where it is (2^-20 octaves over 1 Hz), its step a sample and the samples it has left; the
        cutoff's own f */
     int32_t cut_at, cut_step, f_end;
@@ -55,6 +55,23 @@ typedef struct SynthRoom {
     uint32_t live; /* the samples its tail has left: 0 and it is empty */
 } SynthRoom;
 
+/* A voice: its own sound and its layers'. Taken from the heap when opened, put among the spare ones when let go and
+   silent. */
+typedef struct SynthVoice {
+    struct SynthVoice *next;
+    unsigned id;
+    bool let_go;
+    uint8_t more; /* how many of its layers may be sounding */
+    SynthOsc osc;
+    SynthOsc layer[DEV_LAYERS - 1];
+} SynthVoice;
+
+/* Where voices come from: never called from render. */
+typedef struct SynthHeap {
+    void *(*take)(size_t bytes); /* null: none */
+    void (*give)(void *block);
+} SynthHeap;
+
 typedef struct Synth {
     uint32_t rate;
     uint32_t per_hertz, rest; /* 2^32 / rate, as quotient and remainder: a phase step without 64-bit division */
@@ -66,19 +83,28 @@ typedef struct Synth {
     uint32_t tick_step, tick_left;
     /* the limiter: what the mix is turned down by (2^24 is all of it), and what a sample gives back */
     int32_t held, release;
-    SynthOsc osc[DEV_VOICES];
-    SynthOsc layer[DEV_VOICES][DEV_LAYERS - 1]; /* each voice's layers after its own sound */
+    SynthHeap heap;
+    SynthVoice *voices; /* those open, and those let go still sounding: what render walks */
+    SynthVoice *spare;
     int16_t sine[SYNTH_SINE];
     SynthRoom room;
 } Synth;
 
-void synth_init(Synth *s, uint32_t rate);
+void synth_init(Synth *s, uint32_t rate, const SynthHeap *heap);
+/* Every voice given back to the heap. */
+void synth_end(Synth *s);
 /* The speaker's tone, 0 silence: safe from another thread than synth_render's. */
 void synth_tone(Synth *s, uint32_t hertz);
-/* Voice `voice` set (dev_voice), and v->layers layers after v: not safe while synth_render runs. */
-void synth_voice(Synth *s, unsigned voice, const DevVoice *v);
+/* Voice `id` open, silent, a spare one or the heap's: on the program's side, not while synth_render runs. Open
+   already: as it was. false: the heap had none. */
+bool synth_voice_open(Synth *s, unsigned id);
+/* Voice `id` let go: it sounds on to its silence, then render puts it among the spare ones. As synth_voice_open. */
+void synth_voice_close(Synth *s, unsigned id);
+/* Voice `id` set (dev_voice), and v->layers layers after v: not safe while synth_render runs. One not open is not
+   set. */
+void synth_voice(Synth *s, unsigned id, const DevVoice *v);
 /* `tick` is called from synth_render, `sixteenths` 16ths of a hertz, by the count of its samples: a sequencer's
-   clock with no timer, as exact as the samples. It may set voices. */
+   clock with no timer, as exact as the samples. It may set voices, not open or close them. */
 void synth_clock(Synth *s, void (*tick)(void), uint32_t sixteenths);
 void synth_render(Synth *s, int16_t *out, int count);
 /* The same in stereo, a frame its left sample then its right: each voice where its pan puts it. synth_render is

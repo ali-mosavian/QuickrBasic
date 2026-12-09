@@ -64,10 +64,10 @@ static int32_t quarter_sin(const int32_t k)
     return (int32_t)((int64_t)x * t >> 16) * 32767 >> 16;
 }
 
-void synth_init(Synth *const s, const uint32_t rate)
+void synth_init(Synth *const s, const uint32_t rate, const SynthHeap *const heap)
 {
     *s = (Synth){.rate = rate, .per_hertz = UINT32_MAX / rate, .rest = (UINT32_MAX % rate + 1) % rate,
-                 .release = (int32_t)((uint32_t)FULL * RELEASES_A_SECOND / rate)};
+                 .release = (int32_t)((uint32_t)FULL * RELEASES_A_SECOND / rate), .heap = *heap};
     for (int i = 0; i < SYNTH_SINE / 2; i++) {
         const int32_t k = i & (SYNTH_SINE / 4 - 1);
         const int32_t y = quarter_sin(i < SYNTH_SINE / 4 ? k : SYNTH_SINE / 4 - k);
@@ -88,14 +88,23 @@ void synth_init(Synth *const s, const uint32_t rate)
 
         s->room.pass_len[i] = (uint16_t)(len < 1 ? 1 : len > SYNTH_PASS_MOST ? SYNTH_PASS_MOST : len);
     }
-    for (int i = 0; i < DEV_VOICES; i++) {
-        s->osc[i].noise = NOISE_START;
-        s->osc[i].stage = STAGE_CUT;
-        for (int k = 0; k < DEV_LAYERS - 1; k++) {
-            s->layer[i][k].noise = NOISE_START;
-            s->layer[i][k].stage = STAGE_CUT;
-        }
+}
+
+static void give_all(const Synth *const s, SynthVoice *v)
+{
+    while (v) {
+        SynthVoice *const next = v->next;
+
+        s->heap.give(v);
+        v = next;
     }
+}
+
+void synth_end(Synth *const s)
+{
+    give_all(s, s->voices);
+    give_all(s, s->spare);
+    s->voices = s->spare = nullptr;
 }
 
 void synth_clock(Synth *const s, void (*const tick)(void), const uint32_t sixteenths)
@@ -260,17 +269,28 @@ static void sound(const Synth *const s, SynthOsc *const o, const DevVoice *const
         o->cut_home = octaves_of(v->cutoff * 16u);
 }
 
-void synth_voice(Synth *const s, const unsigned voice, const DevVoice *const v)
+/* Voice `id` open, null none. */
+static SynthVoice *voice_of(const Synth *const s, const unsigned id)
 {
-    if (voice >= DEV_VOICES)
+    for (SynthVoice *v = s->voices; v; v = v->next)
+        if (v->id == id && !v->let_go)
+            return v;
+    return nullptr;
+}
+
+void synth_voice(Synth *const s, const unsigned id, const DevVoice *const v)
+{
+    SynthVoice *const voice = voice_of(s, id);
+
+    if (!voice)
         return;
-    SynthOsc *const o = &s->osc[voice];
+    SynthOsc *const o = &voice->osc;
     const bool attack = v->gate && (!o->set.gate || v->trigger != o->set.trigger);
     const unsigned layers = v->layers < DEV_LAYERS ? v->layers : DEV_LAYERS - 1;
 
     sound(s, o, v, attack, layers > 0);
     for (unsigned k = 1; k < DEV_LAYERS; k++) {
-        SynthOsc *const l = &s->layer[voice][k - 1];
+        SynthOsc *const l = &voice->layer[k - 1];
 
         if (k > layers) {
             if (attack || !v->hertz) /* a layer the note has not: out in 2 ms */
@@ -290,7 +310,7 @@ void synth_voice(Synth *const s, const unsigned voice, const DevVoice *const v)
         one.layers = 0;
         sound(s, l, &one, attack, true);
     }
-    o->more = (uint8_t)(layers > o->more ? layers : o->more);
+    voice->more = (uint8_t)(layers > voice->more ? layers : voice->more);
 }
 
 /* The speaker's next sample, as QB's square wave always was. */
@@ -314,6 +334,60 @@ static int32_t speaker(Synth *const s)
 static bool hushed(const SynthOsc *const o)
 {
     return o->level == 0 && (o->stage == STAGE_CUT || o->stage == STAGE_RELEASE);
+}
+
+/* Silent until its next note, its layers too: those past the last that may sound are not counted again. */
+static bool silent(SynthVoice *const v)
+{
+    while (v->more && hushed(&v->layer[v->more - 1]))
+        v->more--;
+    return hushed(&v->osc) && !v->more;
+}
+
+/* The voices let go that are silent among the spare ones. */
+static void reap(Synth *const s)
+{
+    for (SynthVoice **at = &s->voices; *at;) {
+        SynthVoice *const v = *at;
+
+        if (!v->let_go || !silent(v)) {
+            at = &v->next;
+            continue;
+        }
+        *at = v->next;
+        v->next = s->spare;
+        s->spare = v;
+    }
+}
+
+bool synth_voice_open(Synth *const s, const unsigned id)
+{
+    if (voice_of(s, id))
+        return true;
+    reap(s); /* no render may have run since they were let go */
+    SynthVoice *v = s->spare;
+
+    if (v)
+        s->spare = v->next;
+    else if (!(v = s->heap.take(sizeof *v)))
+        return false;
+    *v = (SynthVoice){.next = s->voices, .id = id};
+    v->osc.noise = NOISE_START;
+    v->osc.stage = STAGE_CUT;
+    for (int k = 0; k < DEV_LAYERS - 1; k++) {
+        v->layer[k].noise = NOISE_START;
+        v->layer[k].stage = STAGE_CUT;
+    }
+    s->voices = v;
+    return true;
+}
+
+void synth_voice_close(Synth *const s, const unsigned id)
+{
+    SynthVoice *const v = voice_of(s, id);
+
+    if (v)
+        v->let_go = true;
 }
 
 /* A falling envelope's step at its level. */
@@ -761,11 +835,11 @@ static void voice(const Synth *const s, SynthOsc *const o, int32_t *const sum, c
 }
 
 /* Voice v and its layers. */
-static void layered(Synth *const s, const int v, int32_t *const sum, const int n)
+static void layered(const Synth *const s, SynthVoice *const v, int32_t *const sum, const int n)
 {
-    voice(s, &s->osc[v], sum, n);
-    for (int k = 0; k < s->osc[v].more; k++)
-        voice(s, &s->layer[v][k], sum, n);
+    voice(s, &v->osc, sum, n);
+    for (int k = 0; k < v->more; k++)
+        voice(s, &v->layer[k], sum, n);
 }
 
 /* The room's answer to `wet`, added to `sum`. */
@@ -803,15 +877,13 @@ static void voices(Synth *const s, int32_t *const sum, int32_t *const left, int3
     int32_t wet[SYNTH_BLOCK], one[SYNTH_BLOCK];
     bool sent = false;
 
-    for (int v = 0; v < DEV_VOICES; v++) {
-        SynthOsc *const o = &s->osc[v];
-
-        while (o->more && hushed(&s->layer[v][o->more - 1]))
-            o->more--;
-        const bool silent = hushed(o) && !o->more;
+    reap(s);
+    for (SynthVoice *v = s->voices; v; v = v->next) {
+        const SynthOsc *const o = &v->osc;
+        const bool quiet = silent(v);
         const int to = o->set.pan ? o->set.pan - PAN_MIDDLE : 0; /* -7 the left, 7 the right */
-        const bool aside = left && to && !silent;
-        const bool roomed = o->set.reverb && !silent;
+        const bool aside = left && to && !quiet;
+        const bool roomed = o->set.reverb && !quiet;
 
         if (!aside && !roomed) {
             layered(s, v, sum, n);
@@ -928,6 +1000,7 @@ static void render(Synth *const s, int16_t *const out, const int count, const in
         }
     }
 }
+
 
 void synth_render(Synth *const s, int16_t *const out, const int count)
 {

@@ -28,7 +28,8 @@ int main(const int argc, char **const argv)
     };
     const int gate = atoi(argv[9]) * RATE / 1000, total = atoi(argv[10]) * RATE / 1000;
     static Synth s;
-    synth_init(&s, RATE);
+    synth_init(&s, RATE, &(SynthHeap){malloc, free});
+    synth_voice_open(&s, 0);
     synth_voice(&s, 0, &v);
     for (int i = 0; i < total; i++) {
         int16_t sample;
