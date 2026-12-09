@@ -144,10 +144,10 @@ static void screen(Session *const S, const int32_t w, const int32_t h, const int
     screen_in(S, w, h, depth, QX_SHADER_MSL, false);
 }
 
-/* A list's buffers' ops; the first's after them, the canvas and the palette. A pipeline's op
-   comes before its first draw. */
+/* A list's buffers' ops; the first's after them, the canvas, the palette and the remap tables. A
+   pipeline's op comes before its first draw. */
 #define HEAD "BWBWBW"
-#define FIRST HEAD "TT"
+#define FIRST HEAD "TTT"
 
 /* The last list's ops, a letter each: End, Buffer, Write, Texture, Free, Upload, pipeLine, Pass,
    Clip, uNiforms, Draw, Show, looKup, coloRs. */
@@ -475,10 +475,10 @@ TEST(gfx_gpu_draws_shapes_in_one_batch)
     CHECK(plays == 1 && ops(FIRST "TUPNCULDSE"));
     CHECK(arg(QX_LIST_TEXTURE, 0, 1) == SURF_SCREEN && arg(QX_LIST_TEXTURE, 0, 2) == 8);
     CHECK(
-        arg(QX_LIST_TEXTURE, 2, 1) == GPU_PAGE_FIRST &&
-        arg(QX_LIST_TEXTURE, 2, 4) == QX_TEXTURE_RGBA
+        arg(QX_LIST_TEXTURE, 3, 1) == GPU_PAGE_FIRST &&
+        arg(QX_LIST_TEXTURE, 3, 4) == QX_TEXTURE_RGBA
     );
-    CHECK(arg(QX_LIST_TEXTURE, 2, 2) == GPU_PAGE && arg(QX_LIST_UPLOAD, 0, 1) == GPU_PAGE_FIRST);
+    CHECK(arg(QX_LIST_TEXTURE, 3, 2) == GPU_PAGE && arg(QX_LIST_UPLOAD, 0, 1) == GPU_PAGE_FIRST);
     CHECK(arg(QX_LIST_PIPELINE, 0, 3) == sizeof(GpuVertex));
     CHECK(arg(QX_LIST_PASS, 0, 1) == SURF_SCREEN && arg(QX_LIST_CLIP, 0, 3) == 8);
     CHECK(uniforms[0] == 8 && uniforms[1] == 8 && uniforms[2] == -1);
@@ -637,7 +637,7 @@ TEST(gfx_gpu_packs_textures_into_pages)
             CHECK(ops(FIRST "TUPNCUULDUDTDSE"));
             CHECK(arg(QX_LIST_UPLOAD, 2, 1) == GPU_PAGE_FIRST && arg(QX_LIST_UPLOAD, 2, 2) == 1);
             CHECK(arg(QX_LIST_UPLOAD, 3, 2) == 3 && arg(QX_LIST_UPLOAD, 3, 3) == 0);
-            CHECK(arg(QX_LIST_TEXTURE, 3, 1) == (uint32_t)big);
+            CHECK(arg(QX_LIST_TEXTURE, 4, 1) == (uint32_t)big);
         }
     }
 
@@ -715,8 +715,8 @@ TEST(gfx_gpu_sends_a_texture_once)
     GPU_CALL("display.flip");
     CHECK(ops(FIRST "TUPNCUTULDSE"));
     CHECK(
-        arg(QX_LIST_TEXTURE, 3, 1) == GPU_PAGE_FIRST + 1 &&
-        arg(QX_LIST_TEXTURE, 3, 4) == QX_TEXTURE_INDEX
+        arg(QX_LIST_TEXTURE, 4, 1) == GPU_PAGE_FIRST + 1 &&
+        arg(QX_LIST_TEXTURE, 4, 4) == QX_TEXTURE_INDEX
     );
     CHECK(arg(QX_LIST_DRAW, 0, 7) == GPU_PAGE_FIRST + 1);
     CHECK(placed(&vertices[0], 0.5f, 0.5f) && vertices[0].u == 2 && vertices[1].u == 0);
@@ -749,7 +749,7 @@ TEST(gfx_gpu_draws_into_surfaces)
     GPU_CALL("display.flip");
     CHECK(ops(FIRST "TUPNCUTULDTPNCDPNCDSE"));
     CHECK(
-        arg(QX_LIST_TEXTURE, 4, 1) == (uint32_t)s && arg(QX_LIST_TEXTURE, 4, 4) == QX_TEXTURE_RGBA
+        arg(QX_LIST_TEXTURE, 5, 1) == (uint32_t)s && arg(QX_LIST_TEXTURE, 5, 4) == QX_TEXTURE_RGBA
     );
     CHECK(arg(QX_LIST_PASS, 1, 1) == (uint32_t)s && arg(QX_LIST_DRAW, 2, 7) == (uint32_t)s);
     CHECK(arg(QX_LIST_CLIP, 1, 3) == 2);
@@ -964,8 +964,8 @@ TEST(gfx_gpu_draws_polys_in_perspective_by_depth)
     screen(S, 8, 8, 32);
     deep_quad(S, GFX_DRAW_PERSPECTIVE | GFX_DRAW_DEPTH_TEST | GFX_DRAW_DEPTH_WRITE);
     CHECK(ops(FIRST "TTUPNCUULDSE"));
-    CHECK(arg(QX_LIST_TEXTURE, 2, 1) == deep && arg(QX_LIST_TEXTURE, 2, 4) == QX_TEXTURE_DEPTH);
-    CHECK(arg(QX_LIST_TEXTURE, 2, 2) == 8 && arg(QX_LIST_TEXTURE, 2, 3) == 8);
+    CHECK(arg(QX_LIST_TEXTURE, 3, 1) == deep && arg(QX_LIST_TEXTURE, 3, 4) == QX_TEXTURE_DEPTH);
+    CHECK(arg(QX_LIST_TEXTURE, 3, 2) == 8 && arg(QX_LIST_TEXTURE, 3, 3) == 8);
     CHECK(arg(QX_LIST_PASS, 0, 1) == SURF_SCREEN && arg(QX_LIST_PASS, 0, 2) == deep);
     CHECK(arg(QX_LIST_PIPELINE, 0, 2) == (QX_DEPTH_TEST | QX_DEPTH_WRITE) << 8);
     CHECK(vertices[0].z == 1 && vertices[0].w == 1);
@@ -985,7 +985,7 @@ TEST(gfx_gpu_clears_depth)
     GPU_CALL("surface.clear_depth", I(SURF_SCREEN));
     GPU_CALL("surface.clear_depth", I(SURF_SCREEN));
     GPU_CALL("display.flip");
-    CHECK(ops(FIRST "TTUPNCULDSE") && arg(QX_LIST_TEXTURE, 2, 4) == QX_TEXTURE_DEPTH);
+    CHECK(ops(FIRST "TTUPNCULDSE") && arg(QX_LIST_TEXTURE, 3, 4) == QX_TEXTURE_DEPTH);
     CHECK(arg(QX_LIST_PIPELINE, 0, 2) == (QX_BLEND_KEEP | QX_DEPTH_WRITE << 8));
     CHECK(arg(QX_LIST_DRAW, 0, 5) == 6 && vertices[0].z == 0);
     CHECK(placed(&vertices[0], -0.5f, -0.5f) && placed(&vertices[2], 7.5f, 7.5f));
@@ -1418,4 +1418,78 @@ TEST(gfx_gpu_asks_a_fixed_host_for_its_level)
         arg(QX_LIST_PIPELINE, 0, FLAGS) ==
         (QX_FIXED_KEY | QX_FIXED_WRAP_U | QX_FIXED_WRAP_V | QX_FIXED_MIPMAP)
     );
+}
+
+/* Remap table t, each index i to 255 - i. */
+static void reversed(Session *const S, const int32_t t)
+{
+    uint8_t table[256];
+
+    for (uint32_t i = 0; i < 256; i++)
+        table[i] = (uint8_t)(255 - i);
+
+    QxArray a = gfx_array(table, 256, 1);
+    CHECK(!GPU_CALL("display.set_remap", I(t), ARRAY(&a)).error);
+}
+
+/* An 8-bit texture's remap table rides in its vertices: two tables, one batch, through the whole
+   shader. The tables go once, a 256 by 256 INDEX texture each draw binds, and again when one is
+   set. */
+TEST(gfx_gpu_remaps_in_the_vertices)
+{
+    screen(S, 8, 8, 8);
+    const int32_t s = GPU_CALL("surface.new", I(2), I(2)).result.i;
+    reversed(S, 1);
+    GPU_CALL("draw.set_remap", I(1));
+    GPU_CALL("draw.sprite", I(SURF_SCREEN), F(0), F(0), I(s), I(0));
+    GPU_CALL("draw.set_remap", I(2));
+    GPU_CALL("draw.sprite", I(SURF_SCREEN), F(2), F(0), I(s), I(0));
+    GPU_CALL("display.flip");
+    CHECK(ops(FIRST "TUPNCUTUULDSE"));
+    CHECK(arg(QX_LIST_TEXTURE, 2, 1) == GPU_REMAPS && arg(QX_LIST_TEXTURE, 2, 3) == 256);
+    CHECK(arg(QX_LIST_TEXTURE, 2, 4) == QX_TEXTURE_INDEX);
+    CHECK(arg(QX_LIST_UPLOAD, 3, 1) == GPU_REMAPS && arg(QX_LIST_UPLOAD, 3, 5) == 256);
+    CHECK(arg(QX_LIST_DRAW, 0, 10) == GPU_REMAPS && arg(QX_LIST_DRAW, 0, 5) == 2 * 6);
+    CHECK(vertices[0].remap == 1 && vertices[4].remap == 2);
+    CHECK(arg(QX_LIST_PIPELINE, 0, 1) == pipeline_id(PIPELINE_PLAIN, QX_BLEND_NONE, 0));
+
+    GPU_CALL("draw.sprite", I(SURF_SCREEN), F(0), F(0), I(s), I(0));
+    GPU_CALL("display.flip");
+    CHECK(ops(HEAD "PNCDSE"));
+
+    reversed(S, 1);
+    GPU_CALL("draw.sprite", I(SURF_SCREEN), F(0), F(0), I(s), I(0));
+    GPU_CALL("display.flip");
+    CHECK(ops(HEAD "PNCUDSE") && arg(QX_LIST_UPLOAD, 0, 1) == GPU_REMAPS);
+}
+
+/* On a fixed host the remap table is folded into the lookup: into an 8-bit target each index's
+   index under it, into a 16-bit one row 0's colour of that; no table is drawn through, a lookup
+   of its own. */
+TEST(gfx_gpu_folds_the_remap_into_a_fixed_hosts_lookup)
+{
+    uint8_t indices[2] = {0, 5};
+
+    int32_t row[256] = {[5] = 0x102030, [250] = 0x405060};
+
+    QxArray in = gfx_array(indices, 2, 1), rows = gfx_array(row, 256, 4);
+
+    host_in(S, QX_SHADER_FIXED, false);
+    const int32_t a = GPU_CALL("surface.new", I(2), I(1)).result.i;
+    CHECK(!GPU_CALL("surface.write", I(a), I(0), I(0), I(2), I(1), ARRAY(&in)).error);
+
+    for (int32_t depth = 8; depth <= 16; depth += 8) {
+        CHECK(!GPU_CALL("display.open", I(8), I(8), I(depth), I(0)).error);
+        GPU_CALL("display.set_palette", I(0), ARRAY(&rows));
+        reversed(S, 1);
+        GPU_CALL("draw.set_remap", I(1));
+        GPU_CALL("draw.sprite", I(SURF_SCREEN), F(0), F(0), I(a), I(0));
+        GPU_CALL("display.flip");
+        CHECK(lookup[5] == (depth == 8 ? 250 : 0x405060));
+
+        GPU_CALL("draw.set_remap", I(0));
+        GPU_CALL("draw.sprite", I(SURF_SCREEN), F(0), F(0), I(a), I(0));
+        GPU_CALL("display.flip");
+        CHECK(lookup[5] == (depth == 8 ? 5 : 0x102030));
+    }
 }

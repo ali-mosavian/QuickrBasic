@@ -110,6 +110,7 @@ bool gpu_open(Gpu *const g, const QxScreen *const s, const bool eight, Palette *
     g->call = NONE;
     g->palette = 0;
     g->mapped = 0;
+    g->remapped = 0;
     g->row0 = 1;
     g->coloured = 1; /* all index 0, black in the palette as it starts */
     g->colours = 0;
@@ -134,12 +135,15 @@ bool gpu_open(Gpu *const g, const QxScreen *const s, const bool eight, Palette *
     const uint32_t made[][4] = {
         {SURF_SCREEN, s->w, s->h, format},
         {GPU_PALETTE, PAL_COLOURS, GPU_PALETTE_ROWS, QX_TEXTURE_RGBA},
+        {GPU_REMAPS, PAL_COLOURS, PAL_REMAPS, QX_TEXTURE_INDEX},
     };
 
-    /* a fixed host takes no palette: its texels are colours */
+    /* a fixed host takes no palette or remap tables: its texels are colours, its lookups
+       remapped */
     if (!canvas || !pipeline_speaks(s->shader) || !list_init(&g->list) ||
         !list_op(&g->list, QX_LIST_TEXTURE, made[0], 4) ||
-        (!g->fixed && !list_op(&g->list, QX_LIST_TEXTURE, made[1], 4)))
+        (!g->fixed && (!list_op(&g->list, QX_LIST_TEXTURE, made[1], 4) ||
+                       !list_op(&g->list, QX_LIST_TEXTURE, made[2], 4))))
         return false;
 
     *canvas = (GpuTexture){.handle = SURF_SCREEN, .format = format};
@@ -535,7 +539,7 @@ static bool copy_box(
         .stages = stages,
     };
 
-    const uint32_t textures[LIST_TEXTURES] = {id, GPU_PALETTE, GPU_PALETTE};
+    const uint32_t textures[LIST_TEXTURES] = {id, GPU_PALETTE, GPU_PALETTE, GPU_REMAPS};
 
     GpuVertex v[4] = {corner, corner, corner, corner};
 
@@ -639,7 +643,7 @@ static bool drawing(
 bool gpu_draw(Gpu *const g, const GpuCall *const t, const GpuVertex *const v, const uint32_t n)
 {
     const uint32_t textures[LIST_TEXTURES] =
-        {t->texture, GPU_PALETTE, t->behind ? GPU_BEHIND : GPU_PALETTE};
+        {t->texture, GPU_PALETTE, t->behind ? GPU_BEHIND : GPU_PALETTE, GPU_REMAPS};
 
     const PipelineKind k = pipeline_kind(v);
 
@@ -661,7 +665,7 @@ bool gpu_draw(Gpu *const g, const GpuCall *const t, const GpuVertex *const v, co
 bool gpu_discs(Gpu *const g, const GpuCall *const t, const GpuDisc *const v, const uint32_t n)
 {
     const uint32_t textures[LIST_TEXTURES] =
-        {t->texture, GPU_PALETTE, t->behind ? GPU_BEHIND : GPU_PALETTE};
+        {t->texture, GPU_PALETTE, t->behind ? GPU_BEHIND : GPU_PALETTE, GPU_REMAPS};
 
     return drawing(g, t, v, sizeof *v, n) && pipeline_made(g, PIPELINE_ROUND, t->blend, 0) &&
            list_discs(

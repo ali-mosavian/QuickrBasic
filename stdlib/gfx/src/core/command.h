@@ -14,7 +14,7 @@ typedef struct {
     float x, y, x2, y2, angle, scale;
     int32_t flags, colour, light;
     uint32_t tint;
-    int32_t alpha, palette_row;
+    int32_t alpha, palette_row, remap;
 } Command;
 
 /* The camera over one target: a world point p lands at m p + move, m the identity where shifted; a

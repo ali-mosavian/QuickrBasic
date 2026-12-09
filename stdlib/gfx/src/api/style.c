@@ -72,6 +72,20 @@ int32_t gfx_draw_get_palette_row(void)
     return s ? s->palette_row : 0;
 }
 
+void gfx_draw_set_remap(const int32_t table)
+{
+    Style *const s = style_for(table, 0, PAL_REMAPS - 1);
+
+    if (s)
+        s->remap = table;
+}
+
+int32_t gfx_draw_get_remap(void)
+{
+    const Style *const s = style();
+    return s ? s->remap : 0;
+}
+
 void gfx_draw_set_font(const int32_t f)
 {
     Gx *const g = gx_get();

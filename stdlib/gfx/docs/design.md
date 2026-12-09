@@ -44,7 +44,7 @@ procedure, record and constant, each procedure with its docstring.
 |---|---|
 | `gfx.display` | the screen, the palette and the host: `open`, `flip`, monitors and modes, events, the clock; what a frame cost and drew |
 | `gfx.surface` | everything drawn from or into: `new`, `load`, `new_view`, `new_views`, `free`; each one's clip, camera, anchor and depth; pixels read and written |
-| `gfx.draw` | 2D: shapes, sprites, tiles, strips, text; the settings every call draws with (`set_light`, `set_tint`, `set_alpha`, `set_palette_row`, `set_font`) |
+| `gfx.draw` | 2D: shapes, sprites, tiles, strips, text; the settings every call draws with (`set_light`, `set_tint`, `set_alpha`, `set_palette_row`, `set_remap`, `set_font`) |
 | `gfx.scene` | 3D: meshes, materials, billboards, its camera, matrices (declared, not built) |
 
 No module imports another; everything sits over `surface`.
@@ -163,7 +163,7 @@ A texture is indexed (8 bits and a palette) or direct (16 or 32 bits).
 
 | | 8-bit canvas | 15, 16 or 32-bit canvas |
 |---|---|---|
-| indexed texture | its index through the light table; stays an index | index, light table, then the palette, as it is drawn |
+| indexed texture | its index through the remap and light tables; stays an index | index, remap table, light table, then the palette, as it is drawn |
 | direct texture | matched to the palette as it is drawn, through a 32 KB map | its colour, multiplied by the light |
 
 - Light is a level from 0 to 63. On an 8-bit canvas it reads a light table, 64 rows of 256 indices:
@@ -172,6 +172,10 @@ A texture is indexed (8 bits and a palette) or direct (16 or 32 bits).
   image's: row 0 is the screen's, and `draw.set_palette_row row` draws what follows through another,
   as PICO-8's `pal`. On DOS at 8 bits the VGA's palette changes the whole screen at once; the
   program does not rely on that.
+- `display.set_remap t, indices()` sets remap table t, 1 to 255: each index to another, exactly,
+  as Doom's translation tables recolour a sprite. `draw.set_remap t` draws the indexed textures
+  that follow through it, before the light table and the row; 0, none. A texel is keyed before
+  its table, so index 0 stays clear.
 - Index 0 of an indexed texture, 0 of a 15 or 16-bit one, and alpha under one half of a 32-bit
   one, are not drawn; `OPAQUE` draws them.
 - `display.rgb(r, g, b)` is a colour in the canvas's own terms: the nearest index at 8 bits.
@@ -204,7 +208,7 @@ Each convenience of µGL and Allegro is kept, and given a shape a GPU draws in f
 |---|---|
 | an image loaded on its own | packs it into an atlas page as it loads: the handle is a view, and sprites of one page draw as one batch |
 | `draw.pset`, `line`, `rect`, `circle` | draws them as triangles from a white texel kept in every page, so they join the sprites' batch |
-| a light, tint, palette or flip for one sprite | puts it in the sprite's vertices; a palette is a row of the palette texture, so a swap does not split the batch |
+| a light, tint, palette, remap or flip for one sprite | puts it in the sprite's vertices; a palette is a row of the palette texture and a remap table a row of the remap texture, so a swap does not split the batch |
 | a surface made or freed mid-frame | takes it from a pool of views in pages; nothing is allocated on the GPU in the frame |
 | pixels written one by one into a surface | keeps that surface in memory and uploads its changed rows once, when it is next drawn from |
 
@@ -318,12 +322,12 @@ pixel: too slow in software. Shaders come in three kinds, by where they can run.
   is written in the BASIC that translates: arithmetic and the built-in functions on its own
   arguments. The built-in vertex work, transform, keyframe blend and billboards, is the backend's.
 - **Pixel stages, everywhere.** A draw's stages are bits, each a step every backend has: read a
-  texture, its u and v warped or not, nearest or smooth; through a palette row; through the light;
-  times a tint, or the tint alone; times a second texture; key; blend or add. A kind of material is
-  a fixed set of them. Software picks a filler by the bits ([Software](architecture.md#software)).
-  On a GPU the bits ride in the vertices beside the light, tint and palette row, and the host has
-  one shader a backend that reads them: nothing compiles as the program runs, and a batch ends only
-  at another blend, page or target.
+  texture, its u and v warped or not, nearest or smooth; through a remap table and a palette row;
+  through the light; times a tint, or the tint alone; times a second texture; key; blend or add. A
+  kind of material is a fixed set of them. Software picks a filler by the bits
+  ([Software](architecture.md#software)). On a GPU the bits ride in the vertices beside the light,
+  tint, remap table and palette row, and the host has one shader a backend that reads them: nothing
+  compiles as the program runs, and a batch ends only at another blend, page or target.
 - **The program's own shaders, on a GPU only.** GLSL ES 3.0 as it is, as WebGL2 takes it; an SDL
   host crosses it to SPIR-V, MSL and DXIL (glslang, SDL_shadercross). A program that uses one also
   names a kind, drawn where there are no shaders.
@@ -371,9 +375,9 @@ the card on the bus, loaded from `lib/drivers/` as the screen opens: only that o
 
 From minor 7 a fixed host draws 8 bits too. An 8-bit root is an INDEX texture, a byte a texel on
 the card, drawn through the card's 256-entry texture palette. gfx sends that palette's words per
-draw (LOOKUP): the lut's indices into an 8-bit target, the row's colours into any other. A palette
-change costs 1 KB, not the textures sent again, so fades and cycling stay cheap. A card shows
-colours, so the 8-bit screen is held as row 0's colours (COLOURS), exact once redrawn. Other 8-bit
+draw (LOOKUP): the lut's indices into an 8-bit target, the row's colours into any other, each
+through the draw's remap table first. A palette change costs 1 KB, not the textures sent again, so
+fades and cycling stay cheap. A card shows colours, so the 8-bit screen is held as row 0's colours (COLOURS), exact once redrawn. Other 8-bit
 targets hold each index as a 565 word both of whose bytes are the index, read back exactly. Blends
 at 8 bits are the card's, not the palette's: on the screen in colour, elsewhere drawn where alpha is
 at least a half. SMOOTH at 8 bits is nearest. Read back, the screen is the nearest index.

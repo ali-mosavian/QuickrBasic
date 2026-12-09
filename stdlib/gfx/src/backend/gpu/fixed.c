@@ -107,24 +107,26 @@ static void lit(GpuVertex *const v, Lit *const k)
     mem_copy(&v->r, &k->to, sizeof k->to);
 }
 
-/* The lookup k's words go in: a light its own, row and tint spread over the rest. */
+/* The lookup k's words go in: a light its own, row, remap and tint spread over the rest. */
 static uint32_t lookup_of(const PalKey k)
 {
     enum : uint32_t { SPREAD = 0x9E3779B1, TOP = 26 };
 
     static_assert(QX_LIST_LOOKUPS == 1 << (32 - TOP));
 
-    return ((uint32_t)k.light + (uint32_t)k.row * 7 + (k.tint * SPREAD >> TOP)) &
+    return ((uint32_t)k.light + (uint32_t)k.row * 7 + (uint32_t)k.remap * 11 +
+            (k.tint * SPREAD >> TOP)) &
            (QX_LIST_LOOKUPS - 1);
 }
 
 /* LOOKUP for t's index texels sent, if they draw through another than the last: the host's
-   lookup for its row, light and tint, its words given unless it holds them. Into an 8-bit target
-   they are the lut's indices; else the row's colours lit and tinted. False, no memory. */
+   lookup for its row, light, tint and remap table, its words given unless it holds them. Into an
+   8-bit target they are the lut's indices; else the row's colours lit and tinted. False, no
+   memory. */
 static bool looked_up(Gpu *const g, const GpuCall *const t)
 {
-    const int32_t row = t->template.row, light = t->template.light;
-    const PalKey k = pal_key(g->pal, row, light, t->tint);
+    const int32_t row = t->template.row, light = t->template.light, remap = t->template.remap;
+    const PalKey k = pal_key(g->pal, row, light, t->tint, remap);
     const uint32_t at = lookup_of(k);
 
     GpuLookup *const l = &g->lookups[at];
@@ -136,14 +138,17 @@ static bool looked_up(Gpu *const g, const GpuCall *const t)
     uint32_t args[3] = {at};
 
     if (!held) {
-        const uint32_t *const argb = t->eight ? nullptr : pal_argb(g->pal, row, light, t->tint);
+        const uint32_t *const argb =
+            t->eight ? nullptr : pal_argb(g->pal, row, light, t->tint, remap);
+        const uint8_t *lut = t->lut;
         uint32_t *const words = list_keep(&g->list, QX_LIST_INDICES * sizeof *words);
 
-        if (!words || (!t->eight && !argb))
+        if (!words || (!t->eight && !argb) ||
+            (t->eight && remap && !pal_lut(g->pal, row, light, t->tint, remap, &lut)))
             return false;
 
         for (uint32_t i = 0; i < QX_LIST_INDICES; i++)
-            words[i] = !t->eight ? argb[i] & PAL_WHITE : t->lut ? t->lut[i] : i;
+            words[i] = !t->eight ? argb[i] & PAL_WHITE : lut ? lut[i] : i;
 
         list_pointer(args + 1, words);
     }

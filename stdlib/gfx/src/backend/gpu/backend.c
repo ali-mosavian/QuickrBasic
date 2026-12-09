@@ -5,7 +5,8 @@
  * A shape is SOLID, its colour in the vertices (an index through the style's palette row at 8 bits) lit
  * and tinted here as software's ink, so its texel does not matter and it joins any batch; alone it
  * draws from the white texel. SOLID's colour is worked here likewise. A texture's vertices carry its texels, its rectangle and its
- * stages. Pixels are squares about whole numbers, so a shape's edges lie half a pixel round the
+ * stages, and an index texture's the remap table, its tables sent first.
+ * Pixels are squares about whole numbers, so a shape's edges lie half a pixel round the
  * centres it covers, as software's. A line covers software's pixels, one a step along its longer
  * side. A circle or an arc is one box, the shader keeping the pixels disc.h's rule covers. A
  * polygon's corners carry their depth, 1/z, and, in perspective, their z as w, so the GPU steps
@@ -240,7 +241,7 @@ static bool begin(Gx *const g, const Command *const c, const Source *const into,
     bool fresh;
 
     /* at 8 bits: the lut, SOLID's index, and the map for a blend or a lut */
-    if ((eight && !pal_lut(&g->palette, style->palette_row, style->light, style->tint, &lut)) ||
+    if ((eight && !pal_lut(&g->palette, style->palette_row, style->light, style->tint, 0, &lut)) ||
         (eight && c->flags & GFX_DRAW_SOLID && !pal_index(&g->palette, paint, &index)) ||
         !aim(g, into, clip, depth, shaded && (add || mix || lut), &fresh, &blank))
         return gx_fail(ERR_MEMORY);
@@ -253,8 +254,9 @@ static bool begin(Gx *const g, const Command *const c, const Source *const into,
             {
                 .w = 1,
                 .light = (uint8_t)style->light,
-                .row = (uint8_t)style->palette_row,
-                .alpha = (uint8_t)style->alpha,
+                .row = (uint16_t)style->palette_row,
+                .alpha = (uint16_t)style->alpha,
+                .remap = (uint16_t)style->remap,
                 .stages = (uint16_t)((c->flags & GFX_DRAW_OPAQUE ? 0 : GPU_STAGE_KEYED) |
                                      (smooth ? GPU_STAGE_SMOOTH : 0) | (add ? GPU_STAGE_ADD : 0) |
                                      (mix && shaded ? GPU_STAGE_MIX : 0) |
@@ -294,10 +296,12 @@ static bool source(Gx *const g, const Source *const p)
     const uint32_t want = (t->eight && !t->solid ? GPU_MATCHED : 0) | (t->mipmap ? GPU_MIPMAP : 0) |
                           (k->stages & GPU_STAGE_KEYED ? GPU_KEYED : 0);
 
-    /* at 8 bits, a colour drawn matched by the map: on a fixed host, matched as it is sent */
+    /* at 8 bits, a colour drawn matched by the map: on a fixed host, matched as it is sent; a
+       fixed host's lookups are remapped (fixed.h) */
     if (!gpu_texture(gpu(g), p, want, &from) ||
         (t->eight && (!from.indexed || k->stages & GPU_STAGE_SMOOTH) &&
-         !gpu_palette(gpu(g), &g->palette, true)))
+         !gpu_palette(gpu(g), &g->palette, true)) ||
+        (from.indexed && k->remap && !gpu(g)->fixed && !gpu_remaps(gpu(g), &g->palette)))
         return gx_fail(ERR_MEMORY);
 
     const uint32_t rgb = t->solid ? t->paint : t->tint;

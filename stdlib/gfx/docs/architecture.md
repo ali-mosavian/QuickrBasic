@@ -70,7 +70,8 @@ backend keeps are in [design.md](design.md).
 
 - **The ink** (`ink.c`) is made once a call, from its flags and the style. It says what a texel
   goes through: the key, a solid colour, at 8 bits the light, palette and blend tables, at 15 to 32
-  bits a shade and a blend mode.
+  bits a shade and a blend mode. An indexed texture's remap table is folded into its lut or colours
+  (`core/palette.c`).
 - **The scanner** (`scanner.c`) sets a convex polygon up once: gradients, cull, mgl's outcodes and
   the clip. Then one walker for its kind (`scan_flat`, `scan_affine`, `scan_persp`) goes down its
   two edge chains from the top vertex, and hands each row's run, held in the clip, to one row
@@ -98,10 +99,11 @@ backend keeps are in [design.md](design.md).
 - `list.c` writes the list the host plays (`src/qx/qxlist.h`): its words, vertices, indices and
   batches.
 - The one shader is in `shaders/`. `make shaders` crosses it into SPIR-V, MSL and ESSL
-  (`shaders.h`).
+  (`shaders.h`). It reads the palette's rows, a copy of what is behind and the remap tables, each
+  one texture; a vertex names its row and table.
 - `fixed.c` draws on a host with no shaders (the list's FIXED): each draw's stages as a fixed
   pipeline, its vertices lit on the CPU. Each root is its own texture, an 8-bit one INDEX, drawn
-  through LOOKUP; an 8-bit canvas is shown through COLOURS; a disc is drawn as its rows
+  through LOOKUP, the remap table folded in; an 8-bit canvas is shown through COLOURS; a disc is drawn as its rows
   (`base/disc.c`).
 - The host plays the list on the interpreter's thread (SDL_GPU, DOS's 3D card) or on the page's
   (WebGL2).

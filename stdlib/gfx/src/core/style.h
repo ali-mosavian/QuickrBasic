@@ -4,8 +4,8 @@
 #include <stdint.h>
 
 typedef struct {
-    int32_t light, alpha, palette_row; /* 63, 63, 0: a texel's own */
-    uint32_t tint, font;               /* &HFFFFFF; 0 the built-in */
+    int32_t light, alpha, palette_row, remap; /* 63, 63, 0, 0: a texel's own */
+    uint32_t tint, font;                      /* &HFFFFFF; 0 the built-in */
 } Style;
 
 void style_reset(Style *s);

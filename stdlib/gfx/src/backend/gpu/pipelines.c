@@ -17,7 +17,7 @@ PipelineKind pipeline_kind(const GpuVertex *const v)
     const bool eight = v->stages & GPU_STAGE_EIGHT;
 
     return plain == GPU_STAGE_SOLID ||
-                   (unlit && (eight ? plain == GPU_STAGE_INDEXED && !v->row : !plain))
+                   (unlit && (eight ? plain == GPU_STAGE_INDEXED && !v->row && !v->remap : !plain))
                ? PIPELINE_SIMPLE
                : PIPELINE_PLAIN;
 }
@@ -66,7 +66,7 @@ bool pipeline_made(Gpu *const g, const PipelineKind k, const QxBlend blend, cons
         {1, QX_ATTRIBUTE_FLOAT2, offsetof(GpuVertex, u)},
         {2, QX_ATTRIBUTE_USHORT4, offsetof(GpuVertex, rx)},
         {3, QX_ATTRIBUTE_UBYTE4, offsetof(GpuVertex, r)},
-        {4, QX_ATTRIBUTE_UBYTE4, offsetof(GpuVertex, row)},
+        {4, QX_ATTRIBUTE_USHORT4, offsetof(GpuVertex, row)},
         {5, QX_ATTRIBUTE_FLOAT4, offsetof(GpuDisc, disc)},
         {6, QX_ATTRIBUTE_FLOAT4, offsetof(GpuDisc, sweep)},
     };

@@ -49,6 +49,7 @@ void cmd_place(Command *const c, const Style *const style, const Place *const wh
     c->tint = style->tint;
     c->alpha = style->alpha;
     c->palette_row = style->palette_row;
+    c->remap = style->remap;
 }
 
 bool cmd_log(CmdLog *const log, const Command *const c)
