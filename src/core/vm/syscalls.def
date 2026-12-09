@@ -57,5 +57,20 @@ SC(MUSIC, snd_music)    /* ( id element kind from -- ): the song of array id's e
 SC(MUSICSTOP, snd_music_stop) /* ( ticks -- ): the song ends, or fades over ticks */
 SC(NOTE, snd_note)      /* ( sound pitch length loud -- ): a note struck now */
 SC(BEAT, snd_beat)      /* ( -- beats ): the song's quarters since it began */
+SC(SMPLOAD, snd_sample_load) /* ( name -- n ): a WAV file's sample */
+SC(SMPRAW, snd_sample_raw) /* ( name offset bytes rate bits channels -- n ): a file's slice */
+SC(SMPFREE, snd_sample_free) /* ( n -- ) */
+SC(SMPFRAMES, snd_sample_frames) /* ( n -- frames ) */
+SC(VNEW, snd_voice_new) /* ( -- v ) */
+SC(VFREE, snd_voice_free) /* ( v -- ) */
+SC(VPLAY, snd_voice_play) /* ( v s -- ) */
+SC(VSTOP, snd_voice_stop) /* ( v -- ) */
+SC(VVOLUME, snd_voice_volume) /* ( v volume -- ): volume a double, V's */
+SC(VPAN, snd_voice_pan) /* ( v pan -- ): pan a double, S's */
+SC(VRATE, snd_voice_rate) /* ( v hertz -- ): hertz a double */
+SC(VLOOP, snd_voice_loop) /* ( v loop -- ) */
+SC(VAT, snd_voice_at) /* ( v -- frame ) */
+SC(VSEEK, snd_voice_seek) /* ( v frame -- ) */
+SC(VPLAYING, snd_voice_playing) /* ( v -- playing ): -1 or 0 */
 #undef SC
 #endif

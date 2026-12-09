@@ -43,6 +43,10 @@ typedef struct SynthOsc {
     uint32_t cut_left;
     int32_t cut_home; /* the cutoff's own place, where a wobble wavers about */
     int32_t sway;     /* the vibrato's wobble this run, -32767 to 32767 */
+    /* DEV_SAMPLE: the sample, its frame and the part of one past it (2^16 is 1); `step` is frames a sample, 2^16 one */
+    const DevSample *sample;
+    uint32_t at_frame;
+    uint16_t part;
 } SynthOsc;
 
 enum { SYNTH_COMBS = 4, SYNTH_PASSES = 2, SYNTH_COMB_MOST = 2100, SYNTH_PASS_MOST = 256 };
@@ -66,7 +70,14 @@ typedef struct SynthVoice {
     SynthOsc layer[DEV_LAYERS - 1];
 } SynthVoice;
 
-/* Where voices come from: never called from render. */
+/* A sample the voices may play, by its id (DevVoice's `sample`). */
+typedef struct SynthSample {
+    struct SynthSample *next;
+    unsigned id;
+    DevSample frames;
+} SynthSample;
+
+/* Where voices and samples come from: never called from render. */
 typedef struct SynthHeap {
     void *(*take)(size_t bytes); /* null: none */
     void (*give)(void *block);
@@ -86,12 +97,13 @@ typedef struct Synth {
     SynthHeap heap;
     SynthVoice *voices; /* those open, and those let go still sounding: what render walks */
     SynthVoice *spare;
+    SynthSample *samples;
     int16_t sine[SYNTH_SINE];
     SynthRoom room;
 } Synth;
 
 void synth_init(Synth *s, uint32_t rate, const SynthHeap *heap);
-/* Every voice given back to the heap. */
+/* Every voice and sample given back to the heap. */
 void synth_end(Synth *s);
 /* The speaker's tone, 0 silence: safe from another thread than synth_render's. */
 void synth_tone(Synth *s, uint32_t hertz);
@@ -103,6 +115,13 @@ void synth_voice_close(Synth *s, unsigned id);
 /* Voice `id` set (dev_voice), and v->layers layers after v: not safe while synth_render runs. One not open is not
    set. */
 void synth_voice(Synth *s, unsigned id, const DevVoice *v);
+/* Voice `id`'s sample from frame `frame`; where it is, and whether it is sounding. As synth_voice. */
+void synth_voice_seek(Synth *s, unsigned id, uint32_t frame);
+uint32_t synth_voice_at(const Synth *s, unsigned id);
+bool synth_voice_sounding(Synth *s, unsigned id);
+/* Sample `id` the frames `frames` describes, which stay their owner's, or none (null): a voice playing it is cut. As
+   synth_voice_open. false: the heap had no room. */
+bool synth_sample(Synth *s, unsigned id, const DevSample *frames);
 /* `tick` is called from synth_render, `sixteenths` 16ths of a hertz, by the count of its samples: a sequencer's
    clock with no timer, as exact as the samples. It may set voices, not open or close them. */
 void synth_clock(Synth *s, void (*tick)(void), uint32_t sixteenths);

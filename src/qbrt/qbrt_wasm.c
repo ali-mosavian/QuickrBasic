@@ -1,9 +1,11 @@
 /* The runtime's device on wasm: the headless one, as on the host (qbrt_host.c), its framebuffer
    the page's to show. The music's tick is the page's thread's, as the host's tick thread. */
+#include <string.h>
 #include <time.h>
 #include "plat/pfil.h"
 #include "plat/psys.h"
 #include "qbrt/qbrt.h"
+#include "dev.h"
 #include "headless.h"
 #include "wasm.h"
 
@@ -78,6 +80,66 @@ void __wrap_dev_voice(const unsigned voice, const DevVoice *const v)
 {
     js_voice(voice, v, 1u + v->layers);
     __real_dev_voice(voice, v);
+}
+
+/* A voice's frame and whether it sounds, the worklet's to write after each render: by voice, kept for good, as the
+   worklet may write one after it is let go. */
+typedef struct {
+    uint32_t frame, sounding;
+} Heard;
+static Heard **heard;
+static unsigned heard_count;
+
+void __real_dev_voice_open(unsigned voice);
+void __real_dev_voice_close(unsigned voice);
+
+void __wrap_dev_voice_open(const unsigned voice)
+{
+    if (voice >= heard_count) {
+        Heard **const more = dev_take((voice + 1) * 2 * sizeof *more);
+
+        if (heard)
+            memcpy(more, heard, heard_count * sizeof *more);
+        dev_give(heard);
+        heard = more;
+        heard_count = (voice + 1) * 2;
+    }
+    if (!heard[voice]) {
+        heard[voice] = dev_take(sizeof **heard);
+        js_synth_heard(voice, heard[voice]);
+    }
+    __real_dev_voice_open(voice);
+}
+
+void __wrap_dev_voice_close(const unsigned voice)
+{
+    js_synth_close(voice);
+    __real_dev_voice_close(voice);
+}
+
+void __wrap_dev_voice_seek(const unsigned voice, const unsigned long frame)
+{
+    js_synth_seek(voice, (uint32_t)frame);
+}
+
+unsigned long __wrap_dev_voice_at(const unsigned voice)
+{
+    return voice < heard_count && heard[voice] ? __atomic_load_n(&heard[voice]->frame, __ATOMIC_RELAXED) : 0;
+}
+
+int __wrap_dev_voice_sounding(const unsigned voice)
+{
+    return voice < heard_count && heard[voice] && __atomic_load_n(&heard[voice]->sounding, __ATOMIC_RELAXED);
+}
+
+/* The worklet keeps a copy in its own memory, the synthesizer's: the program's may be given back. */
+int __wrap_dev_sample(const unsigned id, const DevSample *const m)
+{
+    if (m)
+        js_synth_sample(id, m->frames, (uint32_t)(m->count * m->channels * (m->bits / 8u)), m->bits, m->channels);
+    else
+        js_synth_sample(id, nullptr, 0, 0, 0);
+    return 0;
 }
 
 void __wrap_dev_tone(const unsigned hertz)

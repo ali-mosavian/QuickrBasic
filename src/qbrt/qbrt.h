@@ -163,6 +163,24 @@ void song_play(const unsigned char *events, unsigned count, unsigned size, long 
 void song_stop(long ticks);
 void song_note(int sound, int pitch, long length, int loud);
 float song_beat(void);
+/* Samples and the program's voices (llrm's sample.h, voices.h): a sample's frames read by read(file, at, bytes),
+   its number, or QBRT_SAMPLE_NO_MEMORY, QBRT_SAMPLE_SHORT; a voice's volume and pan in hundredths of V's and S's. */
+enum { QBRT_SAMPLE_NO_MEMORY = -1, QBRT_SAMPLE_SHORT = -2, QBRT_SAMPLE_RATE_MOST = 1000000 };
+int sample_load(unsigned long bytes, unsigned long rate, unsigned bits, unsigned channels,
+                int (*read)(void *file, void *at, unsigned long bytes), void *file);
+void sample_free(int n);
+unsigned long sample_frames(int n);
+int voices_new(void);
+void voices_free(int v);
+void voices_play(int v, int s);
+void voices_stop(int v);
+void voices_set_volume(int v, long hundredths);
+void voices_set_pan(int v, long hundredths);
+void voices_set_rate(int v, long hertz);
+void voices_set_loop(int v, int loop);
+long voices_position(int v);
+void voices_set_position(int v, long frame);
+int voices_playing(int v);
 /* VARPTR$ of the variable at address of QBasic's type byte type: the type, then the address. */
 enum { QBRT_VARPTR = 5 };
 void qbrt_varptr(uint32_t address, uint8_t type, char out[static QBRT_VARPTR]);

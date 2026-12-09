@@ -15,6 +15,7 @@
 
 #include "music.h"
 #include "nhstutil.h"
+#include "sample.h"
 #include "varptr.h"
 #include "rtinit.h"
 
@@ -152,9 +153,13 @@ static unsigned frequency(int note)
     return octave >= 0 ? hertz << octave : hertz >> -octave;
 }
 
-unsigned play_hertz(int note)
+unsigned play_hertz(const DevVoice *v, int note)
 {
-    return frequency(note);
+    enum { MIDDLE_C = 37 }; /* O3 C */
+
+    if (v->wave != DEV_SAMPLE)
+        return frequency(note);
+    return (unsigned)(sample_rate(v->sample) * frequency(note) / frequency(MIDDLE_C));
 }
 
 /* The voice of an instrument's commands (play_sound): a note there is wrong. */
@@ -165,11 +170,15 @@ static void play_note(Player *p, unsigned voice, int note, long time)
 {
     const long sounding = note ? time * p->style / LEGATO : time;
     DevVoice v[DEV_LAYERS];
+    unsigned k;
 
     if (voice == NO_VOICE)
         illegal();
     memcpy(v, p->sound, sizeof v);
-    v[0].hertz = note ? frequency(note) : 0;
+    v[0].hertz = note ? play_hertz(v, note) : 0;
+    for (k = 0; note && k <= v[0].layers; k++) /* a sample's hertz are its frames a second: its layers' too */
+        if ((v[k].wave == DEV_SAMPLE) != (v[0].wave == DEV_SAMPLE) || (v[k].wave == DEV_SAMPLE && !v[0].hertz))
+            illegal();
     music_queue(voice, p->synth || voice > 0, v, sounding, time - sounding);
 }
 
@@ -256,9 +265,17 @@ static void volume(Player *p)
         illegal();
 }
 
+/* W wave[, sample]: W5's the sample's number. */
 static void wave(Player *p)
 {
-    layer_of(p)->wave = (unsigned char)within(p, DEV_PULSE, DEV_FM);
+    DevVoice *const v = layer_of(p);
+
+    v->wave = (unsigned char)within(p, DEV_PULSE, DEV_SAMPLE);
+    if (v->wave != DEV_SAMPLE)
+        return;
+    if (!comma(p))
+        illegal();
+    v->sample = (unsigned short)within(p, 1, 0xFFFF);
 }
 
 /* Z ratio[.hundredths][, depth[, decay[, level[, feedback[, start]]]]]: FM's modulator, its pitch in the note's, how
@@ -321,9 +338,15 @@ static void reverb(Player *p)
 }
 
 /* S n: where the voice is in stereo, 1 the left to 15 the right, 8 the middle. */
+/* S pan[.hundredths]: 1 to 15. */
 static void side(Player *p)
 {
-    p->sound[0].pan = (unsigned char)within(p, 1, HIGHEST_NIBBLE);
+    DevVoice *const v = &p->sound[0];
+
+    v->pan = (unsigned char)within(p, 1, HIGHEST_NIBBLE);
+    v->lean = (unsigned char)hundredths(p);
+    if (v->lean && v->pan == HIGHEST_NIBBLE)
+        illegal();
 }
 
 /* J n[, pitch]: the commands after it set layer n, 0 the voice's own sound, up to the next J or the string's end, and

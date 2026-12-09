@@ -106,6 +106,22 @@ static const QNat qnat_all[] = {
     NAT("file_close", ARG(0), X(FCLOSE)),
     NAT("file_list", ARG(0), X(FLIST)),
     NAT("error_text", ARG(0), X(ERRTEXT)),
+    /* snd: samples and the program's voices, PLAY's synthesizer's */
+    NAT("sample_load", ARG(0), SYS(SMPLOAD)),
+    NAT("sample_raw", ARG(0), ARG(1), ARG(2), ARG(3), ARG(4), ARG(5), SYS(SMPRAW)),
+    NAT("sample_free", ARG(0), SYS(SMPFREE)),
+    NAT("sample_frames", ARG(0), SYS(SMPFRAMES)),
+    NAT("voice_new", SYS(VNEW)),
+    NAT("voice_free", ARG(0), SYS(VFREE)),
+    NAT("voice_play", ARG(0), ARG(1), SYS(VPLAY)),
+    NAT("voice_stop", ARG(0), SYS(VSTOP)),
+    NAT("voice_set_volume", ARG(0), ARG(1), SYS(VVOLUME)),
+    NAT("voice_set_pan", ARG(0), ARG(1), SYS(VPAN)),
+    NAT("voice_set_rate", ARG(0), ARG(1), SYS(VRATE)),
+    NAT("voice_set_loop", ARG(0), ARG(1), SYS(VLOOP)),
+    NAT("voice_position", ARG(0), SYS(VAT)),
+    NAT("voice_set_position", ARG(0), ARG(1), SYS(VSEEK)),
+    NAT("voice_playing", ARG(0), SYS(VPLAYING)),
 };
 
 const QNat *qnat_find(const char *const name, const uint32_t len)

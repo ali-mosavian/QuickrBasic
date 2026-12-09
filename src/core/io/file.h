@@ -4,6 +4,7 @@
 #include "io/channel.h"
 #include "io/console.h"
 #include "mem/string.h"
+#include "plat/pfil.h"
 
 typedef struct {
     Chnl *chnl;       /* the channels */
@@ -30,6 +31,8 @@ void file_mode_rnd(Session *S);  /* FOR RANDOM */
 void file_mode_bin(Session *S);  /* FOR BINARY */
 void file_reclen(Session *S);    /* LEN = ( n -- ); 59 Bad record length */
 void file_open(Session *S);      /* OPEN name FOR mode AS n ( name n -- ) */
+/* The file named by string s open to read, the program's own as BLOAD's; an error as OPEN's. */
+PfilHandle file_read_open(Session *S, Addr s);
 void file_open2(Session *S);     /* OPEN mode, n, name [, len] ( mode n name -- ); 54 a bad mode */
 void file_close(Session *S);     /* CLOSE n ( n -- ): not open, nothing */
 void file_closeall(Session *S);  /* CLOSE alone, RESET */

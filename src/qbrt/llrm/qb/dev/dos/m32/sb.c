@@ -364,3 +364,60 @@ void dev_voice_open(unsigned voice)
     if (!opened)
         qb_error(BE_MEMORY);
 }
+
+void dev_voice_close(unsigned voice)
+{
+    if (!synth_on)
+        return;
+    const uint32_t token = paud_lock();
+
+    synth_voice_close(synth, voice);
+    paud_unlock(token);
+}
+
+void dev_voice_seek(unsigned voice, unsigned long frame)
+{
+    if (!synth_on)
+        return;
+    const uint32_t token = paud_lock();
+
+    synth_voice_seek(synth, voice, frame);
+    paud_unlock(token);
+}
+
+unsigned long dev_voice_at(unsigned voice)
+{
+    if (!synth_on)
+        return 0;
+    const uint32_t token = paud_lock();
+    const uint32_t at = synth_voice_at(synth, voice);
+
+    paud_unlock(token);
+    return at;
+}
+
+int dev_voice_sounding(unsigned voice)
+{
+    if (!synth_on)
+        return 0;
+    const uint32_t token = paud_lock();
+    const bool sounding = synth_voice_sounding(synth, voice);
+
+    paud_unlock(token);
+    return sounding;
+}
+
+/* The frames read where they are: in the heap, DPMI's memory taken at the start, which the card's interrupt reads the
+   voices from too. DOS maps no file. */
+int dev_sample(unsigned id, const DevSample *m)
+{
+    if (!synth_on)
+        return 1;
+    const uint32_t token = paud_lock();
+    const bool kept = synth_sample(synth, id, m);
+
+    paud_unlock(token);
+    if (!kept)
+        qb_error(BE_MEMORY);
+    return 1;
+}

@@ -28,7 +28,7 @@ function normal(path) {
 
 // A DevVoice's bytes (qbrt's dev/voice.h), as the synthesizer's AudioWorklet takes them (synth.mjs): a note is one
 // and its layers'.
-export const VOICE_BYTES = 44;
+export const VOICE_BYTES = 48;
 
 // A side module's dylink.0: the memory (bytes, alignment) and table entries it needs.
 function dylink(mod) {
@@ -107,9 +107,9 @@ export function stream({ module, memory, memoryBase, tableBase, size, render, ou
 }
 
 // host: { fs, cwd, args, write(fd, bytes), exit(code), stdin(n) -> bytes, stdio(fd) -> a stat,
-// isatty(fd), tone(hz), voice(n, bytes), audio(spec): a stream's spec (stream()) to the device's thread, none
-// with no device; ex: the instance's exports, set once it is made (a native extension loads on
-// them) }; cwd is the module's own (a worker has no chdir), its paths resolved against it.
+// isatty(fd), tone(hz), voice(n, bytes), synth(message) for synth.mjs, audio(spec): a stream's spec (stream()) to
+// the device's thread, none with no device; ex: the instance's exports, set once it is made (a native extension
+// loads on them) }; cwd is the module's own (a worker has no chdir), its paths resolved against it.
 export function imports(memory, host) {
   const { fs } = host;
   let cwd = normal(host.cwd);
@@ -220,6 +220,11 @@ export function imports(memory, host) {
     exit: (code) => host.exit(code),
     tone: (hz) => host.tone?.(hz),
     voice: (n, p, count) => host.voice?.(n, u8().slice(p, p + VOICE_BYTES * count)),
+    synth_heard: (heard, at) => host.synth?.({ heard, memory, at }),
+    synth_close: (close) => host.synth?.({ close }),
+    synth_seek: (seek, frame) => host.synth?.({ seek, frame }),
+    synth_sample: (sample, p, n, bits, channels) =>
+      host.synth?.({ sample, frames: p ? u8().slice(p, p + n) : null, bits, channels }),
     ext_load: (p, n, name, len) => {
       try {
         return loadExt(memory, host.ex, u8().slice(p, p + n), new TextDecoder().decode(u8().slice(name, name + len)));

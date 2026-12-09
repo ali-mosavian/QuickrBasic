@@ -39,6 +39,13 @@ IMPORT(exit) void js_exit(int code);
 IMPORT(tone) void js_tone(uint32_t hz);
 /* A synthesizer's voice set: v its DevVoice (qbrt's dev/voice.h), read before the call returns. */
 IMPORT(voice) void js_voice(uint32_t voice, const void *v, uint32_t count);
+/* The synthesizer told (web/synth.mjs): where to write a voice's frame and whether it sounds after each render, two
+   uint32_ts; a voice let go; a voice on from a frame; sample `id` a copy of `bytes` at frames, or none (null). */
+IMPORT(synth_heard) void js_synth_heard(uint32_t voice, void *at);
+IMPORT(synth_close) void js_synth_close(uint32_t voice);
+IMPORT(synth_seek) void js_synth_seek(uint32_t voice, uint32_t frame);
+IMPORT(synth_sample) void js_synth_sample(uint32_t id, const void *frames, uint32_t bytes, uint32_t bits,
+                                          uint32_t channels);
 /* A native extension's side module, bytes at slice, instantiated here: qx_init_<name>'s table
    index, 0 none (plat/wasm/pext.c). */
 IMPORT(ext_load) uint32_t js_ext_load(const void *slice, uint32_t bytes, const char *name, size_t len);

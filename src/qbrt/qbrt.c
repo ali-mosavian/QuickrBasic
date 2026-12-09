@@ -26,10 +26,14 @@
 #include "gfx.h"
 #include "module.h"
 #include "rtinit.h"
+#include "sample.h"
 #include "varptr.h"
 #include "base.h"
 #include "plat/paud.h"
 #include "plat/pmem.h"
+
+static_assert(QBRT_SAMPLE_NO_MEMORY == SAMPLE_NO_MEMORY && QBRT_SAMPLE_SHORT == SAMPLE_SHORT &&
+              QBRT_SAMPLE_RATE_MOST == SAMPLE_RATE_MOST);
 
 struct ModuleData {
     char unused;

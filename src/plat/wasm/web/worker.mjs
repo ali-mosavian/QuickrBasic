@@ -1,7 +1,7 @@
 // The module's thread: the IDE on an in-memory file system. The page gives it the module, the shared
 // memory, the command line, the files and its GPU's counters, if it has one; it tells the page the irq
-// block's address, each file written (to keep), each tone and voice, each audio stream opened, each
-// GPU screen, list and read (gpu.mjs), and the exit.
+// block's address, each file written (to keep), each tone, voice and synth message, each audio stream
+// opened, each GPU screen, list and read (gpu.mjs), and the exit.
 import { GpuLink } from './gpu.mjs';
 import { MemFs } from './memfs.mjs';
 import { imports, Irq } from './wasm.mjs';
@@ -20,6 +20,7 @@ onmessage = ({ data: { module, memory, args, files, gpu } }) => {
     exit: (code) => { throw new Exit(String(code)); },
     tone: (hz) => postMessage({ tone: hz, at: performance.now() }),
     voice: (n, bytes) => postMessage({ voice: n, bytes }),
+    synth: (m) => postMessage({ synth: m }, m.frames ? [m.frames.buffer] : []),
     audio: (spec) => postMessage({ audio: spec }),
     gpu: gpu ? new GpuLink(memory, gpu, (m, moved) => postMessage(m, moved)) : null,
     fullscreen: (on) => postMessage({ fullscreen: on }),

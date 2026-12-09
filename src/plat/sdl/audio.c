@@ -16,6 +16,9 @@ static SDL_AudioStream *stream;
 void __real_dev_tone(unsigned hertz);
 void __real_dev_voice(unsigned voice, const DevVoice *v);
 void __real_dev_voice_open(unsigned voice);
+void __real_dev_voice_close(unsigned voice);
+void __real_dev_voice_seek(unsigned voice, unsigned long frame);
+int __real_dev_sample(unsigned id, const DevSample *m);
 int host_tick_fine_fire(void); /* the runtime's (dev/host/tick.h) */
 
 enum { FINE_RATE = 4661 }; /* music.h's MUSIC_FINE_RATE */
@@ -46,6 +49,47 @@ void __wrap_dev_voice_open(const unsigned voice)
     synth_voice_open(&synth, voice);
     paud_unlock(token);
     __real_dev_voice_open(voice);
+}
+
+void __wrap_dev_voice_close(const unsigned voice)
+{
+    const uint32_t token = paud_lock();
+    synth_voice_close(&synth, voice);
+    paud_unlock(token);
+    __real_dev_voice_close(voice);
+}
+
+void __wrap_dev_voice_seek(const unsigned voice, const unsigned long frame)
+{
+    const uint32_t token = paud_lock();
+    synth_voice_seek(&synth, voice, (uint32_t)frame);
+    paud_unlock(token);
+    __real_dev_voice_seek(voice, frame);
+}
+
+unsigned long __wrap_dev_voice_at(const unsigned voice)
+{
+    const uint32_t token = paud_lock();
+    const uint32_t at = synth_voice_at(&synth, voice);
+    paud_unlock(token);
+    return at;
+}
+
+int __wrap_dev_voice_sounding(const unsigned voice)
+{
+    const uint32_t token = paud_lock();
+    const bool sounding = synth_voice_sounding(&synth, voice);
+    paud_unlock(token);
+    return sounding;
+}
+
+/* The frames read where they are, in the program's memory: no copy of a large sample. */
+int __wrap_dev_sample(const unsigned id, const DevSample *const m)
+{
+    const uint32_t token = paud_lock();
+    synth_sample(&synth, id, m);
+    paud_unlock(token);
+    return __real_dev_sample(id, m);
 }
 
 static bool device_start(void) { return true; }
