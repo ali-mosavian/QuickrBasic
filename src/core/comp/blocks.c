@@ -40,7 +40,8 @@
  *   CASE's SELECT (sel) are pointers, not indices.
  * - D5. A parameter that is no name ends the count (Proc.bad), as in the asm, which compiled a line
  *   when first run. Here every line compiles first: a call before the header reads its arguments
- *   past the count and does not err, so the header's line is the error, after any earlier line's.
+ *   past the count and does not err, so the header's line is the error, after any earlier line's;
+ *   a DEF FN's, whose compile skips its list, at Proc.bad.
  */
 #include "comp/blocks.h"
 #include <string.h>

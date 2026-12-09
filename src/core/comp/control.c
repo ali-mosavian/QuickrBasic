@@ -1183,6 +1183,11 @@ static void deffn(Comp *const C)
         return;
     }
 
+    if (pr->bad) { /* its list, skipped here, at a parameter that is no name (blocks.c D5) */
+        C->p = C->body + pr->bad;
+        synerr(C);
+    }
+
     jmp(C, pr->skip);
     skipparen(C);
 

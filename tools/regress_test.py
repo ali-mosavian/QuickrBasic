@@ -1512,6 +1512,8 @@ CASES |= {
     "import_params_error": (bas("print f(2, 3)", "function f (x, 1)", "end function"), ".BAS:2: Syntax error", None),
     # The header's error came from the block scan, ahead of an earlier line's own.
     "import_params_after_error": (bas("x =", "sub s (byval key as integer)", "end sub"), ".BAS:1: Syntax error", None),
+    # A DEF FN's list, which its compile skips, is checked at its own line.
+    "deffn_params_error": (bas("print fna(3)", "def fna(x, 1) = x", 'print "ran"'), ".BAS:2: Syntax error", "ran"),
 }
 
 # Each file its own module: its variables, CONSTs, labels, line numbers, DEFtypes and OPTIONs. One
