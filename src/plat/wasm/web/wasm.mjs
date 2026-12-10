@@ -303,8 +303,8 @@ const REFRESH_GAPS = 31;
 const EVENTS = 16; // host.h's HOST_EVENTS
 export const EVENT = { RESIZED: 1, FOCUS: 3 }; // qx.h's QxEventKind
 const INPUT = 256; // host.h's HOST_INPUT
-const INPUT_EVENT = 24; // plat/pinp.h's PinpEvent
-// plat/pinp.h's PinpKind
+const INPUT_EVENT = 24; // qx.h's QxInput
+// qx.h's QxInputKind
 export const INPUT_KIND = {
   KEY_DOWN: 1, KEY_UP: 2, KEY_REPEAT: 3, TEXT: 4, MOUSE_MOVE: 5, MOUSE_DOWN: 6, MOUSE_UP: 7, WHEEL: 8,
   PAD_ADDED: 9, PAD_REMOVED: 10, PAD_DOWN: 11, PAD_UP: 12, AXIS: 13,
@@ -381,7 +381,7 @@ export class Irq {
   // True while the run keeps input's events.
   get inputOpen() { return !!this.input && Atomics.load(this.u8, this.input + INPUT * INPUT_EVENT + 8) !== 0; }
 
-  // An event for input (pinp.h's PinpEvent), stamped now, as host_input_push puts one: dropped while the
+  // An event for input (qx.h's QxInput), stamped now, as host_input_push puts one: dropped while the
   // run has input closed.
   put(kind, { code = 0, pad = 0, x = 0, y = 0, value = 0 } = {}) {
     this.waiting.push({ at: (performance.timeOrigin + performance.now()) / 1000, kind, code, pad, x, y, value });

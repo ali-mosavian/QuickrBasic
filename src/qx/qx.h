@@ -32,8 +32,8 @@
 
 /* Minor 4 adds the GPU list's depth (qxlist.h); minor 5 a call's error said with why; minor 6
    the list's fixed pipeline (QX_SHADER_FIXED); minor 7 a fixed pipeline's INDEX targets, LOOKUP
-   and COLOURS; minor 8 a texture's levels. */
-enum { QX_ABI = 1, QX_MINOR = 8 };
+   and COLOURS; minor 8 a texture's levels; minor 9 the keyboard's, mouse's and pads' changes. */
+enum { QX_ABI = 1, QX_MINOR = 9 };
 
 typedef struct QxCall QxCall;
 typedef void QX_CALL QxFn(QxCall *c);
@@ -117,6 +117,39 @@ typedef struct {
     uint16_t w, h;
 } QxEvent;
 
+/* A keyboard's, mouse's or pad's change (minor 9). A key is its USB HID usage, its place on a US
+   keyboard whatever the layout types with it. A key held repeats as the platform repeats it: a
+   REPEAT, never a second DOWN. TEXT is a character typed, as the layout types it. MOUSE_MOVE's x
+   and y are the screen's pixel, as are a button's. A wheel's value is notches, up positive. A pad
+   is a slot from 0, the lowest free when it is added; its buttons and axes are SDL's gamepad's, an
+   axis -1 to 1. */
+typedef enum : uint8_t {
+    QX_INPUT_KEY_DOWN = 1,
+    QX_INPUT_KEY_UP,
+    QX_INPUT_KEY_REPEAT,
+    QX_INPUT_TEXT,
+    QX_INPUT_MOUSE_MOVE,
+    QX_INPUT_MOUSE_DOWN,
+    QX_INPUT_MOUSE_UP,
+    QX_INPUT_WHEEL,
+    QX_INPUT_PAD_ADDED,
+    QX_INPUT_PAD_REMOVED,
+    QX_INPUT_PAD_DOWN,
+    QX_INPUT_PAD_UP,
+    QX_INPUT_AXIS,
+} QxInputKind;
+/* A mouse button's code. */
+enum : uint8_t { QX_BUTTON_LEFT, QX_BUTTON_RIGHT, QX_BUTTON_MIDDLE, QX_BUTTON_X1, QX_BUTTON_X2 };
+/* A change, 24 bytes as a page writes it (web/wasm.mjs): when, in seconds of clock_us's clock; a
+   wheel's or an axis's value; the mouse's pixel; a key's usage, a button's, a pad button's or an
+   axis's number, a character's code; its QxInputKind; a pad's slot. */
+typedef struct {
+    double at;
+    float value;
+    int32_t x, y;
+    uint16_t code;
+    uint8_t kind, pad;
+} QxInput;
 typedef struct QxHost {
     uint32_t size, abi, minor;
     /* Memory the extension keeps: zeroed, null when none is left. */
@@ -163,6 +196,11 @@ typedef struct QxHost {
     bool(QX_CALL *gfx_event)(QxEvent *e);
     /* Minor 5. The call's error (QxCall's) and why: text, said after the error's message. */
     void(QX_CALL *error_why)(QxCall *c, uint8_t error, const char *text);
+    /* Minor 9. The changes up to now made ready for input_next, kept from the run's first call
+       to its end. */
+    void(QX_CALL *input_poll)(void);
+    /* The oldest ready change: false, none. */
+    bool(QX_CALL *input_next)(QxInput *e);
 } QxHost;
 
 /* One call: its arguments; a FUNCTION's result; an error raised at the calling line once the

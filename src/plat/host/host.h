@@ -46,14 +46,14 @@ bool host_event_push(const QxEvent *e);
    host_input_push does. */
 enum { HOST_INPUT = 256 };
 typedef struct {
-    PinpEvent items[HOST_INPUT];
+    QxInput items[HOST_INPUT];
     _Atomic uint32_t pushed, read;
     _Atomic bool open;
 } HostInput;
 HostInput *host_input(void);
 /* e, stamped now, to the ring: the window's thread's. host_input_flush writes what waits, as the
    window does each frame. */
-void host_input_push(const PinpEvent *e);
+void host_input_push(const QxInput *e);
 void host_input_flush(void);
 /* A keyboard's byte, scan code set 1, typed by the run itself: port 64h's D2 (ports.c). */
 void host_input_scan(uint8_t b);
@@ -61,7 +61,7 @@ void host_input_scan(uint8_t b);
    1. Kept, not copied; null none. */
 typedef struct {
     uint32_t poll;
-    PinpEvent e;
+    QxInput e;
 } HostInputStep;
 void host_input_script(const HostInputStep *steps, uint32_t n);
 /* Page's cell at row, col. */

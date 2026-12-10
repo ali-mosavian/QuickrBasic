@@ -91,7 +91,7 @@ CORE_OBJ := $(CORE_C:src/%.c=$(B)/obj/%.obj) $(QBRT_DOS_C:%.c=$(B)/qbrt/%.obj) $
 BASIC_OBJ := $(CORE_OBJ) $(B)/obj/app/basic32.obj
 IDE_OBJ := $(CORE_OBJ) $(UI_C:src/%.c=$(B)/obj/%.obj) $(B)/obj/app/ide32.obj
 DOS_DRIVERS := $(B)/lib/drivers/VOODOO1.DRV $(B)/lib/drivers/VOODOO2.DRV $(B)/lib/drivers/VOODOO3.DRV
-DOS_EXE := $(B)/basic32.exe $(B)/ide32.exe $(B)/DOS32A.EXE $(B)/BASIC.HLP $(B)/lib/gfx.qbx $(B)/lib/.stdlib $(DOS_DRIVERS)
+DOS_EXE := $(B)/basic32.exe $(B)/ide32.exe $(B)/DOS32A.EXE $(B)/BASIC.HLP $(B)/lib/gfx.qbx $(B)/lib/hid.qbx $(B)/lib/.stdlib $(DOS_DRIVERS)
 # the release: the programs by their DOS names, with the games (src/plat/wasm/web/demos)
 DOS_GAMES := $(addprefix src/plat/wasm/web/demos/,GORILLA.BAS NIBBLES.BAS MOTHLITE.BAS RUSTLINE.BAS CHARLIE.BAS CHARLIE.DAT)
 # CHARLIE.BAS imports its package and the engine, the barkley and engine folders beside it
@@ -139,7 +139,7 @@ dos-zip: $(DOS_EXE) $(DOS_GAMES) $(DOS_MODULES)
 	cp $(B)/DOS32A.EXE $(B)/BASIC.HLP $(DOS_GAMES) $(GFX_DEMOS) $(B)/release/
 	rm -rf $(B)/release/barkley $(B)/release/engine $(B)/release/lib
 	mkdir -p $(B)/release/lib/drivers
-	cp $(B)/lib/gfx.qbx $(STDLIB) $(B)/release/lib/
+	cp $(B)/lib/gfx.qbx $(B)/lib/hid.qbx $(STDLIB) $(B)/release/lib/
 	cp $(DOS_DRIVERS) $(B)/release/lib/drivers/
 	cp -R src/plat/wasm/web/demos/barkley $(B)/release/barkley
 	cp -R src/plat/wasm/web/demos/engine $(B)/release/engine
@@ -154,7 +154,7 @@ test: $(DOS_EXE) | $(DOSBOX_BIN)
 	sh tests/gen/dfa.sh
 	sh tests/gen/messages.sh
 	$(PY) tools/dosrun_test.py
-	$(PY) tools/input_test.py
+	$(PY) tools/hid_test.py
 	$(PY) tools/sb_test.py
 	$(PY) tools/libcalls_test.py
 	JWASM=$(JWASM) uv run --quiet --no-project --script tools/mem_asm_test.py
@@ -254,6 +254,50 @@ $(B)/lib/gfx.qbx: $(GFX_PARTS) $(B)/ext/gfx.dll tools/qbx.py
 	@mkdir -p $(@D)
 	$(PY) tools/qbx.py pack $@ --minor 1 $(GFX_PARTS) dos-i386=$(B)/ext/gfx.dll
 -include $(GFX_DOS_OBJ:%=%.d)
+# hid (stdlib/hid): the keyboard, the mouse and the pads over the host's changes, which need its
+# minor 9; a slice for each platform as gfx's
+HID_PART := stdlib/hid/src/hid.bas
+HID_SLICE_C := stdlib/hid/src/hid.c build/ext/hid_qx.c
+build/ext/hid_qx.c: $(HID_PART) tools/qbx.py
+	@mkdir -p $(@D)
+	$(PY) tools/qbx.py glue hid $(@D) $(HID_PART)
+# the unit tests link it beside gfx: its glue's globals renamed, as each slice has its own
+HID_UNIT_OBJ := build/host/hid/hid.o build/host/hid/hid_qx.o build/host/hid/test/hid_test.o
+HID_UNIT_DEFS := -Dqx_host=hid_qx_host -Dqx_fail=hid_qx_fail -Dqx_fail_why=hid_qx_fail_why
+build/host/hid/hid.o: stdlib/hid/src/hid.c | build/ext/hid_qx.c
+	@mkdir -p $(@D)
+	$(HOST_CC) $(QX_CFLAGS) $(HID_UNIT_DEFS) -g $(DEPFLAGS) -c $< -o $@
+build/host/hid/hid_qx.o: build/ext/hid_qx.c
+	@mkdir -p $(@D)
+	$(HOST_CC) $(QX_CFLAGS) $(HID_UNIT_DEFS) -g $(DEPFLAGS) -c $< -o $@
+build/host/hid/test/%.o: stdlib/hid/tests/%.c | build/ext/hid_qx.c
+	@mkdir -p $(@D)
+	$(HOST_CC) $(HOST_CFLAGS) $(HID_UNIT_DEFS) -Isrc/qx -Ibuild/ext -Itests/unit $(DEPFLAGS) -c $< -o $@
+build/host/ext/hid.so: $(HID_SLICE_C) src/qx/qx.h
+	@mkdir -p $(@D)
+	$(HOST_CC) $(QX_CFLAGS) $(HOST_SLICE) $(HID_SLICE_C) -o $@
+build/host/lib/hid.qbx: $(HID_PART) build/host/ext/hid.so tools/qbx.py
+	@mkdir -p $(@D)
+	$(PY) tools/qbx.py pack $@ --minor 9 $(HID_PART) $(HOST_TAG)=build/host/ext/hid.so
+build/wasm/hid/%.o: %.c | build/ext/hid_qx.c
+	@mkdir -p $(@D)
+	$(CLANG) --target=wasm32-unknown-unknown -matomics -mbulk-memory -fPIC -fvisibility=hidden $(QX_CFLAGS) \
+		$(DEPFLAGS) -c $< -o $@
+build/wasm/ext/hid.wasm: $(HID_SLICE_C:%.c=build/wasm/hid/%.o)
+	@mkdir -p $(@D)
+	$(WASM_LD) -shared --experimental-pic --shared-memory --features=$(WASM_FEATURES) -o $@ $^
+build/web/lib/hid.qbx: $(HID_PART) build/wasm/ext/hid.wasm tools/qbx.py
+	@mkdir -p $(@D)
+	$(PY) tools/qbx.py pack $@ --minor 9 $(HID_PART) wasm32=build/wasm/ext/hid.wasm
+$(B)/hid/%.obj: %.c | build/ext/hid_qx.c
+	@mkdir -p $(@D)
+	$(DOS_SLICE_CC) $(DEPFLAGS) -c $< -o $@
+$(B)/ext/hid.dll: $(HID_SLICE_C:%.c=$(B)/hid/%.obj) $(B)/cdecl/mem.obj
+	@mkdir -p $(@D)
+	$(LLD_LINK) /dll /noentry /nodefaultlib /safeseh:no /out:$@ $^
+$(B)/lib/hid.qbx: $(HID_PART) $(B)/ext/hid.dll tools/qbx.py
+	@mkdir -p $(@D)
+	$(PY) tools/qbx.py pack $@ --minor 9 $(HID_PART) dos-i386=$(B)/ext/hid.dll
 # DOS's accelerator drivers (src/plat/dos32/drivers), in lib/drivers/ beside basic32.exe: each an
 # i386 DLL as gfx's slice is, exporting the PCI IDs it drives (qbx.py driver); 3dfx's share all
 # but their family's files
@@ -279,7 +323,7 @@ $(B)/lib/drivers/VOODOO2.DRV: $(B)/drivers/voodoo2.dll
 $(B)/lib/drivers/VOODOO3.DRV: $(B)/drivers/voodoo3.dll
 
 host-test: build/host/basic build/host/unit_tests build/host/golden_dump build/hostperf/basic build/host/ext/qxtest.so \
-		build/host/lib/gfx.qbx $(NAMES)
+		build/host/lib/gfx.qbx build/host/lib/hid.qbx $(NAMES)
 	for t in $(TOOLS_TEST); do $(PY) $$t || exit 1; done
 	CLANG=$(CLANG) $(PY) tools/rtstatic_test.py $(NAMES) $(addprefix $(QBRT)/,$(QBRT_DOS_C)) src/qbrt/qbrt.c src/qbrt/qbrt_dos.c
 	CLANG=$(CLANG) $(PY) tools/rtstatic_test.py --objects $(QBRT_HOST_C:%.c=build/host/qbrt/%.o) \
@@ -292,6 +336,7 @@ host-test: build/host/basic build/host/unit_tests build/host/golden_dump build/h
 	sh tests/host/import.sh build/host/basic
 	PY=$(PY) sh tests/host/native.sh build/host/basic build/host/ext/qxtest.so $(HOST_TAG)
 	sh tests/host/gfx.sh build/host/basic
+	sh tests/host/hid.sh build/host/basic
 	$(PY) tools/golden.py
 	BASIC_EXE=build/host/basic $(PY) tools/regress_test.py build/host/basic
 	BASIC_EXE=build/host/basic $(PY) tools/conformance.py
@@ -352,7 +397,7 @@ STDLIB := $(wildcard stdlib/*.bas)
 build/%/lib/.stdlib: $(STDLIB)
 	mkdir -p $(@D) && $(if $^,cp $^ $(@D) &&) touch $@
 
-host: build/host/basic build/host/lib/gfx.qbx
+host: build/host/basic build/host/lib/gfx.qbx build/host/lib/hid.qbx
 build/host/basic: $(build/host_OBJ) build/host/obj/app/basic32.o build/host/obj/plat/host/app/term.o | build/host/lib/.stdlib
 	$(HOST_CC) $^ -lm $(HOST_DL) -o $@
 build/hostperf/basic: $(build/hostperf_OBJ) build/hostperf/obj/app/basic32.o build/hostperf/obj/plat/host/app/insns.o | build/hostperf/lib/.stdlib
@@ -390,11 +435,11 @@ $(GUI)/QuickrBasic: $(GUI_OBJ) $(GUI)/obj/plat/sdl/app/main.o $(SDL_LIB)
 # gfx's demos, and the modules they import beside them
 GFX_DEMOS := $(wildcard stdlib/gfx/demos/*.BAS stdlib/gfx/demos/*.bas)
 # Quickr's library in Resources/lib: psys_self puts the app there, and codesign takes only code in MacOS
-$(APP)/Contents/Info.plist: src/plat/sdl/Info.plist $(GUI)/QuickrBasic $(HELP) $(DEMOS) $(STDLIB) build/host/lib/gfx.qbx $(GFX_DEMOS)
+$(APP)/Contents/Info.plist: src/plat/sdl/Info.plist $(GUI)/QuickrBasic $(HELP) $(DEMOS) $(STDLIB) build/host/lib/gfx.qbx build/host/lib/hid.qbx $(GFX_DEMOS)
 	rm -rf $(APP)/Contents/Resources/demos $(APP)/Contents/Resources/lib
 	mkdir -p $(APP)/Contents/MacOS $(APP)/Contents/Resources/demos $(APP)/Contents/Resources/lib
 	cp $(GUI)/QuickrBasic $(APP)/Contents/MacOS/
-	cp build/host/lib/gfx.qbx $(APP)/Contents/Resources/lib/
+	cp build/host/lib/gfx.qbx build/host/lib/hid.qbx $(APP)/Contents/Resources/lib/
 	cp $(HELP) $(APP)/Contents/Resources/BASIC.HLP
 	cp -R src/plat/wasm/web/demos/. $(GFX_DEMOS) $(APP)/Contents/Resources/demos/
 	cp $(STDLIB) $(APP)/Contents/Resources/lib/
@@ -421,10 +466,10 @@ gfx-shot: $(GUI)/gfxshow
 linux-app: $(GUI)/app/QuickrBasic
 linux-test: linux-app
 	$(PY) tools/linux_test.py $(GUI)/app/QuickrBasic
-$(GUI)/app/QuickrBasic: $(GUI)/QuickrBasic $(HELP) $(DEMOS) build/host/lib/gfx.qbx $(GFX_DEMOS)
+$(GUI)/app/QuickrBasic: $(GUI)/QuickrBasic $(HELP) $(DEMOS) build/host/lib/gfx.qbx build/host/lib/hid.qbx $(GFX_DEMOS)
 	rm -rf $(@D)
 	mkdir -p $(@D)/demos $(@D)/lib
-	cp build/host/lib/gfx.qbx $(@D)/lib/
+	cp build/host/lib/gfx.qbx build/host/lib/hid.qbx $(@D)/lib/
 	cp $(HELP) $(@D)/BASIC.HLP
 	cp -R src/plat/wasm/web/demos/. $(GFX_DEMOS) $(@D)/demos/
 	cp $< $@
@@ -460,7 +505,7 @@ build/host/unit/%.o: tests/unit/%.c
 	$(HOST_CC) $(HOST_CFLAGS) $(DEPFLAGS) -c $< -o $@
 build/host/test.hlp: tools/mkhelp.py $(wildcard tests/help/*)
 	$(PY) tools/mkhelp.py tests/help -o $@
-build/host/unit_tests: $(build/host_OBJ) $(UNIT_UI_OBJ) $(UNIT_OBJ) $(GFX_UNIT_OBJ) build/host/obj/lib/div64.o build/host/obj/plat/dos32/vbe.o \
+build/host/unit_tests: $(build/host_OBJ) $(UNIT_UI_OBJ) $(UNIT_OBJ) $(GFX_UNIT_OBJ) $(HID_UNIT_OBJ) build/host/obj/lib/div64.o build/host/obj/plat/dos32/vbe.o \
 	build/host/obj/plat/dos32/pci.o build/host/obj/plat/dos32/mtrr.o \
 	$(patsubst src/%.c,build/host/obj/%.o,$(filter-out %/load.c,$(wildcard src/plat/dos32/accel/*.c))) \
 	build/host/obj/plat/dos32/drivers/3dfx/cmdfifo.o build/host/obj/plat/dos32/drivers/3dfx/cvg.o \
@@ -530,7 +575,7 @@ WEB_SRC := $(wildcard src/plat/wasm/web/*.mjs src/plat/wasm/web/*.js src/plat/wa
 	$(shell find src/plat/wasm/web/demos -type f)
 GFX_WEB_DEMOS := $(GFX_DEMOS:stdlib/gfx/demos/%=build/web/demos/%)
 web: build/web/ide.wasm build/web/synth.wasm build/web/BASIC.HLP build/web/demos/MODULES build/web/lib/MODULES \
-	$(WEB_SRC:src/plat/wasm/web/%=build/web/%) build/web/lib/gfx.qbx $(GFX_WEB_DEMOS)
+	$(WEB_SRC:src/plat/wasm/web/%=build/web/%) build/web/lib/gfx.qbx build/web/lib/hid.qbx $(GFX_WEB_DEMOS)
 # Quickr's library, fetched to /lib beside C:\BASIC.EXE, where a module is looked for last; one name a line
 build/web/lib/MODULES: $(STDLIB)
 	@mkdir -p $(@D)
@@ -559,14 +604,14 @@ build/web/%: src/plat/wasm/web/%
 	@mkdir -p $(@D)
 	cp $< $@
 
-wasm-test: build/wasm/basic build/wasm/ide.wasm build/wasm/ext/qxtest.wasm
+wasm-test: build/wasm/basic build/wasm/ide.wasm build/wasm/ext/qxtest.wasm build/web/lib/hid.qbx
 	grep -q 'wasm/include/wasm.h' build/wasm/obj/plat/wasm/pterm.o.d # a changed WasmIrq rebuilds its users
 	PY=$(PY) sh tests/host/native.sh $< build/wasm/ext/qxtest.wasm wasm32 audio
 	BASIC_EXE=$< $(PY) tools/regress_test.py $<
 	node tools/wasm/frame_test.mjs build/wasm/ide.wasm
 	node tools/wasm/play_test.mjs build/wasm/basic.wasm
 	node tools/wasm/scan_test.mjs build/wasm/basic.wasm
-	node tools/wasm/input_test.mjs build/wasm/basic.wasm
+	node tools/wasm/hid_test.mjs build/wasm/basic.wasm
 	node tools/wasm/upload_test.mjs
 	node tools/wasm/gpu_test.mjs
 	node tools/wasm/retrace_test.mjs build/wasm/basic.wasm

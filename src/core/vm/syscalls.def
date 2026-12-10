@@ -72,13 +72,5 @@ SC(VLOOP, snd_voice_loop) /* ( v loop -- ) */
 SC(VAT, snd_voice_at) /* ( v -- frame ) */
 SC(VSEEK, snd_voice_seek) /* ( v frame -- ) */
 SC(VPLAYING, snd_voice_playing) /* ( v -- playing ): -1 or 0 */
-SC(INPOLL, vinp_poll)   /* ( -- ): input's events up to now made ready, kept from the first */
-SC(INTAKE, vinp_take)   /* ( -- kind ): the next taken, its PinpKind; 0 none */
-SC(INCODE, vinp_code)   /* ( -- code ): the taken's key, button, axis or character */
-SC(INPAD, vinp_pad)     /* ( -- pad ) */
-SC(INX, vinp_x)         /* ( -- x ): the mouse's */
-SC(INY, vinp_y)         /* ( -- y ) */
-SC(INVALUE, vinp_value) /* ( -- value ): a wheel's notches, an axis's -1 to 1 */
-SC(INAT, vinp_at)       /* ( -- seconds ): when, gfx's clock */
 #undef SC
 #endif

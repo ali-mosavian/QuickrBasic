@@ -4,14 +4,14 @@
 #include "plat/pinp.h"
 
 typedef struct {
-    PinpEvent *items; /* from head to n waiting */
+    QxInput *items; /* from head to n waiting */
     uint32_t head, n, cap;
 } PinpQueue;
 
 /* e at q's tail; with no memory, dropped. */
-void pinp_queue_put(PinpQueue *q, const PinpEvent *e);
+void pinp_queue_put(PinpQueue *q, const QxInput *e);
 /* q's oldest into e: false, none. */
-bool pinp_queue_take(PinpQueue *q, PinpEvent *e);
+bool pinp_queue_take(PinpQueue *q, QxInput *e);
 /* None waiting, q's memory freed. */
 void pinp_queue_empty(PinpQueue *q);
 #endif

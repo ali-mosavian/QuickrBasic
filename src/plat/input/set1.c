@@ -39,14 +39,14 @@ static uint8_t grey(const uint8_t code)
 }
 
 /* Pause's six bytes: down at its third, up at its last. */
-static bool set1_pause(Set1 *const s, PinpKind *const kind, uint16_t *const usage)
+static bool set1_pause(Set1 *const s, QxInputKind *const kind, uint16_t *const usage)
 {
     s->pause++;
 
     if (s->pause != 2 && s->pause != PAUSE_BYTES)
         return false;
 
-    *kind = s->pause == 2 ? PINP_KEY_DOWN : PINP_KEY_UP;
+    *kind = s->pause == 2 ? QX_INPUT_KEY_DOWN : QX_INPUT_KEY_UP;
     *usage = PAUSE;
 
     if (s->pause == PAUSE_BYTES)
@@ -55,7 +55,7 @@ static bool set1_pause(Set1 *const s, PinpKind *const kind, uint16_t *const usag
     return true;
 }
 
-bool set1_feed(Set1 *const s, const uint8_t b, PinpKind *const kind, uint16_t *const usage)
+bool set1_feed(Set1 *const s, const uint8_t b, QxInputKind *const kind, uint16_t *const usage)
 {
     if (s->prefix == E1)
         return set1_pause(s, kind, usage);
@@ -82,10 +82,10 @@ bool set1_feed(Set1 *const s, const uint8_t b, PinpKind *const kind, uint16_t *c
     uint32_t *const word = &s->held[at / 32];
 
     if (b & BREAK) {
-        *kind = PINP_KEY_UP;
+        *kind = QX_INPUT_KEY_UP;
         *word &= ~bit;
     } else {
-        *kind = *word & bit ? PINP_KEY_REPEAT : PINP_KEY_DOWN;
+        *kind = *word & bit ? QX_INPUT_KEY_REPEAT : QX_INPUT_KEY_DOWN;
         *word |= bit;
     }
 

@@ -50,7 +50,7 @@ bool natv_package(Natv *n, const char *path);
 const QxModule *natv_module(Natv *n, const char *path);
 /* A run starts: each loaded module's stop, if it ran, then its start. */
 void natv_start(Natv *n);
-/* A run ends: each loaded module's stop, once; gfx's screen closed. */
+/* A run ends: each loaded module's stop, once; gfx's screen closed, input no longer kept. */
 void natv_stop(Natv *n);
 /* Module m's entry part.name (part "": name, an ALIAS's or a module's own), compared without case:
    null none. */

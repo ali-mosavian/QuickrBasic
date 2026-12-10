@@ -15,5 +15,5 @@ typedef struct {
 } Set1;
 
 /* Byte b fed to s: its key event's kind and usage, or false: no event yet. */
-bool set1_feed(Set1 *s, uint8_t b, PinpKind *kind, uint16_t *usage);
+bool set1_feed(Set1 *s, uint8_t b, QxInputKind *kind, uint16_t *usage);
 #endif

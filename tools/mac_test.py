@@ -6,7 +6,7 @@ the File menu's help line is on the status bar: BASIC.HLP was found, in the app'
 the universal binary's half run (arch -ARCH), the machine's own if none. A graphics loop run (F5),
 broken and restarted (Shift+F5) draws again: the kept screen once left the display on the text.
 QB_SHOT's timed shots, one run: the status line before Alt+F, then its help line. QB_MOUSE's press, read by
-PEN, draws a box where it was. A key held, its repeats and a second key between are input's changes in
+PEN, draws a box where it was. A key held, its repeats and a second key between are hid's changes in
 order, the window's repeats never a second down: port 60h's repeats once lagged the keys behind.
 A box drawn on page 1 is shown only once page 1 is, in SCREEN 13 and in text mode.
 F2 lists every procedure: 64 views at most once left SUB 70 out, End, Enter showing SUB 63 with the
@@ -60,14 +60,12 @@ HIDDEN = {
 }
 LOOP = "DO\nLOOP\n"
 QUICKR = "option dialect quickr\nimport text\nprint text.upper(\"ok\")\nwhile true\nwend\n"
-# input's changes, in order, red when they are a held key's with its repeats and a second key's
-INPUT = (
-    "option dialect quickr\nimport input\nimport io\nfrom input import Key, InputEvent\n"
-    "var log = \"\"\nvar e as InputEvent\nwhile true\n    input.update()\n"
-    "    while input.next(e)\n        log += f\"{e.kind} {e.key},\"\n    wend\n"
-    "    if log = \"key_down left,key_repeat left,key_repeat left,key_down space,key_repeat left,"
-    "key_up space,key_repeat left,\" and input.key_down(Key.left) then\n"
-    "        io.color(4, 4)\n        io.at(1, 1)\n        print \"XXXX\"\n    end if\nwend\n"
+# hid's changes, in order, red when they are a held key's with its repeats and a second key's
+HID = (
+    "import hid\ndim e as hid.HidEvent\nDO\n    hid.update\n    DO WHILE hid.poll(e)\n"
+    "        seen$ = seen$ + STR$(e.kind) + STR$(e.code)\n    LOOP\n"
+    "    IF seen$ = \" 1 80 3 80 3 80 1 44 3 80 2 44 3 80\" AND hid.key_down(hid.KEY_LEFT_ARROW) THEN\n"
+    "        COLOR 4, 4: LOCATE 1, 1: PRINT \"XXXX\"\n    END IF\nLOOP\n"
 )
 HELD = "60:3F00 120:+50 122:*50 124:*50 126:+2C 128:*50 130:-2C 132:*50"  # Left held, Space between
 NATIVE = "from qxtest import *\nSCREEN 9\nIF add%(2, 3) = 5 THEN LINE (0, 0)-(100, 100), 4, BF\n" + LOOP
@@ -308,7 +306,7 @@ def main() -> None:
         pen = Path(tmp) / "PEN.BAS"
         pen.write_text(PEN)
         pw, _, clicked = frames(run, pen, "60:3F00", ("3s",), CLICK)[0]
-        (Path(tmp) / "HELD.BAS").write_text(INPUT)
+        (Path(tmp) / "HELD.BAS").write_text(HID)
         iw, _, held = frames(run, Path(tmp) / "HELD.BAS", HELD, ("3s",))[0]
         pages = {}
         for name, draw in HIDDEN.items():
@@ -383,7 +381,7 @@ def main() -> None:
         "restarted graphics drawn": pixel(bw, again, 50, 50) == RED,
         "timed shots, Alt+F between": status_row(before) != status_row(after) == status_row(menu),
         "click drawn": pixel(pw, clicked, 300, 200) == RED and pixel(pw, clicked, 320, 200) != RED,
-        "input's keys in order": pixel(iw, held, 4, 8) == RED,
+        "hid's keys in order": pixel(iw, held, 4, 8) == RED,
         "graphics page 1 hidden": pages["graphics", "hidden"] != RED,
         "graphics page 1 shown": pages["graphics", "shown"] == RED,
         "text page 1 hidden": pages["text", "hidden"] != RED,

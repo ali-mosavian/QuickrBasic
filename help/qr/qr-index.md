@@ -15,7 +15,6 @@ first statement is option dialect quickr; any other file is QBasic's.
   [fs](quickr fs)          files
   [os](quickr os)          the command line and environment
   [keys](quickr keys)        the keyboard and the mouse
-  [input](quickr input)       keys held, the mouse and the pads
 
 See also [The language](quickr language)
 

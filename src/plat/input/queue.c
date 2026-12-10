@@ -2,7 +2,7 @@
 #include "plat/input/queue.h"
 #include "util/grow.h"
 
-void pinp_queue_put(PinpQueue *const q, const PinpEvent *const e)
+void pinp_queue_put(PinpQueue *const q, const QxInput *const e)
 {
     if (q->head && q->n == q->cap) {
         memmove(q->items, q->items + q->head, (q->n - q->head) * sizeof *q->items);
@@ -14,7 +14,7 @@ void pinp_queue_put(PinpQueue *const q, const PinpEvent *const e)
         q->items[q->n++] = *e;
 }
 
-bool pinp_queue_take(PinpQueue *const q, PinpEvent *const e)
+bool pinp_queue_take(PinpQueue *const q, QxInput *const e)
 {
     if (q->head == q->n)
         return false;

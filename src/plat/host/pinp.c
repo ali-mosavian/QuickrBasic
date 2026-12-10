@@ -30,7 +30,7 @@ void host_input_script(const HostInputStep *const steps, const uint32_t n)
     in.nsteps = n;
 }
 
-void pinp_open(void)
+static void open_input(void)
 {
     pinp_queue_empty(&in.waiting);
     atomic_store(&ring.read, atomic_load(&ring.pushed));
@@ -49,6 +49,9 @@ void pinp_close(void)
 
 void pinp_poll(void)
 {
+    if (!in.open)
+        open_input();
+
     const uint32_t end = atomic_load(&ring.pushed);
 
     for (uint32_t at = atomic_load(&ring.read); at != end; at++)
@@ -62,13 +65,13 @@ void pinp_poll(void)
             pinp_queue_put(&in.waiting, &in.steps[i].e);
 }
 
-bool pinp_next(PinpEvent *const e) { return pinp_queue_take(&in.waiting, e); }
+bool pinp_next(QxInput *const e) { return pinp_queue_take(&in.waiting, e); }
 
 void host_input_scan(const uint8_t b)
 {
-    PinpEvent e = {.at = (double)pclk_us() / 1e6};
+    QxInput e = {.at = (double)pclk_us() / 1e6};
 
-    PinpKind kind;
+    QxInputKind kind;
 
     if (in.open && set1_feed(&in.keyboard, b, &kind, &e.code)) {
         e.kind = kind;

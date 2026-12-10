@@ -35,8 +35,8 @@ HostDisplay *display(void)
 
 /* Input's events (host.h), for the page to write as they come (web/wasm.mjs's put): the layout it
    writes. */
-static_assert(sizeof(PinpEvent) == 24 && offsetof(PinpEvent, code) == 20);
-static_assert(offsetof(HostInput, pushed) == HOST_INPUT * sizeof(PinpEvent));
+static_assert(sizeof(QxInput) == 24 && offsetof(QxInput, code) == 20);
+static_assert(offsetof(HostInput, pushed) == HOST_INPUT * sizeof(QxInput));
 static_assert(offsetof(HostInput, open) == offsetof(HostInput, pushed) + 8);
 
 [[clang::export_name("input")]]

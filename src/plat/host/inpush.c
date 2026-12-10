@@ -7,12 +7,12 @@
 
 /* The window's events the ring had no room for, oldest first. */
 static struct {
-    PinpEvent *items;
+    QxInput *items;
     uint32_t n, cap;
 } over;
 
 /* e into the ring: false, full. */
-static bool put(const PinpEvent *const e)
+static bool put(const QxInput *const e)
 {
     HostInput *const ring = host_input();
     const uint32_t at = atomic_load(&ring->pushed);
@@ -37,7 +37,7 @@ void host_input_flush(void)
     memmove(over.items, over.items + i, over.n * sizeof *over.items);
 }
 
-void host_input_push(const PinpEvent *const e)
+void host_input_push(const QxInput *const e)
 {
     HostInput *const ring = host_input();
     host_input_flush();
@@ -45,7 +45,7 @@ void host_input_push(const PinpEvent *const e)
     if (!atomic_load(&ring->open))
         return;
 
-    PinpEvent now = *e;
+    QxInput now = *e;
     now.at = (double)pclk_us() / 1e6;
 
     if (!over.n && put(&now))
@@ -53,7 +53,7 @@ void host_input_push(const PinpEvent *const e)
 
     if (over.n == over.cap) {
         const uint32_t cap = over.cap ? over.cap * 2 : HOST_INPUT;
-        PinpEvent *const more = realloc(over.items, cap * sizeof *more);
+        QxInput *const more = realloc(over.items, cap * sizeof *more);
 
         if (!more)
             return;

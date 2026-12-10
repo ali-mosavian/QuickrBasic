@@ -122,15 +122,6 @@ static const QNat qnat_all[] = {
     NAT("voice_position", ARG(0), SYS(VAT)),
     NAT("voice_set_position", ARG(0), ARG(1), SYS(VSEEK)),
     NAT("voice_playing", ARG(0), SYS(VPLAYING)),
-    /* input: the platform's events, one at a time */
-    NAT("input_poll", SYS(INPOLL)),
-    NAT("input_take", SYS(INTAKE)),
-    NAT("input_code", SYS(INCODE)),
-    NAT("input_pad", SYS(INPAD)),
-    NAT("input_x", SYS(INX)),
-    NAT("input_y", SYS(INY)),
-    NAT("input_value", SYS(INVALUE)),
-    NAT("input_at", SYS(INAT)),
 };
 
 const QNat *qnat_find(const char *const name, const uint32_t len)

@@ -28,14 +28,14 @@ static struct {
     PinpMouse mouse;
 } in;
 
-static void put(const PinpEvent *const e)
+static void put(const QxInput *const e)
 {
-    PinpEvent at = *e;
+    QxInput at = *e;
     at.at = (double)pclk_us() / 1e6;
     pinp_queue_put(&in.waiting, &at);
 }
 
-void pinp_open(void)
+static void open_input(void)
 {
     pinp_queue_empty(&in.waiting);
     in.read = pkbd_pushed;
@@ -49,6 +49,9 @@ void pinp_open(void)
 
 void pinp_close(void)
 {
+    if (!in.open)
+        return;
+
     pkbd_unhook();
     in.open = false;
     pinp_queue_empty(&in.waiting);
@@ -57,21 +60,21 @@ void pinp_close(void)
 /* A ringed byte: its key event, then the character typed with it. */
 static void keyboard(const uint16_t rung)
 {
-    PinpKind kind;
+    QxInputKind kind;
     uint16_t usage;
     const uint8_t c = (uint8_t)(rung >> CHAR_SHIFT);
 
     if (set1_feed(&in.keyboard, (uint8_t)rung, &kind, &usage))
-        put(&(PinpEvent){.kind = kind, .code = usage});
+        put(&(QxInput){.kind = kind, .code = usage});
 
     if (c >= FIRST_TEXT && c <= LAST_TEXT)
-        put(&(PinpEvent){.kind = PINP_TEXT, .code = c});
+        put(&(QxInput){.kind = QX_INPUT_TEXT, .code = c});
 }
 
 void pinp_poll(void)
 {
     if (!in.open)
-        return;
+        open_input();
 
     const uint32_t end = pkbd_pushed;
     const uint32_t from = end - in.read > KEYBOARD_RING ? end - KEYBOARD_RING : in.read;
@@ -87,4 +90,4 @@ void pinp_poll(void)
     }
 }
 
-bool pinp_next(PinpEvent *const e) { return pinp_queue_take(&in.waiting, e); }
+bool pinp_next(QxInput *const e) { return pinp_queue_take(&in.waiting, e); }

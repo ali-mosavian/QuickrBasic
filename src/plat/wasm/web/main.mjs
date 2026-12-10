@@ -14,7 +14,7 @@ const DEMOS = ['WELCOME.BAS', 'GORILLA.BAS', 'NIBBLES.BAS', 'MOTHLITE.BAS', 'RUS
 // F1's help file and a game's pictures, beside the programs, as on DOS
 const SUPPORT = ['BASIC.HLP', 'demos/CHARLIE.DAT'];
 // the native modules that ship, in lib/ beside the interpreter (C:\)
-const LIB = ['lib/gfx.qbx'];
+const LIB = ['lib/gfx.qbx', 'lib/hid.qbx'];
 const STORE = 'qb:'; // localStorage: STORE + path -> the file in base64
 
 const canvas = document.getElementById('screen');
