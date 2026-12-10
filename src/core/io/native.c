@@ -16,6 +16,7 @@
 #include "plat/pext.h"
 #include "plat/pfil.h"
 #include "plat/pgfx.h"
+#include "plat/pinp.h"
 #include "util/grow.h"
 
 static void *QX_CALL host_alloc(const uint32_t bytes)
@@ -124,6 +125,10 @@ static bool QX_CALL host_gfx_mode(const uint32_t monitor, const uint32_t n)
 
 static bool QX_CALL host_gfx_event(QxEvent *const e) { return pgfx_event(e); }
 
+static void QX_CALL host_input_poll(void) { pinp_poll(); }
+
+static bool QX_CALL host_input_next(QxInput *const e) { return pinp_next(e); }
+
 /* The file at path whole, into the C heap: its bytes, *size; null when it cannot be read. */
 static uint8_t *slurp(const char *const path, uint32_t *const size)
 {
@@ -189,6 +194,8 @@ void natv_init(Natv *const n, Fault *const f)
             .gfx_mode = host_gfx_mode,
             .gfx_event = host_gfx_event,
             .error_why = host_error_why,
+            .input_poll = host_input_poll,
+            .input_next = host_input_next,
         },
     };
 }
@@ -359,6 +366,7 @@ void natv_stop(Natv *const n)
             n->files[i].module->stop();
 
     pgfx_close(); /* a screen an extension left open ends with the run */
+    pinp_close(); /* and the input it kept */
 }
 
 /* a, an entry's or a type's name, is part.name (part "": name), compared without case. */

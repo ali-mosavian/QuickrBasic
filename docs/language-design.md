@@ -13,8 +13,8 @@ the note says what.
 
 ```basic
 option dialect quickr
-from keys import Key
 from math import Vec
+import hid
 import keys
 import random
 import time
@@ -39,7 +39,7 @@ for i = 1 to 10
 next
 
 var clock = time.Clock()
-while not keys.down(Key.escape)
+while not keys.down(hid.KEY_ESCAPE)
     let dt = clock.tick()
     for mut b in balls
         b.move(dt, size)
@@ -1034,7 +1034,8 @@ dicts and iterables. Everything else is in a module.
 | `random` | `seed`, `int(a, b)`, `real(a, b)`, `pick` | RND, RANDOMIZE |
 | `time` | `now`, `ticks`, `sleep`, `Clock` | TIMER, DATE$, TIME$, SLEEP |
 | `fs` | `File`, `read_text`, `write_text`, `list` | OPEN, GET, PUT, SEEK, LOF, CLOSE, FILES |
-| `keys` | `Key`, `next`, `pressed`, `down`, `held_for`, `Mouse`, `mouse`, `clicked` | INKEY$, PEN |
+| `hid` | `update`, `key_down`, `key_pressed`, `key_released`, `typed`, `mouse_x`, `mouse_y`, `wheel`, `mouse_down`, `pads`, `pad_down`, `axis`, `poll`, `KEY_A` and the rest, `HidEvent` | INP(&H60), STICK, STRIG |
+| `keys` | `next`, `pressed`, `down`, `Mouse`, `mouse`, `clicked` | INKEY$, PEN |
 | `os` | `args`, `env`, `exit`, `run` | COMMAND$, ENVIRON$, END, SHELL |
 | `gfx` | windows, canvases, drawing, sprites, fonts | SCREEN, PSET, LINE, CIRCLE, PAINT, GET, PUT, PALETTE |
 | `synth` | instruments and songs | PLAY, SOUND, BEEP |
@@ -1087,12 +1088,26 @@ dicts and iterables. Everything else is in a module.
   `write_text(path, s)`. `list(pattern = "*.*")` gives the platform's DOS names, upper case on
   the host.
 
+`hid` is a native extension, `hid.qbx`, as `gfx` is, so a QBasic program imports it too
+([stdlib/hid](../stdlib/hid/README.md)):
+
+- `update()`, once a frame, takes every change since the last into the state the rest read. None
+  is lost, however many come between two. `poll(e)` gives this update's changes, a `HidEvent`
+  each, in order: its kind, 0 when none is left.
+- `key_down(k)` is held now; `key_pressed(k)` and `key_released(k)` hold for the one update the
+  change came at. A key is its USB HID usage, `KEY_A` and the rest: its place on a US keyboard,
+  whatever the layout types with it. A key held repeats as the platform repeats it: an
+  `EVENT_KEY_REPEAT`, never a second `EVENT_KEY_DOWN`, and no change of state.
+- **In the VM**, SDL's events, the page's and DOS's own INT 9 handler's are one stream, the host's
+  to the extension (`qx.h`'s `input_poll`, minor 9). DOS has no pads, and keeps 4096 keyboard
+  bytes between two updates. A program's own byte to the 8042 (port 64h's D2, then port 60h) is
+  the keyboard's, on DOS and the host.
+
 `keys`:
 
-- `Key` is a plain enum; `k.code()` gives its code as `next()` gives it.
-- `next()` is the next key's code, 0 none waiting. `pressed(k)` is true once for each press.
-- The platforms report key presses and repeats, never releases: `down(k)` is true for `held_for`
-  (0.55 s) after `k`'s last press or repeat.
+- `next()` is the next key's code, 0 none waiting; `code(k)` gives `k`'s. `pressed(k)` is true
+  once for each press. `k` is `hid`'s, `hid.KEY_A` and the rest.
+- `down(k)` is `hid.key_down(k)` after a `hid.update()`.
 
 `os` and `io`:
 

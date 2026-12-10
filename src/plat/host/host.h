@@ -2,6 +2,7 @@
 #ifndef PLAT_HOST_H
 #define PLAT_HOST_H
 #include "base.h"
+#include "plat/pinp.h"
 #include "plat/pscr.h"
 #include "qx/qx.h"
 
@@ -39,6 +40,30 @@ typedef struct {
 HostEvents *host_events(void);
 /* e for the program, dropped while HOST_EVENTS wait; a QUIT only when it asked: false, not pushed. */
 bool host_event_push(const QxEvent *e);
+/* Input's events (plat/pinp.h) from a window's thread or a page: a ring only it writes and the
+   run reads, open while the run keeps events. A writer that finds it full keeps the rest and
+   writes them, in order, as room comes; while it is closed it drops them. A page writes it as
+   host_input_push does. */
+enum { HOST_INPUT = 256 };
+typedef struct {
+    QxInput items[HOST_INPUT];
+    _Atomic uint32_t pushed, read;
+    _Atomic bool open;
+} HostInput;
+HostInput *host_input(void);
+/* e, stamped now, to the ring: the window's thread's. host_input_flush writes what waits, as the
+   window does each frame. */
+void host_input_push(const QxInput *e);
+void host_input_flush(void);
+/* A keyboard's byte, scan code set 1, typed by the run itself: port 64h's D2 (ports.c). */
+void host_input_scan(uint8_t b);
+/* A test's events: steps[i].e made ready at the steps[i].poll'th pinp_poll since pinp_open, from
+   1. Kept, not copied; null none. */
+typedef struct {
+    uint32_t poll;
+    QxInput e;
+} HostInputStep;
+void host_input_script(const HostInputStep *steps, uint32_t n);
 /* Page's cell at row, col. */
 PscrCell host_cell(uint8_t page, uint8_t row, uint8_t col);
 

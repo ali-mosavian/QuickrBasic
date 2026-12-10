@@ -61,15 +61,23 @@ uint8_t sdl_scan(const SDL_Scancode s)
     return key ? (uint8_t)(host_bios_key(key, 0, 0) >> 8 & 0x7F) : 0;
 }
 
+/* The character the layout types with e's key and shifts, when it is one of CP437's ASCII half;
+   0 none. */
+static uint8_t typed(const SDL_KeyboardEvent *const e)
+{
+    const SDL_Keycode k =
+        SDL_GetKeyFromScancode(e->scancode, e->mod & (SDL_KMOD_SHIFT | SDL_KMOD_CAPS), false);
+    return k >= ' ' && k < 0x7F ? (uint8_t)k : 0;
+}
+
 int32_t sdl_bios_key(const SDL_KeyboardEvent *const e)
 {
     const uint32_t key = us_key(e->scancode);
 
-    if (!key)
-        return -1;
+    return key ? (int32_t)host_bios_key(key, typed(e), sdl_shift(e->mod)) : -1;
+}
 
-    /* the character the layout types, when it is one of CP437's ASCII half */
-    const SDL_Keycode k =
-        SDL_GetKeyFromScancode(e->scancode, e->mod & (SDL_KMOD_SHIFT | SDL_KMOD_CAPS), false);
-    return host_bios_key(key, k >= ' ' && k < 0x7F ? k : 0, sdl_shift(e->mod));
+uint8_t sdl_text(const SDL_KeyboardEvent *const e)
+{
+    return e->mod & (SDL_KMOD_CTRL | SDL_KMOD_ALT | SDL_KMOD_GUI) ? 0 : typed(e);
 }

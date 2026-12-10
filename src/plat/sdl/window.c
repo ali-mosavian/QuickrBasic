@@ -6,9 +6,11 @@
  * thread is SDL's: each frame it draws plat/view's frame of the screen, or gfx's canvas the GPU
  * drew (player.c; QB_GFX=soft draws it in pages instead). SIGINT and SIGALRM are the
  * IDE thread's, the STOP key and the tick, as on the host; Ctrl+C in the window is SIGINT too.
+ * Its keys, mouse and gamepads are input's events too (input.c).
  * Started from Finder (in /), it works in ~/Documents/QuickrBasic, the demos refreshed there.
  * A test's, a time T a frame's number or seconds as Ns (1.5s):
- * - QB_KEYS: BIOS keys in hex, typed at KEYS_FRAMES, or at T as T:key; FFFF the STOP key.
+ * - QB_KEYS: BIOS keys in hex, typed at KEYS_FRAMES, or at T as T:key; FFFF the STOP key; +HH,
+ *   -HH and *HH the key at USB usage HH going down, up and repeating, as the keyboard's own.
  * - QB_MOUSE: T:X,Y[:B], the mouse at pixel X,Y at T, its buttons B (1 left, 2 right, 4 middle), 0
  *   none; a press is a B then a 0.
  * - QB_SHOT: file[@T], comma apart: the frame drawn at T to file as a PPM, then, the last taken,
@@ -75,6 +77,22 @@ static void scan(const SDL_Scancode s, const bool up)
         host_scan_push((uint8_t)(code | (up ? 0x80 : 0)));
 }
 
+/* The key at usage s down, up or repeating (how '+', '-' or '*'), as the keyboard's. */
+static void press(const SDL_Scancode s, const char how)
+{
+    SDL_Event e = {
+        .key = {
+            .type = how == '-' ? SDL_EVENT_KEY_UP : SDL_EVENT_KEY_DOWN,
+            .scancode = s,
+            .key = SDL_GetKeyFromScancode(s, SDL_KMOD_NONE, false),
+            .down = how != '-',
+            .repeat = how == '*',
+        }
+    };
+
+    SDL_PushEvent(&e);
+}
+
 /* A script's time at s, its frame; *end past it. */
 static uint32_t when(const char *const s, char **const end)
 {
@@ -97,9 +115,13 @@ static uint32_t keys(const char *k, const uint32_t now)
         const size_t len = strcspn(k, " ,");
         const char *const colon = memchr(k, ':', len);
         const uint32_t at = colon ? when(k, &end) : KEYS_FRAMES;
-        const unsigned long key = strtoul(colon ? colon + 1 : k, &end, 16);
+        const char *const v = colon ? colon + 1 : k;
+        const bool place = *v == '+' || *v == '-' || *v == '*';
+        const unsigned long key = strtoul(v + place, &end, 16);
 
-        if (at == now && key == KEY_STOP)
+        if (at == now && place)
+            press((SDL_Scancode)key, *v);
+        else if (at == now && key == KEY_STOP)
             kill(getpid(), SIGINT);
         else if (at == now)
             send((uint16_t)key);
@@ -118,7 +140,7 @@ typedef struct {
 } Shown;
 
 /* The window's mouse: the cell and the pixel under it, its buttons as INT 33h's (left, right,
-   middle). A text mode's pixel is the cell's times 8, a graphics mode's its own; a graphics mode's
+   middle) and the side ones (8, 16). A text mode's pixel is the cell's times 8, a graphics mode's its own; a graphics mode's
    cell is 8 wide and as high as its height has it (8, 14 or 16). */
 static void mouse_at(const Shown *const f, const float fx, const float fy, const uint8_t buttons)
 {
@@ -139,8 +161,9 @@ static void mouse_at(const Shown *const f, const float fx, const float fy, const
         (uint8_t)col,
         (uint16_t)(f->cell_h ? col * 8 : x),
         (uint16_t)(f->cell_h ? row * 8 : y),
-        buttons
+        buttons & 7
     );
+    sdl_input_mouse((int32_t)x, (int32_t)y, buttons);
 }
 
 static void point(SDL_Renderer *const r, SDL_Event *const e, const Shown *const f)
@@ -152,7 +175,8 @@ static void point(SDL_Renderer *const r, SDL_Event *const e, const Shown *const 
         e->type == SDL_EVENT_MOUSE_MOTION ? e->motion.x : e->button.x,
         e->type == SDL_EVENT_MOUSE_MOTION ? e->motion.y : e->button.y,
         (uint8_t)((b & SDL_BUTTON_LMASK ? 1 : 0) | (b & SDL_BUTTON_RMASK ? 2 : 0) |
-                  (b & SDL_BUTTON_MMASK ? 4 : 0))
+                  (b & SDL_BUTTON_MMASK ? 4 : 0) | (b & SDL_BUTTON_X1MASK ? 8 : 0) |
+                  (b & SDL_BUTTON_X2MASK ? 16 : 0))
     );
 }
 
@@ -306,7 +330,7 @@ int sdl_main(void)
     sigaddset(&theirs, SIGALRM);
     pthread_sigmask(SIG_BLOCK, &theirs, nullptr);
 
-    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO))
+    if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_GAMEPAD))
         return 1;
 
     SDL_Window *const w = SDL_CreateWindow(
@@ -364,6 +388,8 @@ int sdl_main(void)
         while (SDL_PollEvent(&e)) {
             if (!sdl_display_saw(&e))
                 exit(0);
+
+            sdl_input_saw(&e);
 
             switch (e.type) {
             case SDL_EVENT_KEY_DOWN: {
@@ -434,6 +460,7 @@ int sdl_main(void)
 
         const uint32_t last = keys(getenv("QB_KEYS"), ++frames);
         mouse(getenv("QB_MOUSE"), frames, &on);
+        host_input_flush();
 
         if (shot_to &&
             shots(shot_to, frames, last > KEYS_FRAMES ? last + SHOT_AFTER : SHOT_FRAMES, f))

@@ -178,7 +178,7 @@ const QxModule *QX_CALL qx_init_synth(const QxHost *host);
   in the shared memory.
 - **The host's services are generic**: audio, pages to draw in, a GPU that plays lists
   (`qx/qxlist.h`), with shaders or, from minor 6, a fixed pipeline (from minor 7 at 8 bits too),
-  and from minor 8 a texture's levels.
+  from minor 8 a texture's levels, and from minor 9 the keyboard's, mouse's and pads' changes.
   It knows no extension; one shipped with QuickrBasic lives in `stdlib/` and brings
   the rest itself, gfx its shaders.
 

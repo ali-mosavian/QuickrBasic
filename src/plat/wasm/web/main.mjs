@@ -3,8 +3,9 @@
 // shared memory in an instance of its own, ORs in the tick, types the keys.
 import { gpu as newGpu } from './gpu.mjs';
 import { biosKey, scanCode, shiftFlags } from './keys.mjs';
+import { notches, typed, usage, Pads } from './input.mjs';
 import { uploadAs } from './upload.mjs';
-import { memory as newMemory, Irq, sidecar, ticker, EVENT, MUSIC_HZ, AUDIO_RATE } from './wasm.mjs';
+import { memory as newMemory, Irq, sidecar, ticker, EVENT, INPUT_KIND, MUSIC_HZ, AUDIO_RATE } from './wasm.mjs';
 
 const BLINK_MS = 267;
 const DEMOS = ['WELCOME.BAS', 'GORILLA.BAS', 'NIBBLES.BAS', 'MOTHLITE.BAS', 'RUSTLINE.BAS', 'CHARLIE.BAS',
@@ -13,7 +14,7 @@ const DEMOS = ['WELCOME.BAS', 'GORILLA.BAS', 'NIBBLES.BAS', 'MOTHLITE.BAS', 'RUS
 // F1's help file and a game's pictures, beside the programs, as on DOS
 const SUPPORT = ['BASIC.HLP', 'demos/CHARLIE.DAT'];
 // the native modules that ship, in lib/ beside the interpreter (C:\)
-const LIB = ['lib/gfx.qbx'];
+const LIB = ['lib/gfx.qbx', 'lib/hid.qbx'];
 const STORE = 'qb:'; // localStorage: STORE + path -> the file in base64
 
 const canvas = document.getElementById('screen');
@@ -121,11 +122,12 @@ const memory = newMemory();
 // The GPU gfx plays its lists on (gpu.mjs), the module's counters of them: none, ?gfx=soft.
 const gpu = params.get('gfx') === 'soft' ? null : newGpu(memory, new Int32Array(new SharedArrayBuffer(8)));
 const worker = new Worker(new URL('./worker.mjs', import.meta.url), { type: 'module' });
-let irq, display;
+let irq, display, pads;
 
 worker.onmessage = ({ data }) => {
   if ('irq' in data) {
-    irq = new Irq(memory, data.irq, data.scans, data.display, data.events);
+    irq = new Irq(memory, data.irq, data.scans, data.display, data.events, data.input);
+    pads = new Pads(irq);
     resized();
     // a hidden page draws nothing: its retraces from a timer, so a program waiting for one goes on
     setInterval(() => document.hidden && irq.frame(), 1000 / 60);
@@ -189,6 +191,7 @@ function point(e) {
   const cellH = cell || (canvas.height >= 480 ? 16 : canvas.height >= 350 ? 14 : 8);
   const row = Math.floor(y / cellH), col = Math.floor(x / cellW);
   irq.mouse(row, col, cell ? col * 8 : x, cell ? row * 8 : y, buttons);
+  irq.point(x, y, e.buttons);
 }
 const BUTTON = [1, 4, 2]; // the browser's left, middle, right: INT 33h's bits
 canvas.addEventListener('pointermove', point);
@@ -202,6 +205,7 @@ canvas.addEventListener('pointerup', (e) => {
   point(e);
 });
 canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+canvas.addEventListener('wheel', (e) => irq?.put(INPUT_KIND.WHEEL, { value: notches(e) }), { passive: true });
 function draw(now) {
   const played = gpu?.showing && !gpu.hidden;
   const at = played ? 0 : display.frame(Math.floor(now / BLINK_MS) % 2 === 0 ? 1 : 0);
@@ -223,6 +227,8 @@ function draw(now) {
   }
   onGpu = played;
   irq.frame(now);
+  pads.look(navigator.getGamepads?.() ?? []);
+  irq.flush();
   requestAnimationFrame(draw);
 }
 
@@ -277,10 +283,13 @@ function hidden(now, w, h) {
   return true;
 }
 
-// The keys down, by scan code: port 60h's bytes as each goes down and comes up.
-const held = new Set();
+// The keys down, by scan code: port 60h's bytes as each goes down and comes up. By USB usage, input's.
+const held = new Set(), places = new Set();
 function release(code) {
   if (held.delete(code)) irq.scan(code | 0x80);
+}
+function lift(place) {
+  if (places.delete(place)) irq.put(INPUT_KIND.KEY_UP, { code: place });
 }
 addEventListener('keydown', (e) => {
   wake();
@@ -290,6 +299,10 @@ addEventListener('keydown', (e) => {
   irq.shift = shiftFlags(e);
   held.add(scanCode(e));
   irq.scan(scanCode(e));
+  const place = usage(e.code);
+  if (place) irq.put(e.repeat ? INPUT_KIND.KEY_REPEAT : INPUT_KIND.KEY_DOWN, { code: place });
+  if (place) places.add(place);
+  if (typed(e)) irq.put(INPUT_KIND.TEXT, { code: typed(e) });
   if (e.ctrlKey && (e.code === 'Pause' || e.code === 'Cancel' || e.code === 'KeyC')) irq.raise(4);
   const key = e.ctrlKey && (e.code === 'Pause' || e.code === 'Cancel') ? 0 : biosKey(e);
   e.preventDefault();
@@ -301,6 +314,7 @@ addEventListener('keyup', (e) => {
   if (!irq) return;
   e.preventDefault();
   release(scanCode(e));
+  lift(usage(e.code));
   if (e.key === 'Alt') setTimeout(() => (irq.shift = shiftFlags(e)), ALT_TAP_MS);
   else irq.shift = shiftFlags(e);
 });
@@ -309,6 +323,7 @@ addEventListener('blur', () => {
   irq.event(EVENT.FOCUS, { focused: false });
   irq.shift = 0;
   for (const code of [...held]) release(code); // no key comes up for a page that lost the keyboard
+  for (const place of [...places]) lift(place);
 });
 addEventListener('pointerdown', () => {
   wake();

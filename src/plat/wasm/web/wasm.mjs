@@ -302,19 +302,29 @@ export function sidecar(module, memory, tone, voice) {
 const REFRESH_GAPS = 31;
 const EVENTS = 16; // host.h's HOST_EVENTS
 export const EVENT = { RESIZED: 1, FOCUS: 3 }; // qx.h's QxEventKind
+const INPUT = 256; // host.h's HOST_INPUT
+const INPUT_EVENT = 24; // qx.h's QxInput
+// qx.h's QxInputKind
+export const INPUT_KIND = {
+  KEY_DOWN: 1, KEY_UP: 2, KEY_REPEAT: 3, TEXT: 4, MOUSE_MOVE: 5, MOUSE_DOWN: 6, MOUSE_UP: 7, WHEEL: 8,
+  PAD_ADDED: 9, PAD_REMOVED: 10, PAD_DOWN: 11, PAD_UP: 12, AXIS: 13,
+};
 
 export const memory = () => new WebAssembly.Memory({ initial: 512, maximum: 16384, shared: true });
 
 // The shared block (wasm.h's WasmIrq) at the address irq() returns, port 60h's bytes (host.h's
-// HostScans) at the one scans() returns, what the page shows (HostDisplay) at the one display() does, and
-// what it saw (HostEvents) at events()'s.
+// HostScans) at the one scans() returns, what the page shows (HostDisplay) at the one display() does,
+// what it saw (HostEvents) at events()'s, and input's events (HostInput) at input()'s.
 export class Irq {
-  constructor(memory, at, scans = 0, display = 0, events = 0) {
+  constructor(memory, at, scans = 0, display = 0, events = 0, input = 0) {
     this.memory = memory;
     this.at = at;
     this.scans = scans;
     this.display = display;
     this.events = events;
+    this.input = input;
+    this.waiting = []; // input's events its ring had no room for, oldest first
+    this.pointer = { x: -1, y: -1, buttons: 0 };
     this.gaps = []; // between the last frames drawn, in ms
     this.last = 0;
   }
@@ -366,6 +376,50 @@ export class Irq {
     if (((at - Atomics.load(i32, pushed + 1)) >>> 0) >= 32) return;
     this.u8[this.scans + (at >>> 0) % 32] = code;
     Atomics.store(i32, pushed, at + 1);
+  }
+
+  // True while the run keeps input's events.
+  get inputOpen() { return !!this.input && Atomics.load(this.u8, this.input + INPUT * INPUT_EVENT + 8) !== 0; }
+
+  // An event for input (qx.h's QxInput), stamped now, as host_input_push puts one: dropped while the
+  // run has input closed.
+  put(kind, { code = 0, pad = 0, x = 0, y = 0, value = 0 } = {}) {
+    this.waiting.push({ at: (performance.timeOrigin + performance.now()) / 1000, kind, code, pad, x, y, value });
+    this.flush();
+  }
+
+  // input's waiting events into its ring, as it has room: each frame, and at each put.
+  flush() {
+    if (!this.inputOpen) {
+      this.waiting = [];
+      return;
+    }
+    const i32 = this.i32, pushed = (this.input + INPUT * INPUT_EVENT) >> 2;
+    let at = Atomics.load(i32, pushed), n = 0;
+    for (; n < this.waiting.length && ((at - Atomics.load(i32, pushed + 1)) >>> 0) < INPUT; n++, at++) {
+      const e = this.waiting[n];
+      const v = new DataView(this.memory.buffer, this.input + ((at >>> 0) % INPUT) * INPUT_EVENT, INPUT_EVENT);
+      v.setFloat64(0, e.at, true);
+      v.setFloat32(8, e.value, true);
+      v.setInt32(12, e.x, true);
+      v.setInt32(16, e.y, true);
+      v.setUint16(20, e.code, true);
+      v.setUint8(22, e.kind);
+      v.setUint8(23, e.pad);
+      Atomics.store(i32, pushed, at + 1);
+    }
+    this.waiting.splice(0, n);
+  }
+
+  // The pointer at pixel x, y of what the page shows, its buttons down (PointerEvent's buttons: bit n is
+  // input's button n): input's events for what changed.
+  point(x, y, buttons) {
+    const was = this.pointer;
+    if (x !== was.x || y !== was.y) this.put(INPUT_KIND.MOUSE_MOVE, { x, y });
+    for (let b = 0; b < 5; b++)
+      if ((buttons ^ was.buttons) & (1 << b))
+        this.put(buttons & (1 << b) ? INPUT_KIND.MOUSE_DOWN : INPUT_KIND.MOUSE_UP, { code: b, x, y });
+    this.pointer = { x, y, buttons };
   }
 
   get i32() { return new Int32Array(this.memory.buffer); }

@@ -8,6 +8,8 @@ import { imports, memory as newMemory, Irq, sidecar, ticker, MUSIC_HZ } from '..
 class Exit extends Error {}
 
 // QB_SCANS: port 60h's bytes in hex, comma apart, pushed as the module starts, for tools/wasm/scan_test.mjs.
+// QB_INPUT: input's events as kind:code in hex, comma apart, put once the run opens input and flushed as a
+// page's frames do, for tools/wasm/input_test.mjs.
 // QB_TONES: each tone and voice (its hertz and gate) and its time (ms) to standard error, for
 // tools/wasm/play_test.mjs. QB_AUDIO: an audio device, device.mjs, playing the streams opened.
 const log = (line) => fs.writeSync(2, `${line} ${performance.now().toFixed(1)}\n`);
@@ -29,11 +31,19 @@ if (isMainThread) {
   let irq, timer;
   worker.on('message', (m) => {
     if ('irq' in m) {
-      irq = new Irq(memory, m.irq, m.scans, m.display);
+      irq = new Irq(memory, m.irq, m.scans, m.display, 0, m.input);
       for (let n = Number(process.env.QB_FRAMES ?? 0); n > 0; n--) irq.frame();
       for (const code of (process.env.QB_SCANS ?? '').split(',').filter(Boolean)) irq.scan(parseInt(code, 16));
       const tick = sidecar(module, memory, tone, voice);
-      timer = setInterval(ticker(irq, tick), 1000 / MUSIC_HZ);
+      const beat = ticker(irq, tick);
+      const script = (process.env.QB_INPUT ?? '').split(',').filter(Boolean);
+      timer = setInterval(() => {
+        beat();
+        if (script.length && irq.inputOpen)
+          for (const [kind, code] of script.splice(0).map((s) => s.split(':').map((v) => parseInt(v, 16))))
+            irq.put(kind, { code });
+        irq.flush();
+      }, 1000 / MUSIC_HZ);
     } else if ('exit' in m) {
       clearInterval(timer);
       process.exitCode = m.exit;
@@ -72,7 +82,7 @@ if (isMainThread) {
     },
   };
   const ex = (host.ex = new WebAssembly.Instance(module, imports(memory, host)).exports);
-  parentPort.postMessage({ irq: ex.irq(), scans: ex.scans(), display: ex.display() });
+  parentPort.postMessage({ irq: ex.irq(), scans: ex.scans(), display: ex.display(), input: ex.input() });
   let code = 0;
   try {
     ex.__wasm_call_ctors();
